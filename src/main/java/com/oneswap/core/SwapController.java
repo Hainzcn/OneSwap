@@ -15,7 +15,7 @@ import net.minecraft.util.hit.HitResult;
  * <ul>
  *   <li><b>重锤</b>：剑/斧 → 锤。注入 {@code ClientPlayerInteractionManager#attackEntity}
  *       的 HEAD/RETURN，攻击包由该方法自己发出，包序天然是「换槽 → 攻击」。</li>
- *   <li><b>长矛</b>：任意非长矛 → 长矛。长矛根本不走 attackEntity——{@code MinecraftClient#doAttack}
+ *   <li><b>长矛</b>：名单允许的手持物 → 长矛。长矛根本不走 attackEntity——{@code MinecraftClient#doAttack}
  *       一旦读到主手带 {@code piercing_weapon} 组件，就直接调用 {@code attackWithPiercingWeapon}
  *       然后 return，走的是一条完全独立的链路（发 {@code PlayerActionC2SPacket.STAB}，不是
  *       {@code PlayerInteractEntity}）。这条分支在判断准星类型之前，所以左键单击前刺与
@@ -27,8 +27,9 @@ import net.minecraft.util.hit.HitResult;
  * （{@code doItemUse} → {@code kinetic_weapon}，靠冲刺速度结算）。后者在 {@code doItemUse} 里，
  * 我们完全没碰，所以秒切只在单击时触发。</p>
  *
- * <p>两条路径的回切延迟各自独立：重锤用 {@link OneSwapConfig#effectiveDelayMs()}，
- * 长矛用 {@link OneSwapConfig#spearEffectiveDelayMs()}。</p>
+ * <p>「名单允许的手持物」由 {@link TriggerFilter} 决定：黑名单（默认排除矛/剑/斧/锤）命中即跳过，
+ * 白名单（默认只有空手）未命中即跳过。两条路径的回切延迟各自独立：重锤用
+ * {@link OneSwapConfig#effectiveDelayMs()}，长矛用 {@link OneSwapConfig#spearEffectiveDelayMs()}。</p>
  */
 public final class SwapController {
     private static final SwapController INSTANCE = new SwapController();
@@ -111,15 +112,15 @@ public final class SwapController {
         if (current < 0 || current >= WeaponScanner.HOTBAR_SIZE) {
             return NO_SWAP;
         }
-        // 手上已经是长矛：原版自己就会前刺，不需要秒切
-        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
-        if (kind == WeaponKind.SPEAR) {
+
+        // 名单门禁。默认黑名单已经排除了矛、剑、斧、锤，所以手持这四类左键单击不会换成长矛；
+        // 白名单模式下反过来，只有名单内的物品才触发（默认只有空手）。
+        ItemStack held = player.getMainHandStack();
+        if (!TriggerFilter.allows(held)) {
             return NO_SWAP;
         }
-        // 手上是锤：玩家是有意用锤砸，别抢成前刺（重锤路径也不处理「已持锤」这一情形）
-        if (kind == WeaponKind.MACE) {
-            return NO_SWAP;
-        }
+        WeaponKind kind = WeaponScanner.kindOf(held);
+
         // 这一次攻击本来就会交给重锤路径：让锤优先，否则下落中的剑/斧会被抢成前刺
         if (macePreempts(player, kind, crosshair)) {
             return NO_SWAP;
@@ -190,6 +191,10 @@ public final class SwapController {
             return false;
         }
         OneSwapConfig cfg = OneSwapConfig.get();
+        // 重锤秒切整体关掉时不抢占，这一下交给长矛路径
+        if (!cfg.maceSwap) {
+            return false;
+        }
         boolean wants = (kind == WeaponKind.SWORD && cfg.swordToMace)
                 || (kind == WeaponKind.AXE && cfg.axeToMace);
         if (!wants) {
@@ -211,7 +216,7 @@ public final class SwapController {
     public boolean onPreAttack(MinecraftClient mc, ClientPlayerEntity player) {
         maceSwapped = false;
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.enabled || player == null || mc == null || mc.world == null) {
+        if (!cfg.enabled || !cfg.maceSwap || player == null || mc == null || mc.world == null) {
             return false;
         }
 

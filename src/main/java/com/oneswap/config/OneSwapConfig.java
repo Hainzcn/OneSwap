@@ -11,6 +11,8 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -24,6 +26,14 @@ public final class OneSwapConfig {
 
     /** 总开关，对应按键（默认 P）。 */
     public boolean enabled = true;
+
+    /**
+     * 重锤路径的总开关，只影响剑/斧 → 锤这一段，与长矛路径互不牵连。
+     *
+     * <p>关掉后：剑/斧单击不再切锤，重锤页其余各项留在原地不生效；长矛页的秒切突进照常，
+     * 且「锤优先」的抢占判定也一并失效（不会再拦着前刺）。</p>
+     */
+    public boolean maceSwap = true;
 
     /** 剑 -> 锤。 */
     public boolean swordToMace = true;
@@ -76,8 +86,49 @@ public final class OneSwapConfig {
      *
      * <p>与重锤路径相互独立：不受 {@link #onlySwapWhenFalling} 限制（突进在地面也能用），
      * 回切延迟也用自己的 {@link #spearReturnDelayMs} 一套。</p>
+     *
+     * <p>还受触发名单约束：只有 {@link com.oneswap.core.TriggerFilter} 放行的手持物才会换成长矛。
+     * 默认黑名单已排除矛/剑/斧/锤，所以手持这四类单击左键不会变成前刺。</p>
      */
     public boolean spearSwap = true;
+
+    // ── 长矛秒切的触发名单 ───────────────────────────────────────
+    /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
+    public static final String EMPTY_HAND_ID = "minecraft:air";
+    /** 默认黑名单：只排除矛、剑、斧、锤这四类，其余物品照常可触发。 */
+    private static final List<String> DEFAULT_SPEAR_BLACKLIST = List.of(
+            "#minecraft:spears", "#minecraft:swords", "#minecraft:axes", "minecraft:mace");
+    /** 默认白名单：只有空手。 */
+    private static final List<String> DEFAULT_SPEAR_WHITELIST = List.of(EMPTY_HAND_ID);
+
+    /** 名单模式：黑名单（命中不触发）/ 白名单（未命中不触发）。 */
+    public SpearFilterMode spearFilterMode = SpearFilterMode.BLACKLIST;
+
+    /**
+     * 黑名单条目，语法见 {@link com.oneswap.core.TriggerFilter}：
+     * {@code minecraft:x} / {@code #minecraft:x} / {@code *}。
+     */
+    public List<String> spearBlacklist = new ArrayList<>(DEFAULT_SPEAR_BLACKLIST);
+
+    /** 白名单条目，语法同黑名单。 */
+    public List<String> spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
+
+    /**
+     * 某个模式的默认条目（副本，调用方随便改）。
+     *
+     * <p>给名单编辑界面的「恢复默认」用：它只改工作副本，仍要用户点保存才生效。</p>
+     */
+    public static List<String> defaultSpearFilter(SpearFilterMode mode) {
+        return new ArrayList<>(mode == SpearFilterMode.WHITELIST
+                ? DEFAULT_SPEAR_WHITELIST
+                : DEFAULT_SPEAR_BLACKLIST);
+    }
+
+    /** 当前生效的名单（只读视图用）。 */
+    public List<String> activeSpearFilter() {
+        List<String> list = this.spearFilterMode == SpearFilterMode.WHITELIST ? this.spearWhitelist : this.spearBlacklist;
+        return list != null ? list : List.of();
+    }
 
     /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与风爆锤/破甲锤的选择。 */
     public double fallThreshold = 1.5;
@@ -96,6 +147,63 @@ public final class OneSwapConfig {
             load();
         }
         return instance;
+    }
+
+    /**
+     * 一份全默认值的配置，供界面的「重置」按钮取默认值用。
+     *
+     * <p>新实例、不读盘、不写盘，也不影响 {@link #get()} 的单例。</p>
+     */
+    public static OneSwapConfig defaults() {
+        return new OneSwapConfig();
+    }
+
+    /**
+     * 把当前配置整份恢复成默认值（配置界面的「恢复默认」按钮）。
+     *
+     * <p>逐字段赋值而不是换单例：界面和其它地方都持有 {@code OneSwapConfig.get()} 的引用，
+     * 换实例会让它们指向旧对象，名单列表的引用也会失联。这里只改内容，引用不动。</p>
+     */
+    public void resetToDefaults() {
+        copyFrom(new OneSwapConfig());
+    }
+
+    /**
+     * 是否与默认值有出入，用于决定「恢复默认」按钮亮不亮。
+     *
+     * <p>直接比对两边的序列化结果，省得以后每加一个字段都要手动补一条比较。</p>
+     */
+    public boolean isModified() {
+        return !GSON.toJson(this).equals(GSON.toJson(new OneSwapConfig()));
+    }
+
+    private void copyFrom(OneSwapConfig other) {
+        this.enabled = other.enabled;
+        this.maceSwap = other.maceSwap;
+        this.swordToMace = other.swordToMace;
+        this.axeToMace = other.axeToMace;
+        this.maceToSword = other.maceToSword;
+        this.maceToAxe = other.maceToAxe;
+        this.returnDelayMs = other.returnDelayMs;
+        this.randomizeDelay = other.randomizeDelay;
+        this.minDelayMs = other.minDelayMs;
+        this.maxDelayMs = other.maxDelayMs;
+        this.returnDelayTicks = other.returnDelayTicks;
+        this.minDelayTicks = other.minDelayTicks;
+        this.maxDelayTicks = other.maxDelayTicks;
+        this.onlySwapWhenFalling = other.onlySwapWhenFalling;
+        this.inventoryMaceSwap = other.inventoryMaceSwap;
+        this.spearSwap = other.spearSwap;
+        this.spearReturnDelayMs = other.spearReturnDelayMs;
+        this.spearRandomizeDelay = other.spearRandomizeDelay;
+        this.spearMinDelayMs = other.spearMinDelayMs;
+        this.spearMaxDelayMs = other.spearMaxDelayMs;
+        this.spearFilterMode = other.spearFilterMode;
+        this.spearBlacklist = new ArrayList<>(other.spearBlacklist);
+        this.spearWhitelist = new ArrayList<>(other.spearWhitelist);
+        this.fallThreshold = other.fallThreshold;
+        this.stopUsingItemOnSwap = other.stopUsingItemOnSwap;
+        this.showToggleMessage = other.showToggleMessage;
     }
 
     public static Path path() {
@@ -151,6 +259,24 @@ public final class OneSwapConfig {
         }
     }
 
+    /**
+     * 补齐老配置文件缺失的新字段。
+     *
+     * <p>Gson 对「文件里没有的字段」会保留字段初始值，但显式写成 {@code null} 时会被置空，
+     * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
+     */
+    private void normalize() {
+        if (this.spearFilterMode == null) {
+            this.spearFilterMode = SpearFilterMode.BLACKLIST;
+        }
+        if (this.spearBlacklist == null) {
+            this.spearBlacklist = new ArrayList<>(DEFAULT_SPEAR_BLACKLIST);
+        }
+        if (this.spearWhitelist == null) {
+            this.spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
+        }
+    }
+
     public static void load() {
         OneSwapConfig loaded = null;
         Path file = path();
@@ -163,6 +289,7 @@ public final class OneSwapConfig {
         }
         instance = loaded != null ? loaded : new OneSwapConfig();
         instance.migrateTicksToMillis();
+        instance.normalize();
         instance.save();
     }
 
