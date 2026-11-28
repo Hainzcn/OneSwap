@@ -5,13 +5,16 @@
   "name": "OneSwap",
   "description": "一键秒切：在攻击的同一游戏刻内切换主手武器，使攻击同时吃到主武器的攻击速度与副武器的附魔。",
   "authors": [
-    "OneSwap"
+    "Hainzcn"
   ],
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
     "client": [
       "com.oneswap.OneSwapClient"
+    ],
+    "modmenu": [
+      "com.oneswap.compat.ModMenuIntegration"
     ]
   },
   "mixins": [
@@ -22,5 +25,8 @@
     "minecraft": ">=1.21.11",
     "java": ">=21",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

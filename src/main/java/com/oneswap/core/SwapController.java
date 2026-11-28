@@ -108,7 +108,7 @@ public final class SwapController {
             return;
         }
 
-        int delay = Math.max(0, cfg.returnDelayTicks);
+        int delay = cfg.effectiveDelayMs();
         if (delay == 0) {
             SlotSwitcher.switchTo(mc, player, backTo);
         } else {

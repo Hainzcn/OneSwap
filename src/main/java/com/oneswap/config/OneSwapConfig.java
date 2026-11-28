@@ -11,10 +11,11 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 纯 JSON 配置，不依赖 Cloth Config / Mod Menu，减少运行期依赖。
- * 文件位置：.minecraft/config/oneswap.json
+ * 文件位置：&lt;游戏目录&gt;/config/oneswap.json
  */
 public final class OneSwapConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
@@ -33,8 +34,23 @@ public final class OneSwapConfig {
     /** 锤 -> 斧，攻击后自动切回。 */
     public boolean maceToAxe = true;
 
-    /** 回切延迟，单位 tick（1 tick = 50ms）。0 表示攻击方法返回时立即切回。 */
-    public int returnDelayTicks = 0;
+    /** 固定回切延迟，单位毫秒。0 表示攻击方法返回时立即切回。 */
+    public int returnDelayMs = 0;
+
+    /** 是否在 [minDelayMs, maxDelayMs] 之间随机取回切延迟。 */
+    public boolean randomizeDelay = true;
+    /** 抖动下限（毫秒）。 */
+    public int minDelayMs = 0;
+    /** 抖动上限（毫秒）。 */
+    public int maxDelayMs = 150;
+
+    /** 旧版 tick 字段，仅用于把老配置文件迁移成毫秒；迁移后置 null，不再写回。 */
+    @Deprecated
+    private Integer returnDelayTicks;
+    @Deprecated
+    private Integer minDelayTicks;
+    @Deprecated
+    private Integer maxDelayTicks;
 
     /** 判定“正在下落”所需的最小跌落高度，用于选择风爆锤/破甲锤。 */
     public double fallThreshold = 1.5;
@@ -42,7 +58,7 @@ public final class OneSwapConfig {
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
     public boolean stopUsingItemOnSwap = true;
 
-    /** 聊天栏 / 快捷栏提示。 */
+    /** 快捷栏提示。 */
     public boolean showToggleMessage = true;
 
     private OneSwapConfig() {
@@ -59,6 +75,46 @@ public final class OneSwapConfig {
         return FabricLoader.getInstance().getConfigDir().resolve("oneswap.json");
     }
 
+    /**
+     * 本次攻击实际使用的回切延迟（毫秒）。
+     *
+     * <p>用毫秒而不是 tick：回切不再绑在 tick 边界上，调度器在每一帧检查截止时间，
+     * 实际分辨率是帧率（常见 4–16ms），比 1 tick = 50ms 细得多。</p>
+     */
+    public int effectiveDelayMs() {
+        if (!randomizeDelay) {
+            return Math.max(0, returnDelayMs);
+        }
+        int lo = Math.max(0, Math.min(minDelayMs, maxDelayMs));
+        int hi = Math.max(0, Math.max(minDelayMs, maxDelayMs));
+        return lo == hi ? lo : ThreadLocalRandom.current().nextInt(lo, hi + 1);
+    }
+
+    /**
+     * 把旧版 tick 字段换算成毫秒（1 tick = 50ms），然后清空，避免重复换算。
+     */
+    private void migrateTicksToMillis() {
+        boolean changed = false;
+        if (returnDelayTicks != null) {
+            returnDelayMs = Math.max(0, returnDelayTicks * 50);
+            returnDelayTicks = null;
+            changed = true;
+        }
+        if (minDelayTicks != null) {
+            minDelayMs = Math.max(0, minDelayTicks * 50);
+            minDelayTicks = null;
+            changed = true;
+        }
+        if (maxDelayTicks != null) {
+            maxDelayMs = Math.max(0, maxDelayTicks * 50);
+            maxDelayTicks = null;
+            changed = true;
+        }
+        if (changed) {
+            LOGGER.info("[OneSwap] 旧版 tick 配置已换算为毫秒");
+        }
+    }
+
     public static void load() {
         OneSwapConfig loaded = null;
         Path file = path();
@@ -70,6 +126,7 @@ public final class OneSwapConfig {
             }
         }
         instance = loaded != null ? loaded : new OneSwapConfig();
+        instance.migrateTicksToMillis();
         instance.save();
     }
 

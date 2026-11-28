@@ -1,6 +1,23 @@
 {
-  "key.categories.oneswap.main": "一键秒切",
+  "key.category.oneswap.main": "一键秒切",
   "key.oneswap.toggle": "开关秒切",
+  "key.oneswap.config": "打开秒切设置",
   "oneswap.toggle.on": "秒切：开",
-  "oneswap.toggle.off": "秒切：关"
+  "oneswap.toggle.off": "秒切：关",
+  "oneswap.value.on": "开",
+  "oneswap.value.off": "关",
+  "oneswap.gui.title": "一键秒切设置",
+  "oneswap.gui.enabled": "启用秒切",
+  "oneswap.gui.swordToMace": "剑 → 锤",
+  "oneswap.gui.axeToMace": "斧 → 锤",
+  "oneswap.gui.maceToSword": "锤 → 剑（回切）",
+  "oneswap.gui.maceToAxe": "锤 → 斧（回切）",
+  "oneswap.gui.stopUsingItem": "换槽中断使用",
+  "oneswap.gui.showMessage": "快捷栏提示",
+  "oneswap.gui.returnDelay": "固定延迟（毫秒）",
+  "oneswap.gui.randomize": "延迟抖动",
+  "oneswap.gui.minDelay": "抖动下限（毫秒）",
+  "oneswap.gui.maxDelay": "抖动上限（毫秒）",
+  "oneswap.gui.fallThreshold": "下落判定高度",
+  "oneswap.gui.done": "完成"
 }

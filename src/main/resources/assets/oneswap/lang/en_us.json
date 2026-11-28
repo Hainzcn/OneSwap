@@ -1,6 +1,23 @@
 {
-  "key.categories.oneswap.main": "OneSwap",
+  "key.category.oneswap.main": "OneSwap",
   "key.oneswap.toggle": "Toggle OneSwap",
+  "key.oneswap.config": "Open OneSwap Settings",
   "oneswap.toggle.on": "OneSwap: ON",
-  "oneswap.toggle.off": "OneSwap: OFF"
+  "oneswap.toggle.off": "OneSwap: OFF",
+  "oneswap.value.on": "ON",
+  "oneswap.value.off": "OFF",
+  "oneswap.gui.title": "OneSwap Settings",
+  "oneswap.gui.enabled": "Enable OneSwap",
+  "oneswap.gui.swordToMace": "Sword → Mace",
+  "oneswap.gui.axeToMace": "Axe → Mace",
+  "oneswap.gui.maceToSword": "Mace → Sword (return)",
+  "oneswap.gui.maceToAxe": "Mace → Axe (return)",
+  "oneswap.gui.stopUsingItem": "Cancel use on swap",
+  "oneswap.gui.showMessage": "Hotbar message",
+  "oneswap.gui.returnDelay": "Fixed delay (ms)",
+  "oneswap.gui.randomize": "Delay jitter",
+  "oneswap.gui.minDelay": "Jitter min (ms)",
+  "oneswap.gui.maxDelay": "Jitter max (ms)",
+  "oneswap.gui.fallThreshold": "Fall threshold",
+  "oneswap.gui.done": "Done"
 }

@@ -6,35 +6,39 @@ import net.minecraft.client.network.ClientPlayerEntity;
 /**
  * 攻击后的回切调度器。
  *
- * <p>用 tick 计数而不是毫秒时间戳：客户端 tick 会被卡顿拉长，用毫秒会在掉帧时提前/延后，
- * 而秒切对“第几个 tick”敏感。0 表示攻击方法返回时立刻切回。</p>
+ * <p>用毫秒（内部存纳秒截止时间）而不是 tick 计数：1 tick 固定 50ms，
+ * 用它做抖动单位会让可选延迟只能是 0/50/100/150ms 这种台阶。改成时间戳后，
+ * 抖动区间可以细到 0–150ms 里的任意值。</p>
+ *
+ * <p>代价是必须每帧检查一次：{@link #poll} 由 WorldRenderEvents.START 每帧调用，
+ * 分辨率等于帧率；tick 事件里也调一次作为兜底（例如世界没渲染时的极端情况）。</p>
  */
 public final class ReturnScheduler {
-    private static int remainingTicks = -1;
+    private static long deadlineNanos = -1L;
     private static int expectedSlot = -1;
     private static int targetSlot = -1;
 
     private ReturnScheduler() {
     }
 
-    public static void schedule(int delayTicks, int currentSlot, int backToSlot) {
-        remainingTicks = Math.max(0, delayTicks);
+    public static void schedule(int delayMs, int currentSlot, int backToSlot) {
         expectedSlot = currentSlot;
         targetSlot = backToSlot;
+        deadlineNanos = System.nanoTime() + Math.max(0, delayMs) * 1_000_000L;
     }
 
     public static void cancel() {
-        remainingTicks = -1;
+        deadlineNanos = -1L;
         expectedSlot = -1;
         targetSlot = -1;
     }
 
     public static boolean isPending() {
-        return remainingTicks >= 0;
+        return deadlineNanos >= 0L;
     }
 
-    public static void tick(MinecraftClient mc) {
-        if (remainingTicks < 0) {
+    public static void poll(MinecraftClient mc) {
+        if (deadlineNanos < 0L) {
             return;
         }
         ClientPlayerEntity player = mc.player;
@@ -42,8 +46,7 @@ public final class ReturnScheduler {
             cancel();
             return;
         }
-        if (remainingTicks > 0) {
-            remainingTicks--;
+        if (System.nanoTime() < deadlineNanos) {
             return;
         }
 
