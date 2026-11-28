@@ -10,7 +10,7 @@ import net.minecraft.client.network.ClientPlayerEntity;
  * 用它做抖动单位会让可选延迟只能是 0/50/100/150ms 这种台阶。改成时间戳后，
  * 抖动区间可以细到 0–150ms 里的任意值。</p>
  *
- * <p>代价是必须每帧检查一次：{@link #poll} 由 WorldRenderEvents.START 每帧调用，
+ * <p>代价是必须每帧检查一次：{@link #poll} 由 WorldRenderEvents.START_MAIN 每帧调用，
  * 分辨率等于帧率；tick 事件里也调一次作为兜底（例如世界没渲染时的极端情况）。</p>
  */
 public final class ReturnScheduler {
@@ -38,16 +38,30 @@ public final class ReturnScheduler {
     }
 
     public static void poll(MinecraftClient mc) {
-        if (deadlineNanos < 0L) {
+        if (deadlineNanos < 0L || System.nanoTime() < deadlineNanos) {
             return;
         }
-        ClientPlayerEntity player = mc.player;
+        fire(mc);
+    }
+
+    /**
+     * 无条件立即执行尚未到期的回切（当前槽位仍是换出去的那一格时才执行）。
+     *
+     * <p>目前没有调用方：长矛与重锤在回切挂起期间都不再触发换槽（见
+     * {@code SwapController#onPreSpearAttack} 的 pending 判断），等着它自然到期即可。</p>
+     */
+    public static boolean fireIfPending(MinecraftClient mc) {
+        if (deadlineNanos < 0L) {
+            return false;
+        }
+        return fire(mc);
+    }
+
+    private static boolean fire(MinecraftClient mc) {
+        ClientPlayerEntity player = mc == null ? null : mc.player;
         if (player == null || mc.world == null) {
             cancel();
-            return;
-        }
-        if (System.nanoTime() < deadlineNanos) {
-            return;
+            return false;
         }
 
         int slot = targetSlot;
@@ -55,12 +69,12 @@ public final class ReturnScheduler {
         cancel();
 
         if (slot < 0 || slot > WeaponScanner.HOTBAR_SIZE - 1) {
-            return;
+            return false;
         }
         // 玩家在这期间自己换了槽，就不要硬把他拽回去
         if (expected >= 0 && player.getInventory().getSelectedSlot() != expected) {
-            return;
+            return false;
         }
-        SlotSwitcher.switchTo(mc, player, slot);
+        return SlotSwitcher.switchTo(mc, player, slot);
     }
 }

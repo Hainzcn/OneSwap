@@ -44,6 +44,16 @@ public final class OneSwapConfig {
     /** 抖动上限（毫秒）。 */
     public int maxDelayMs = 150;
 
+    // ── 长矛路径的回切延迟，与重锤完全独立 ───────────────────────
+    /** 长矛路径的固定回切延迟，单位毫秒。0 表示前刺返回时立即切回。 */
+    public int spearReturnDelayMs = 0;
+    /** 长矛路径是否随机抖动。 */
+    public boolean spearRandomizeDelay = true;
+    /** 长矛路径抖动下限（毫秒）。 */
+    public int spearMinDelayMs = 0;
+    /** 长矛路径抖动上限（毫秒）。 */
+    public int spearMaxDelayMs = 150;
+
     /** 旧版 tick 字段，仅用于把老配置文件迁移成毫秒；迁移后置 null，不再写回。 */
     @Deprecated
     private Integer returnDelayTicks;
@@ -57,6 +67,17 @@ public final class OneSwapConfig {
 
     /** 快捷栏没有锤时，允许把主背包里的锤交换上来完成秒切（会产生真实的物品移动，攻击后立刻换回）。 */
     public boolean inventoryMaceSwap = true;
+
+    /**
+     * 长矛秒切：左键单击时先切到快捷栏里的长矛，让这一次点击走前刺（触发突进附魔），再切回原武器。
+     *
+     * <p>只作用于左键单击（{@code doAttack} → {@code attackWithPiercingWeapon}）。
+     * 右键长按端枪（{@code kinetic_weapon}）不会触发；是否命中实体也不影响触发。</p>
+     *
+     * <p>与重锤路径相互独立：不受 {@link #onlySwapWhenFalling} 限制（突进在地面也能用），
+     * 回切延迟也用自己的 {@link #spearReturnDelayMs} 一套。</p>
+     */
+    public boolean spearSwap = true;
 
     /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与风爆锤/破甲锤的选择。 */
     public double fallThreshold = 1.5;
@@ -88,11 +109,20 @@ public final class OneSwapConfig {
      * 实际分辨率是帧率（常见 4–16ms），比 1 tick = 50ms 细得多。</p>
      */
     public int effectiveDelayMs() {
-        if (!randomizeDelay) {
-            return Math.max(0, returnDelayMs);
+        return pickDelay(randomizeDelay, returnDelayMs, minDelayMs, maxDelayMs);
+    }
+
+    /** 长矛路径实际使用的回切延迟（毫秒），与重锤互不影响。 */
+    public int spearEffectiveDelayMs() {
+        return pickDelay(spearRandomizeDelay, spearReturnDelayMs, spearMinDelayMs, spearMaxDelayMs);
+    }
+
+    private static int pickDelay(boolean randomize, int fixed, int min, int max) {
+        if (!randomize) {
+            return Math.max(0, fixed);
         }
-        int lo = Math.max(0, Math.min(minDelayMs, maxDelayMs));
-        int hi = Math.max(0, Math.max(minDelayMs, maxDelayMs));
+        int lo = Math.max(0, Math.min(min, max));
+        int hi = Math.max(0, Math.max(min, max));
         return lo == hi ? lo : ThreadLocalRandom.current().nextInt(lo, hi + 1);
     }
 

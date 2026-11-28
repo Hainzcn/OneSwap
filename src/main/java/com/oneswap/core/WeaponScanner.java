@@ -31,6 +31,9 @@ public final class WeaponScanner {
         if (stack.isOf(Items.MACE)) {
             return WeaponKind.MACE;
         }
+        if (stack.isIn(ItemTags.SPEARS)) {
+            return WeaponKind.SPEAR;
+        }
         if (stack.isIn(ItemTags.SWORDS)) {
             return WeaponKind.SWORD;
         }
@@ -60,6 +63,33 @@ public final class WeaponScanner {
                 continue;
             }
             int score = maceScore(stack, falling);
+            if (score > bestScore) {
+                bestScore = score;
+                bestSlot = slot;
+            }
+        }
+        return bestSlot;
+    }
+
+    /**
+     * 在快捷栏里挑一把长矛。
+     *
+     * <p>只按突进（{@link Enchantments#LUNGE}）等级打分：伤害和攻速在秒切时取的是
+     * 旧武器（空手）的属性，唯一真正生效的就是长矛的突进附魔。等级相同取最左边一把。</p>
+     */
+    public static int findSpearSlot(PlayerEntity player, PlayerInventory inventory) {
+        if (inventory == null) {
+            return -1;
+        }
+        int bestSlot = -1;
+        int bestScore = -1;
+
+        for (int slot = 0; slot < HOTBAR_SIZE; slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isEmpty() || !stack.isIn(ItemTags.SPEARS)) {
+                continue;
+            }
+            int score = level(stack, Enchantments.LUNGE) * 10;
             if (score > bestScore) {
                 bestScore = score;
                 bestSlot = slot;
