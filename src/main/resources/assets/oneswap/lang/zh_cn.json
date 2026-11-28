@@ -10,6 +10,8 @@
   "oneswap.gui.enabled": "启用秒切",
   "oneswap.gui.swordToMace": "剑 → 锤",
   "oneswap.gui.axeToMace": "斧 → 锤",
+  "oneswap.gui.onlyWhenFalling": "仅下落时触发",
+  "oneswap.gui.inventoryMace": "背包内重锤也可切",
   "oneswap.gui.maceToSword": "锤 → 剑（回切）",
   "oneswap.gui.maceToAxe": "锤 → 斧（回切）",
   "oneswap.gui.stopUsingItem": "换槽中断使用",
@@ -18,6 +20,6 @@
   "oneswap.gui.randomize": "延迟抖动",
   "oneswap.gui.minDelay": "抖动下限（毫秒）",
   "oneswap.gui.maxDelay": "抖动上限（毫秒）",
-  "oneswap.gui.fallThreshold": "下落判定高度",
+  "oneswap.gui.fallThreshold": "下落判定高度（格）",
   "oneswap.gui.done": "完成"
 }

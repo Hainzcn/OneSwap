@@ -26,6 +26,10 @@ public final class SwapController {
     private int returnSlot = -1;
     private WeaponKind returnKind = WeaponKind.OTHER;
     private boolean awaitingReturn;
+    /** 本次攻击是否走了「从背包换锤」这条路（需要在攻击后立刻换回）。 */
+    private boolean inventorySwap;
+    /** 被换进选中的那件背包物品的索引，用于原路换回。 */
+    private int inventorySlotIndex = -1;
 
     private SwapController() {
     }
@@ -41,6 +45,12 @@ public final class SwapController {
         swappedForAttack = false;
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || player == null || mc == null || mc.world == null) {
+            return false;
+        }
+
+        // 触发门禁：重锤只有在下落达到阈值时才能打出暴击，站地面切锤没有意义。
+        // 关闭该项后才允许在地面切锤（用破甲/密度打基础伤害）。
+        if (cfg.onlySwapWhenFalling && !WeaponScanner.isFalling(player)) {
             return false;
         }
 
@@ -65,18 +75,33 @@ public final class SwapController {
             target = WeaponScanner.findMaceSlot(player, inventory);
         }
 
-        if (target < 0 || target == current) {
-            return false;
-        }
-        if (!SlotSwitcher.switchTo(mc, player, target)) {
-            return false;
+        if (target >= 0 && target != current) {
+            // 路径 1：快捷栏里就有锤，只改选中槽位，不动物品
+            if (!SlotSwitcher.switchTo(mc, player, target)) {
+                return false;
+            }
+            returnSlot = current;
+            returnKind = kind;
+            awaitingReturn = true;
+            swappedForAttack = true;
+            return true;
         }
 
-        returnSlot = current;
-        returnKind = kind;
-        awaitingReturn = true;
-        swappedForAttack = true;
-        return true;
+        // 路径 2：快捷栏没有锤，主背包里有锤——用一次「与快捷栏交换」的点击把锤换上来
+        boolean wantsSwap = (kind == WeaponKind.SWORD && cfg.swordToMace)
+                || (kind == WeaponKind.AXE && cfg.axeToMace);
+        if (cfg.inventoryMaceSwap && wantsSwap) {
+            int invIndex = WeaponScanner.findMaceInInventory(player, inventory);
+            if (invIndex >= 0 && InventorySwapper.swapIntoSelectedSlot(mc, player, invIndex)) {
+                inventorySwap = true;
+                inventorySlotIndex = invIndex;
+                returnSlot = current;
+                returnKind = kind;
+                swappedForAttack = true;
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -88,6 +113,21 @@ public final class SwapController {
             return;
         }
         swappedForAttack = false;
+
+        // 路径 2 的还原：必须立刻换回去，不能等抖动延迟。
+        // 物品被挪到背包里的时间越长，玩家中途手动整理背包或断线的风险越大。
+        if (inventorySwap) {
+            inventorySwap = false;
+            int idx = inventorySlotIndex;
+            inventorySlotIndex = -1;
+            returnSlot = -1;
+            returnKind = WeaponKind.OTHER;
+            awaitingReturn = false;
+            if (player != null && idx >= 0) {
+                InventorySwapper.swapIntoSelectedSlot(mc, player, idx);
+            }
+            return;
+        }
 
         OneSwapConfig cfg = OneSwapConfig.get();
         int backTo = returnSlot;
@@ -122,6 +162,8 @@ public final class SwapController {
         returnSlot = -1;
         returnKind = WeaponKind.OTHER;
         awaitingReturn = false;
+        inventorySwap = false;
+        inventorySlotIndex = -1;
         ReturnScheduler.cancel();
     }
 }

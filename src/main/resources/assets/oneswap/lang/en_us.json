@@ -10,6 +10,8 @@
   "oneswap.gui.enabled": "Enable OneSwap",
   "oneswap.gui.swordToMace": "Sword → Mace",
   "oneswap.gui.axeToMace": "Axe → Mace",
+  "oneswap.gui.onlyWhenFalling": "Only while falling",
+  "oneswap.gui.inventoryMace": "Mace from inventory",
   "oneswap.gui.maceToSword": "Mace → Sword (return)",
   "oneswap.gui.maceToAxe": "Mace → Axe (return)",
   "oneswap.gui.stopUsingItem": "Cancel use on swap",
@@ -18,6 +20,6 @@
   "oneswap.gui.randomize": "Delay jitter",
   "oneswap.gui.minDelay": "Jitter min (ms)",
   "oneswap.gui.maxDelay": "Jitter max (ms)",
-  "oneswap.gui.fallThreshold": "Fall threshold",
+  "oneswap.gui.fallThreshold": "Fall threshold (blocks)",
   "oneswap.gui.done": "Done"
 }

@@ -59,12 +59,7 @@ public final class WeaponScanner {
             if (stack.isEmpty() || !stack.isOf(Items.MACE)) {
                 continue;
             }
-            int score;
-            if (falling) {
-                score = level(stack, Enchantments.WIND_BURST) * 10 + level(stack, Enchantments.BREACH);
-            } else {
-                score = level(stack, Enchantments.BREACH) * 10 + level(stack, Enchantments.DENSITY);
-            }
+            int score = maceScore(stack, falling);
             if (score > bestScore) {
                 bestScore = score;
                 bestSlot = slot;
@@ -73,7 +68,47 @@ public final class WeaponScanner {
         return bestSlot;
     }
 
-    /** 是否处于“主动下落”状态——重锤只有在下落时才能打出暴击。 */
+    /**
+     * 在主背包（不含快捷栏）里挑一把锤子，返回 {@link PlayerInventory} 索引，找不到返回 -1。
+     *
+     * <p>索引区间是 9..{@link PlayerInventory#MAIN_SIZE}：0-8 是快捷栏，9 之后才是主背包。</p>
+     */
+    public static int findMaceInInventory(PlayerEntity player, PlayerInventory inventory) {
+        if (inventory == null) {
+            return -1;
+        }
+        boolean falling = isFalling(player);
+        int bestSlot = -1;
+        int bestScore = -1;
+
+        for (int slot = HOTBAR_SIZE; slot < PlayerInventory.MAIN_SIZE; slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isEmpty() || !stack.isOf(Items.MACE)) {
+                continue;
+            }
+            int score = maceScore(stack, falling);
+            if (score > bestScore) {
+                bestScore = score;
+                bestSlot = slot;
+            }
+        }
+        return bestSlot;
+    }
+
+    /** 锤子打分：下落时风爆权重最高，否则破甲权重最高。 */
+    private static int maceScore(ItemStack stack, boolean falling) {
+        if (falling) {
+            return level(stack, Enchantments.WIND_BURST) * 10 + level(stack, Enchantments.BREACH);
+        }
+        return level(stack, Enchantments.BREACH) * 10 + level(stack, Enchantments.DENSITY);
+    }
+
+    /**
+     * 是否处于可打出重锤暴击的下落状态。
+     *
+     * <p>判定条件对齐原版重锤的砸击要求：离地且累计跌落距离达到阈值。
+     * 这里刻意不额外判断竖直速度——跳跃顶点那一瞬速度可能为 0，加了会漏判。</p>
+     */
     public static boolean isFalling(PlayerEntity player) {
         if (player == null) {
             return false;
@@ -82,9 +117,7 @@ public final class WeaponScanner {
         if (threshold <= 0) {
             threshold = 1.5;
         }
-        return !player.isOnGround()
-                && player.getVelocity().y < 0
-                && player.fallDistance >= threshold;
+        return !player.isOnGround() && player.fallDistance >= threshold;
     }
 
     /** 读取某一附魔的等级，找不到返回 0。 */

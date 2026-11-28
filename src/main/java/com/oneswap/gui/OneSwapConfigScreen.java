@@ -26,7 +26,7 @@ public final class OneSwapConfigScreen extends Screen {
     private static final int COLUMN_GAP = 12;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_SPACING = 24;
-    private static final int LEFT_ROWS = 7;
+    private static final int LEFT_ROWS = 9;
     private static final int RIGHT_ROWS = 5;
     private static final int BOTTOM_MARGIN = 16;
 
@@ -47,8 +47,17 @@ public final class OneSwapConfigScreen extends Screen {
 
         // 「完成」钉在页面底部，正文块在剩余空间里垂直居中，避免内容贴顶而按钮悬在半空
         int buttonY = this.height - BOTTOM_MARGIN - ROW_HEIGHT;
-        int contentHeight = Math.max(LEFT_ROWS, RIGHT_ROWS) * ROW_SPACING - (ROW_SPACING - ROW_HEIGHT);
-        this.top = Math.max(28, 28 + (buttonY - 20 - 28 - contentHeight) / 2);
+        int rows = Math.max(LEFT_ROWS, RIGHT_ROWS);
+        int spacing = ROW_SPACING;
+        int topLimit = 28;
+        int bottomLimit = buttonY - 8;
+        int contentHeight = rows * spacing - (spacing - ROW_HEIGHT);
+        if (contentHeight > bottomLimit - topLimit) {
+            // 窗口太矮时压缩行距，宁可挤一点也不让最后一行压到底部按钮上
+            spacing = Math.max(ROW_HEIGHT + 1, (bottomLimit - topLimit) / rows);
+            contentHeight = rows * spacing - (spacing - ROW_HEIGHT);
+        }
+        this.top = Math.max(topLimit, topLimit + (bottomLimit - topLimit - contentHeight) / 2);
 
         int leftX = this.left;
         int rightX = this.left + COLUMN_WIDTH + COLUMN_GAP;
@@ -57,31 +66,35 @@ public final class OneSwapConfigScreen extends Screen {
 
         // 左列：开关
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.enabled", cfg.enabled, v -> cfg.enabled = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.swordToMace", cfg.swordToMace, v -> cfg.swordToMace = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.axeToMace", cfg.axeToMace, v -> cfg.axeToMace = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
+        addDrawableChild(toggle(leftX, leftY, "oneswap.gui.onlyWhenFalling", cfg.onlySwapWhenFalling, v -> cfg.onlySwapWhenFalling = v));
+        leftY += spacing;
+        addDrawableChild(toggle(leftX, leftY, "oneswap.gui.inventoryMace", cfg.inventoryMaceSwap, v -> cfg.inventoryMaceSwap = v));
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.maceToSword", cfg.maceToSword, v -> cfg.maceToSword = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.maceToAxe", cfg.maceToAxe, v -> cfg.maceToAxe = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.stopUsingItem", cfg.stopUsingItemOnSwap, v -> cfg.stopUsingItemOnSwap = v));
-        leftY += ROW_SPACING;
+        leftY += spacing;
         addDrawableChild(toggle(leftX, leftY, "oneswap.gui.showMessage", cfg.showToggleMessage, v -> cfg.showToggleMessage = v));
 
         // 右列：数值。延迟一律用毫秒，步进 5ms
         addDrawableChild(new IntSlider(rightX, rightY, "oneswap.gui.returnDelay", cfg.returnDelayMs, 0, 500, 5,
                 v -> cfg.returnDelayMs = v));
-        rightY += ROW_SPACING;
+        rightY += spacing;
         addDrawableChild(toggle(rightX, rightY, "oneswap.gui.randomize", cfg.randomizeDelay, v -> cfg.randomizeDelay = v));
-        rightY += ROW_SPACING;
+        rightY += spacing;
         addDrawableChild(new IntSlider(rightX, rightY, "oneswap.gui.minDelay", cfg.minDelayMs, 0, 500, 5,
                 v -> cfg.minDelayMs = v));
-        rightY += ROW_SPACING;
+        rightY += spacing;
         addDrawableChild(new IntSlider(rightX, rightY, "oneswap.gui.maxDelay", cfg.maxDelayMs, 0, 500, 5,
                 v -> cfg.maxDelayMs = v));
-        rightY += ROW_SPACING;
+        rightY += spacing;
         addDrawableChild(new DoubleSlider(rightX, rightY, "oneswap.gui.fallThreshold", cfg.fallThreshold, 0.0, 5.0, 0.5,
                 v -> cfg.fallThreshold = v));
 

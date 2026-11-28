@@ -52,7 +52,13 @@ public final class OneSwapConfig {
     @Deprecated
     private Integer maxDelayTicks;
 
-    /** 判定“正在下落”所需的最小跌落高度，用于选择风爆锤/破甲锤。 */
+    /** 仅在下落时触发切换。关闭后站地面也会切锤（此时固定选破甲/密度锤）。 */
+    public boolean onlySwapWhenFalling = true;
+
+    /** 快捷栏没有锤时，允许把主背包里的锤交换上来完成秒切（会产生真实的物品移动，攻击后立刻换回）。 */
+    public boolean inventoryMaceSwap = true;
+
+    /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与风爆锤/破甲锤的选择。 */
     public double fallThreshold = 1.5;
 
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
