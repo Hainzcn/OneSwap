@@ -1,0 +1,8 @@
+.*/
+
+refs/
+tools/
+run/
+build/
+.gradle/
+build.log
