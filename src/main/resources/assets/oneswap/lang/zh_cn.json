@@ -18,6 +18,7 @@
   "oneswap.gui.onlyWhenFalling": "启用仅下落时触发",
   "oneswap.gui.inventoryMace": "支持从背包内切出重锤",
   "oneswap.gui.spearSwap": "启用秒切突进",
+  "oneswap.gui.inventorySpear": "支持从背包内切出长矛",
   "oneswap.gui.stopUsingItem": "换槽中断使用",
   "oneswap.gui.showMessage": "快捷栏提示",
   "oneswap.gui.returnDelay": "设置固定延迟",

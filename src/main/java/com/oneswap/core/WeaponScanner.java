@@ -89,13 +89,46 @@ public final class WeaponScanner {
             if (stack.isEmpty() || !stack.isIn(ItemTags.SPEARS)) {
                 continue;
             }
-            int score = level(stack, Enchantments.LUNGE) * 10;
+            int score = spearScore(stack);
             if (score > bestScore) {
                 bestScore = score;
                 bestSlot = slot;
             }
         }
         return bestSlot;
+    }
+
+    /**
+     * 在主背包（不含快捷栏）里挑一把长矛，返回 {@link PlayerInventory} 索引，找不到返回 -1。
+     *
+     * <p>索引区间与 {@link #findMaceInInventory} 一致：0-8 是快捷栏，9..MAIN_SIZE 是主背包。
+     * 打分规则也与快捷栏那把相同（突进等级优先），保证「背包路径」选出来的矛和
+     * 「快捷栏路径」会选的是同一把。</p>
+     */
+    public static int findSpearInInventory(PlayerEntity player, PlayerInventory inventory) {
+        if (inventory == null) {
+            return -1;
+        }
+        int bestSlot = -1;
+        int bestScore = -1;
+
+        for (int slot = HOTBAR_SIZE; slot < PlayerInventory.MAIN_SIZE; slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isEmpty() || !stack.isIn(ItemTags.SPEARS)) {
+                continue;
+            }
+            int score = spearScore(stack);
+            if (score > bestScore) {
+                bestScore = score;
+                bestSlot = slot;
+            }
+        }
+        return bestSlot;
+    }
+
+    /** 长矛打分：只有突进附魔真正影响前刺结算，等级相同取更靠前的一把。 */
+    private static int spearScore(ItemStack stack) {
+        return level(stack, Enchantments.LUNGE) * 10;
     }
 
     /**

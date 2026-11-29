@@ -73,7 +73,7 @@ public final class OneSwapConfigScreen extends Screen {
     private enum Tab {
         GENERAL("oneswap.gui.tab.general", 3),
         MACE("oneswap.gui.tab.mace", 12),
-        SPEAR("oneswap.gui.tab.spear", 8);
+        SPEAR("oneswap.gui.tab.spear", 9);
 
         private final String labelKey;
         /** 该页的行数，决定可滚动范围。 */
@@ -433,6 +433,9 @@ public final class OneSwapConfigScreen extends Screen {
             }
             case SPEAR -> {
                 toggleRow("oneswap.gui.spearSwap", cfg.spearSwap, defaults.spearSwap, v -> cfg.spearSwap = v);
+                // 与重锤页的「支持从背包内切出重锤」对齐：快捷栏没有矛时从主背包换上来
+                toggleRow("oneswap.gui.inventorySpear", cfg.inventorySpearSwap, defaults.inventorySpearSwap,
+                        v -> cfg.inventorySpearSwap = v);
 
                 // 名单模式挂在「配置触发名单」这一行的右端按钮上：点一下就在黑名单 / 白名单之间切换
                 if (beginRow()) {
@@ -651,12 +654,12 @@ public final class OneSwapConfigScreen extends Screen {
     /** 右上角一行灰字统计，与标题同一行、贴右边缘。 */
     private void drawTopStat(DrawContext context) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        // 与配置项一一对应：开关类共 13 项
+        // 与配置项一一对应：开关类共 14 项
         boolean[] toggles = {
                 cfg.enabled, cfg.maceSwap, cfg.stopUsingItemOnSwap, cfg.showToggleMessage,
                 cfg.swordToMace, cfg.axeToMace, cfg.maceToSword, cfg.maceToAxe,
                 cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.randomizeDelay,
-                cfg.spearSwap, cfg.spearRandomizeDelay};
+                cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRandomizeDelay};
         int enabled = 0;
         for (boolean value : toggles) {
             if (value) {

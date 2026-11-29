@@ -30,6 +30,11 @@ import net.minecraft.util.hit.HitResult;
  * <p>「名单允许的手持物」由 {@link TriggerFilter} 决定：黑名单（默认排除矛/剑/斧/锤）命中即跳过，
  * 白名单（默认只有空手）未命中即跳过。两条路径的回切延迟各自独立：重锤用
  * {@link OneSwapConfig#effectiveDelayMs()}，长矛用 {@link OneSwapConfig#spearEffectiveDelayMs()}。</p>
+ *
+ * <p>两条路径各自都有「快捷栏」和「背包」两种取武器方式：快捷栏里有就只改选中格
+ * （{@link SlotSwitcher}，不动物品），没有则从主背包换上来（{@link InventorySwapper}，
+ * 真实移动物品）。背包这种必须当场换回、不受抖动延迟影响——物品在快捷栏里多待一帧，
+ * 被玩家手动整理或断线打断的概率就多一分。</p>
  */
 public final class SwapController {
     private static final SwapController INSTANCE = new SwapController();
@@ -46,6 +51,15 @@ public final class SwapController {
         INVENTORY
     }
 
+    /** 长矛路径本次走的是哪条分支，语义与 {@link MaceMode} 一一对应。 */
+    private enum SpearMode {
+        NONE,
+        /** 手持物 → 快捷栏里的矛，只改选中格。 */
+        HOTBAR,
+        /** 手持物 → 主背包里的矛（真实物品移动，必须立刻换回）。 */
+        INVENTORY
+    }
+
     // ── 重锤路径状态 ─────────────────────────────────────────────
     private boolean maceSwapped;
     private MaceMode maceMode = MaceMode.NONE;
@@ -54,6 +68,18 @@ public final class SwapController {
     private boolean macePending;
     /** 被换进选中槽的那件背包物品的索引，用于原路换回。 */
     private int maceInventoryIndex = -1;
+
+    // ── 长矛路径状态 ─────────────────────────────────────────────
+    private SpearMode spearMode = SpearMode.NONE;
+    /** 被换进快捷栏的那把矛在背包里的索引，换回时原样使用。 */
+    private int spearInventoryIndex = -1;
+    /**
+     * 换出时占用的是哪一格快捷栏。
+     *
+     * <p>换回时用它而不是「当前选中格」：{@code SWAP} 点击按的是数字键序号，
+     * 即便玩家在那一瞬滚了轮，也能把矛准确换回原来那一格。</p>
+     */
+    private int spearHotbarSlot = -1;
 
     private SwapController() {
     }
@@ -76,6 +102,11 @@ public final class SwapController {
      * @return 换出去之前的槽位（回切目标），{@link #NO_SWAP} 表示本次没有换槽
      */
     public int onPreSpearAttack(MinecraftClient mc, ClientPlayerEntity player) {
+        // 每次进入都清一遍：这一轮要么设成 HOTBAR/INVENTORY，要么保持 NONE
+        spearMode = SpearMode.NONE;
+        spearInventoryIndex = -1;
+        spearHotbarSlot = -1;
+
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || !cfg.spearSwap) {
             return NO_SWAP;
@@ -121,28 +152,49 @@ public final class SwapController {
         }
         WeaponKind kind = WeaponScanner.kindOf(held);
 
+        // 手上已经是长矛：前刺本来就会发生，没有换的必要（也避免「手持 A 矛换 B 矛」这种意外）
+        if (kind == WeaponKind.SPEAR) {
+            return NO_SWAP;
+        }
+
         // 这一次攻击本来就会交给重锤路径：让锤优先，否则下落中的剑/斧会被抢成前刺
         if (macePreempts(player, kind, crosshair)) {
             return NO_SWAP;
         }
 
+        // 路径 1：快捷栏里就有矛，只改选中格，不动物品
         int spear = WeaponScanner.findSpearSlot(player, inventory);
-        if (spear < 0 || spear == current) {
-            return NO_SWAP;
+        if (spear >= 0 && spear != current) {
+            // 长矛要求满蓄力（minimum_attack_charge = 1.0），不满就打不出前刺。
+            // 蓄力进度按「攻速属性」换算，而攻速属性要等下一次实体 tick 才会换成新武器那一套，
+            // 所以这里用长矛那一格的组件、当前（旧武器）的攻速去算，和换过去之后 doAttack
+            // 自己那一次判定完全等价——不满足就直接放弃，让这一下照常打在原来的武器上。
+            if (player.isBelowMinimumAttackCharge(inventory.getStack(spear), 0)) {
+                return NO_SWAP;
+            }
+            if (!SlotSwitcher.switchTo(mc, player, spear)) {
+                return NO_SWAP;
+            }
+            spearMode = SpearMode.HOTBAR;
+            return current;
         }
 
-        // 长矛要求满蓄力（minimum_attack_charge = 1.0），不满就打不出前刺。
-        // 蓄力进度按「攻速属性」换算，而攻速属性要等下一次实体 tick 才会换成新武器那一套，
-        // 所以这里用长矛那一格的组件、当前（旧武器）的攻速去算，和换过去之后 doAttack
-        // 自己那一次判定完全等价——不满足就直接放弃，让这一下照常打在原来的武器上。
-        if (player.isBelowMinimumAttackCharge(inventory.getStack(spear), 0)) {
-            return NO_SWAP;
+        // 路径 2：快捷栏没有矛，主背包里有——用一次「与快捷栏交换」把矛换上来。
+        // 蓄力判定要先做：交换会真实移动物品，判定不过就别动，免得白换一趟还要再换回去。
+        if (cfg.inventorySpearSwap) {
+            int idx = WeaponScanner.findSpearInInventory(player, inventory);
+            if (idx >= 0
+                    && !player.isBelowMinimumAttackCharge(inventory.getStack(idx), 0)
+                    && InventorySwapper.swapIntoSelectedSlot(mc, player, idx)) {
+                spearMode = SpearMode.INVENTORY;
+                spearInventoryIndex = idx;
+                spearHotbarSlot = current;
+                // 和快捷栏路径一样：换走手上的物品前先中断使用（拉弓/举盾/进食）
+                SlotSwitcher.interruptUseIfNeeded(player);
+                return current;
+            }
         }
-
-        if (!SlotSwitcher.switchTo(mc, player, spear)) {
-            return NO_SWAP;
-        }
-        return current;
+        return NO_SWAP;
     }
 
     /**
@@ -156,6 +208,22 @@ public final class SwapController {
             return;
         }
         if (returnSlot < 0 || returnSlot >= WeaponScanner.HOTBAR_SIZE) {
+            return;
+        }
+
+        SpearMode done = spearMode;
+        int invIndex = spearInventoryIndex;
+        int hotbarSlot = spearHotbarSlot;
+        spearMode = SpearMode.NONE;
+        spearInventoryIndex = -1;
+        spearHotbarSlot = -1;
+
+        // 路径 2 的还原：物品真的被挪过位置，必须当场换回去，不能等抖动延迟。
+        // 矛在快捷栏里停留的每一帧都可能被玩家手动整理或断线打断，那就会永久错位。
+        if (done == SpearMode.INVENTORY) {
+            if (invIndex >= 0 && hotbarSlot >= 0) {
+                InventorySwapper.swapWithHotbar(mc, player, invIndex, hotbarSlot);
+            }
             return;
         }
 
@@ -342,6 +410,9 @@ public final class SwapController {
         maceReturnKind = WeaponKind.OTHER;
         macePending = false;
         maceInventoryIndex = -1;
+        spearMode = SpearMode.NONE;
+        spearInventoryIndex = -1;
+        spearHotbarSlot = -1;
         ReturnScheduler.cancel();
     }
 }

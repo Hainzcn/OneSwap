@@ -18,6 +18,7 @@
   "oneswap.gui.onlyWhenFalling": "Only while falling",
   "oneswap.gui.inventoryMace": "Mace in inventory",
   "oneswap.gui.spearSwap": "Lunge swap",
+  "oneswap.gui.inventorySpear": "Spear in inventory",
   "oneswap.gui.stopUsingItem": "Cancel use on swap",
   "oneswap.gui.showMessage": "Hotbar message",
   "oneswap.gui.returnDelay": "Fixed delay",

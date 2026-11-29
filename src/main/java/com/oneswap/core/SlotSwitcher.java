@@ -30,15 +30,25 @@ public final class SlotSwitcher {
 
         inventory.setSelectedSlot(slot);
         syncSelectedSlot(mc, slot);
-
-        if (OneSwapConfig.get().stopUsingItemOnSwap && player.isUsingItem()) {
-            try {
-                player.stopUsingItem();
-            } catch (Throwable ignored) {
-                // 中断使用失败不影响换槽本身
-            }
-        }
+        interruptUseIfNeeded(player);
         return true;
+    }
+
+    /**
+     * 换走手上的物品前，先中断正在使用它（拉弓、举盾、进食），避免动作卡在已经不在手里的物品上。
+     *
+     * <p>背包路径（{@link InventorySwapper}）不经过 {@link #switchTo}，但同样会把物品从手上拿走，
+     * 所以那两条路也调这个方法，行为与快捷栏路径保持一致。</p>
+     */
+    public static void interruptUseIfNeeded(ClientPlayerEntity player) {
+        if (player == null || !OneSwapConfig.get().stopUsingItemOnSwap || !player.isUsingItem()) {
+            return;
+        }
+        try {
+            player.stopUsingItem();
+        } catch (Throwable ignored) {
+            // 中断使用失败不影响换槽本身
+        }
     }
 
     private static void syncSelectedSlot(MinecraftClient mc, int slot) {

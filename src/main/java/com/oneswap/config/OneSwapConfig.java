@@ -92,6 +92,15 @@ public final class OneSwapConfig {
      */
     public boolean spearSwap = true;
 
+    /**
+     * 快捷栏没有长矛时，允许把主背包里的长矛交换上来完成秒切。
+     *
+     * <p>与 {@link #inventoryMaceSwap} 同一个思路：会产生真实的物品移动，因此攻击结束
+     * （前刺包发出）后立刻原路换回，<b>不受</b> {@link #spearReturnDelayMs} 与抖动设置影响。
+     * 选中格在换出前是空手时也能正确换回（换回那一步允许空栈）。</p>
+     */
+    public boolean inventorySpearSwap = true;
+
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
     /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
     public static final String EMPTY_HAND_ID = "minecraft:air";
@@ -194,6 +203,7 @@ public final class OneSwapConfig {
         this.onlySwapWhenFalling = other.onlySwapWhenFalling;
         this.inventoryMaceSwap = other.inventoryMaceSwap;
         this.spearSwap = other.spearSwap;
+        this.inventorySpearSwap = other.inventorySpearSwap;
         this.spearReturnDelayMs = other.spearReturnDelayMs;
         this.spearRandomizeDelay = other.spearRandomizeDelay;
         this.spearMinDelayMs = other.spearMinDelayMs;
