@@ -1,8 +1,12 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.Enchantments;
+import net.minecraft.entity.attribute.EntityAttribute;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -181,6 +185,120 @@ public final class WeaponScanner {
             threshold = 1.5;
         }
         return !player.isOnGround() && player.fallDistance >= threshold;
+    }
+
+    /**
+     * 拿在手上与空手等价吗——既不给攻速也不给伤害。
+     *
+     * <p>判定不看物品类别，而是直接看它有没有 {@code attack_speed} / {@code attack_damage}
+     * 这两个修饰符。这比列举「工具标签」更准：原版与模组的镐/铲/锄/剑/斧/三叉戟都会挂这两条，
+     * 方块、食物、药水、木棍都不挂。</p>
+     *
+     * <p>木棍单独排除：它确实没有修饰符，但玩家攥着木棍多半是在建造，被抢成占位物会碍事，
+     * 而且它随时可能被右键拿去搭方块。</p>
+     */
+    public static boolean isPlaceholder(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return true;
+        }
+        if (kindOf(stack) != WeaponKind.OTHER) {
+            return false;
+        }
+        if (stack.isOf(Items.STICK)) {
+            return false;
+        }
+        return !hasCombatModifiers(stack);
+    }
+
+    /** 物品是否挂了攻速/伤害修饰符（工具、武器都有，方块与食物没有）。 */
+    private static boolean hasCombatModifiers(ItemStack stack) {
+        AttributeModifiersComponent modifiers = stack.get(DataComponentTypes.ATTRIBUTE_MODIFIERS);
+        if (modifiers == null || modifiers.modifiers().isEmpty()) {
+            return false;
+        }
+        EntityAttribute attackSpeed = EntityAttributes.ATTACK_SPEED.value();
+        EntityAttribute attackDamage = EntityAttributes.ATTACK_DAMAGE.value();
+        for (AttributeModifiersComponent.Entry entry : modifiers.modifiers()) {
+            EntityAttribute attribute = entry.attribute().value();
+            if (attribute == attackSpeed || attribute == attackDamage) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 在快捷栏里找一格可以「暂时腾空主手」的槽位：空槽优先，其次中性物品。
+     *
+     * <p>中性物品见 {@link #isPlaceholder}：不带攻速/伤害修饰符的东西，{@code ATTACK_SPEED}
+     * 与空手一样是基础值 4.0、{@code ATTACK_DAMAGE} 一样是 1.0，拿来当占位物与空手等价。
+     * 工具（镐/铲/锄等）自带攻速修饰符，会被排除——否则手持斧按右键会跳到镐上，
+     * 突进就跟着镐的攻速走。</p>
+     *
+     * <p>两者都按「离原武器格最近」挑：选中框只跳一格，视觉上最不突兀。</p>
+     *
+     * @param exclude 要排除的格（原武器所在格）
+     * @return 槽位序号；找不到返回 -1
+     */
+    public static int findNeutralHotbarSlot(PlayerInventory inventory, int exclude) {
+        if (inventory == null) {
+            return -1;
+        }
+        int bestAir = -1;
+        int bestAirDistance = Integer.MAX_VALUE;
+        int bestNeutral = -1;
+        int bestNeutralDistance = Integer.MAX_VALUE;
+        for (int slot = 0; slot < HOTBAR_SIZE; slot++) {
+            if (slot == exclude) {
+                continue;
+            }
+            ItemStack stack = inventory.getStack(slot);
+            int distance = Math.abs(slot - exclude);
+            if (stack.isEmpty()) {
+                if (distance < bestAirDistance) {
+                    bestAirDistance = distance;
+                    bestAir = slot;
+                }
+            } else if (isPlaceholder(stack)) {
+                if (distance < bestNeutralDistance) {
+                    bestNeutralDistance = distance;
+                    bestNeutral = slot;
+                }
+            }
+        }
+        return bestAir >= 0 ? bestAir : bestNeutral;
+    }
+
+    /**
+     * 在主背包里找一个中性物品，返回 {@link PlayerInventory} 索引，找不到返回 -1。
+     *
+     * <p>快捷栏塞满时用它：与背包里的中性物品交换，手上自然变成占位物，武器暂存进背包，
+     * 松开右键再换回来。判定与 {@link #findNeutralHotbarSlot} 完全一致。</p>
+     */
+    public static int findNeutralInventorySlot(PlayerInventory inventory) {
+        if (inventory == null) {
+            return -1;
+        }
+        for (int slot = HOTBAR_SIZE; slot < PlayerInventory.MAIN_SIZE; slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (!stack.isEmpty() && isPlaceholder(stack)) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    /** 在主背包（不含快捷栏）里找一格空格，返回 {@link PlayerInventory} 索引，找不到返回 -1。 */
+    public static int findEmptyInventorySlot(PlayerInventory inventory) {
+        if (inventory == null) {
+            return -1;
+        }
+        for (int slot = HOTBAR_SIZE; slot < PlayerInventory.MAIN_SIZE; slot++) {
+            if (inventory.getStack(slot).isEmpty()) {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     /** 读取某一附魔的等级，找不到返回 0。 */

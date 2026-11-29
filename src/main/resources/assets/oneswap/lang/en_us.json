@@ -19,6 +19,11 @@
   "oneswap.gui.inventoryMace": "Mace in inventory",
   "oneswap.gui.spearSwap": "Lunge swap",
   "oneswap.gui.inventorySpear": "Spear in inventory",
+  "oneswap.gui.spearRightClick": "Right-click to ready lunge (sword/axe)",
+  "oneswap.gui.spearResetCooldown": "Reset lunge cooldown",
+  "oneswap.gui.spearResetCooldown.tip": "On: a lunge no longer consumes the held weapon's attack charge, \"Lunge cooldown\" sets the pace (0 = unlimited) and the cooldown bar stays full. Off: the vanilla attack charge applies — with an empty hand that is 5 ticks per lunge, and the cooldown bar really drains.",
+  "oneswap.gui.spearLungeInterval": "Lunge cooldown",
+  "oneswap.gui.spearLungeInterval.tip": "Only adjustable while \"Reset lunge cooldown\" is on. 0 = unlimited.",
   "oneswap.gui.stopUsingItem": "Cancel use on swap",
   "oneswap.gui.showMessage": "Hotbar message",
   "oneswap.gui.returnDelay": "Fixed delay",
@@ -52,5 +57,6 @@
   "oneswap.gui.reset": "Reset",
   "oneswap.gui.reset.tip": "Restore the default value (saved when you close this screen)",
   "oneswap.gui.maceSwap": "Enable mace swap",
-  "oneswap.gui.resetAll.tip": "Reset every setting to its default (saved when you close this screen)"
+  "oneswap.gui.resetAll.tip": "Reset every setting to its default (saved when you close this screen)",
+  "oneswap.gui.spearRightClick.tip": "Hold right-click to set the sword/axe aside and switch to an empty hand — left-click then lunges. Release right-click to get the weapon back. Prefers an empty slot, then an item that does not affect attack speed (blocks, food, potions); tools and sticks are never picked. Yields to a shield/bow/food in the offhand."
 }

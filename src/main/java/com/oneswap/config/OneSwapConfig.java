@@ -2,6 +2,8 @@ package com.oneswap.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,6 +66,38 @@ public final class OneSwapConfig {
     /** 长矛路径抖动上限（毫秒）。 */
     public int spearMaxDelayMs = 150;
 
+    /**
+     * 突进冷却重置：把突进从「手上武器的蓄力」里摘出来。左右键共用这一个开关。
+     *
+     * <p><b>开启（绕过）</b>：同一 tick 内换矛就打出去，突进不再消耗 {@code ticksSinceLastAttack}
+     * （打完还原），节奏完全由 {@link #spearLungeIntervalMs} 控制，调到 0 就是完全没有间隔——
+     * 只要点得到就能一直突进。</p>
+     *
+     * <p><b>关闭（原始）</b>：回归原版那条蓄力条，突进也照原版把 {@code ticksSinceLastAttack} 归零，
+     * 冷却条真的会掉。预备状态下手上是空手，所以这里天然读到 4.0（5 tick 一发）；
+     * 手持什么就按什么的攻速算，不需要额外换算。这就是「空手骗冷却」——
+     * 与手动切到空手、等满 5 tick 再按下去完全等价。</p>
+     *
+     * <p>两道门禁都排在换槽之前：冷却没到就吞掉点击，<b>一格都不切</b>。高频连点不会变成
+     * 一串空换槽，也不会因为反复切换把节奏拖慢。</p>
+     */
+    public boolean spearResetLungeCooldown = true;
+
+    /**
+     * 两次突进之间的最短间隔（毫秒），默认 250ms ≈ 5 tick。
+     *
+     * <p><b>右键突进始终使用它</b>；左键在 {@link #spearResetLungeCooldown} 开启时使用。
+     * 0 表示不限（每 tick 都能突进）。</p>
+     *
+     * <p>突进是长矛的动作，冷却本来该按长矛算；但秒切是在同一个 tick 内把矛换上手再打出去的，
+     * 而 {@code ATTACK_SPEED} 属性要等这个 tick 的实体更新才刷新，所以原版蓄力门禁读到的是
+     * <b>手上那把剑/斧</b>的攻速——斧 1.0 攻速要等 20 tick，突进就被卡成了斧的节奏。这里改成
+     * 完全由自己计时的间隔，与手上武器的攻速解耦。</p>
+     *
+     * <p>250ms 是「空手」的攻速（4.0 → 5 tick）对应的满蓄力时间，也就是这套秒切理论上能做到的最快节奏。</p>
+     */
+    public int spearLungeIntervalMs = 250;
+
     /** 旧版 tick 字段，仅用于把老配置文件迁移成毫秒；迁移后置 null，不再写回。 */
     @Deprecated
     private Integer returnDelayTicks;
@@ -79,16 +113,19 @@ public final class OneSwapConfig {
     public boolean inventoryMaceSwap = true;
 
     /**
-     * 长矛秒切：左键单击时先切到快捷栏里的长矛，让这一次点击走前刺（触发突进附魔），再切回原武器。
+     * 长矛秒切：单击时先切到快捷栏里的长矛，让这一次点击走前刺（触发突进附魔），再切回原武器。
      *
-     * <p>只作用于左键单击（{@code doAttack} → {@code attackWithPiercingWeapon}）。
-     * 右键长按端枪（{@code kinetic_weapon}）不会触发；是否命中实体也不影响触发。</p>
+     * <p>左键与右键两条入口用的是同一套实现（{@link com.oneswap.core.SwapController#tryLunge}）：
+     * 左键走 {@code doAttack}，右键走 {@code doItemUse}，两边都是「取消原版、自己发 STAB」，
+     * 只有这样才绕得开原版那道「按手上武器攻速算蓄力」的门禁。是否命中实体不影响触发。</p>
      *
      * <p>与重锤路径相互独立：不受 {@link #onlySwapWhenFalling} 限制（突进在地面也能用），
-     * 回切延迟也用自己的 {@link #spearReturnDelayMs} 一套。</p>
+     * 回切延迟也用自己的 {@link #spearReturnDelayMs} 一套，节奏由 {@link #spearResetLungeCooldown}
+     * 与 {@link #spearLungeIntervalMs} 共同决定。</p>
      *
      * <p>还受触发名单约束：只有 {@link com.oneswap.core.TriggerFilter} 放行的手持物才会换成长矛。
-     * 默认黑名单已排除矛/剑/斧/锤，所以手持这四类单击左键不会变成前刺。</p>
+     * 默认黑名单排除了矛/锤/剑/斧/镐/铲/锄/木棍，所以手持剑/斧单击左键<b>不会</b>突进——
+     * 那是右键的活（{@link #spearRightClick}）。</p>
      */
     public boolean spearSwap = true;
 
@@ -101,12 +138,44 @@ public final class OneSwapConfig {
      */
     public boolean inventorySpearSwap = true;
 
+    /**
+     * 手持剑/斧时，按住右键进入「预备」状态：主手临时换成空手，松开右键换回原武器。
+     *
+     * <p>预备期间玩家自己按左键就是一次突进——那时手上真的是空手，{@code ATTACK_SPEED} 已经
+     * 跨 tick 刷成 4.0，原版蓄力门禁自然只要求 5 tick，不需要任何同 tick 偷换手的技巧。
+     * 剑/斧同时在默认黑名单里，所以右键预备是它们唯一的突进入口。</p>
+     *
+     * <p>副手攥着盾牌/弓/食物时会让路（那些物品的右键要用），准星对着方块时也不抢。
+     * 判定细节见 {@link com.oneswap.core.SwapController#tryLunge}。</p>
+     */
+    public boolean spearRightClick = true;
+
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
     /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
     public static final String EMPTY_HAND_ID = "minecraft:air";
-    /** 默认黑名单：只排除矛、剑、斧、锤这四类，其余物品照常可触发。 */
+    /**
+     * 默认黑名单：长矛、重锤、剑、斧、挖矿工具、木棍，其余物品照常可触发。
+     *
+     * <p>黑名单的语义就是「手持这些物品时左键不触发突进」——剑/斧在里面，是因为它们要留给
+     * 普通挥击；想手持剑/斧也能突进，用右键（见 {@link #spearRightClick}）。</p>
+     *
+     * <p>工具与木棍同理：拿着镐/铲/锄单击左键通常是挖或敲，木棍是建造/合成时最常攥在手里的东西，
+     * 都不该变成突进。</p>
+     */
     private static final List<String> DEFAULT_SPEAR_BLACKLIST = List.of(
+            "#minecraft:spears", "minecraft:mace", "#minecraft:swords", "#minecraft:axes",
+            "#minecraft:pickaxes", "#minecraft:shovels", "#minecraft:hoes", "minecraft:stick");
+    /** v1 时代的默认黑名单，只用于把老配置文件迁移成新默认值。 */
+    private static final List<String> LEGACY_SPEAR_BLACKLIST = List.of(
             "#minecraft:spears", "#minecraft:swords", "#minecraft:axes", "minecraft:mace");
+    /** v2 时代的默认黑名单，只在迁移时用来判断「玩家没动过」。 */
+    private static final List<String> LEGACY2_SPEAR_BLACKLIST = List.of(
+            "#minecraft:spears", "#minecraft:swords", "#minecraft:axes", "minecraft:mace",
+            "#minecraft:pickaxes", "#minecraft:shovels", "#minecraft:hoes", "minecraft:stick");
+    /** v3 时代的默认黑名单（剑/斧被移出过一版），同样只在迁移时用。 */
+    private static final List<String> LEGACY3_SPEAR_BLACKLIST = List.of(
+            "#minecraft:spears", "minecraft:mace",
+            "#minecraft:pickaxes", "#minecraft:shovels", "#minecraft:hoes", "minecraft:stick");
     /** 默认白名单：只有空手。 */
     private static final List<String> DEFAULT_SPEAR_WHITELIST = List.of(EMPTY_HAND_ID);
 
@@ -121,6 +190,19 @@ public final class OneSwapConfig {
 
     /** 白名单条目，语法同黑名单。 */
     public List<String> spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
+
+    /** 当前默认名单的版本，迁移与「恢复默认」都以它为准。 */
+    public static final int FILTER_DEFAULTS_VERSION = 4;
+
+    /**
+     * 默认名单的版本号，只用来做一次性的迁移。
+     *
+     * <p>1 = 矛/剑/斧/锤；2 = 再加上镐/铲/锄/木棍；3 = 把剑与斧移出黑名单（那一版想让单击也突进）；
+     * 4 = 把剑与斧加回黑名单——黑名单本就是「手持这些物品时左键不触发」的意思，剑/斧的突进入口
+     * 改由右键承担。旧配置文件里没有这个字段，加载时按「原始 JSON 里有没有它」判断要不要补，
+     * 补完写回 4——之后玩家自己改的条目不会被每次启动又改回去。</p>
+     */
+    public int filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
 
     /**
      * 某个模式的默认条目（副本，调用方随便改）。
@@ -204,13 +286,17 @@ public final class OneSwapConfig {
         this.inventoryMaceSwap = other.inventoryMaceSwap;
         this.spearSwap = other.spearSwap;
         this.inventorySpearSwap = other.inventorySpearSwap;
+        this.spearRightClick = other.spearRightClick;
         this.spearReturnDelayMs = other.spearReturnDelayMs;
         this.spearRandomizeDelay = other.spearRandomizeDelay;
         this.spearMinDelayMs = other.spearMinDelayMs;
         this.spearMaxDelayMs = other.spearMaxDelayMs;
+        this.spearResetLungeCooldown = other.spearResetLungeCooldown;
+        this.spearLungeIntervalMs = other.spearLungeIntervalMs;
         this.spearFilterMode = other.spearFilterMode;
         this.spearBlacklist = new ArrayList<>(other.spearBlacklist);
         this.spearWhitelist = new ArrayList<>(other.spearWhitelist);
+        this.filterDefaultsVersion = other.filterDefaultsVersion;
         this.fallThreshold = other.fallThreshold;
         this.stopUsingItemOnSwap = other.stopUsingItemOnSwap;
         this.showToggleMessage = other.showToggleMessage;
@@ -274,8 +360,10 @@ public final class OneSwapConfig {
      *
      * <p>Gson 对「文件里没有的字段」会保留字段初始值，但显式写成 {@code null} 时会被置空，
      * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
+     *
+     * @param fromVersion 配置文件里写的名单版本；0 表示旧版没写这个字段
      */
-    private void normalize() {
+    private void normalize(int fromVersion) {
         if (this.spearFilterMode == null) {
             this.spearFilterMode = SpearFilterMode.BLACKLIST;
         }
@@ -285,21 +373,58 @@ public final class OneSwapConfig {
         if (this.spearWhitelist == null) {
             this.spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
         }
+        migrateFilterDefaults(fromVersion);
+    }
+
+    /**
+     * 按版本号把老配置的默认条目升级到当前版本。
+     *
+     * <p>整份还是旧默认值的，直接换成新默认（条目顺序好看）；已经手动改过的，只把缺的新条目
+     * 追加到末尾、把本次要移出的条目删掉，不动玩家自己加的其它规则。跑完写回当前版本号，
+     * 所以这些改动只发生一次，之后玩家删掉的条目不会被每次启动又塞回来。</p>
+     */
+    private void migrateFilterDefaults(int fromVersion) {
+        if (fromVersion >= FILTER_DEFAULTS_VERSION) {
+            this.filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
+            return;
+        }
+        if (this.spearBlacklist.equals(LEGACY_SPEAR_BLACKLIST)
+                || this.spearBlacklist.equals(LEGACY2_SPEAR_BLACKLIST)
+                || this.spearBlacklist.equals(LEGACY3_SPEAR_BLACKLIST)) {
+            this.spearBlacklist = new ArrayList<>(DEFAULT_SPEAR_BLACKLIST);
+        } else {
+            for (String entry : DEFAULT_SPEAR_BLACKLIST) {
+                if (!this.spearBlacklist.contains(entry)) {
+                    this.spearBlacklist.add(entry);
+                }
+            }
+        }
+        this.filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
+        LOGGER.info("[OneSwap] 触发黑名单已升级到 v{}（剑/斧回到黑名单，右键专供剑/斧突进）",
+                FILTER_DEFAULTS_VERSION);
     }
 
     public static void load() {
         OneSwapConfig loaded = null;
+        int filterVersion = 0;
         Path file = path();
         if (Files.exists(file)) {
             try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                loaded = GSON.fromJson(reader, OneSwapConfig.class);
+                JsonElement root = JsonParser.parseReader(reader);
+                if (root != null && root.isJsonObject()) {
+                    // 只能看原始 JSON 判断字段在不在：Gson 反序列化时，文件里缺的字段会保留
+                    // 字段初始化值，跟「文件里就写着这个值」完全分不出来
+                    JsonElement version = root.getAsJsonObject().get("filterDefaultsVersion");
+                    filterVersion = version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
+                }
+                loaded = GSON.fromJson(root, OneSwapConfig.class);
             } catch (Exception e) {
                 LOGGER.warn("[OneSwap] 配置读取失败，回退到默认值", e);
             }
         }
         instance = loaded != null ? loaded : new OneSwapConfig();
         instance.migrateTicksToMillis();
-        instance.normalize();
+        instance.normalize(filterVersion);
         instance.save();
     }
 

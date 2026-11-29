@@ -73,7 +73,7 @@ public final class OneSwapConfigScreen extends Screen {
     private enum Tab {
         GENERAL("oneswap.gui.tab.general", 3),
         MACE("oneswap.gui.tab.mace", 12),
-        SPEAR("oneswap.gui.tab.spear", 9);
+        SPEAR("oneswap.gui.tab.spear", 12);
 
         private final String labelKey;
         /** 该页的行数，决定可滚动范围。 */
@@ -285,6 +285,14 @@ public final class OneSwapConfigScreen extends Screen {
     }
 
     private void toggleRow(String labelKey, boolean value, boolean defaultValue, Consumer<Boolean> setter) {
+        toggleRow(labelKey, null, value, defaultValue, setter);
+    }
+
+    /**
+     * @param tipKey 悬停在值按钮上的提示，null 表示这条不需要
+     */
+    private void toggleRow(String labelKey, String tipKey, boolean value, boolean defaultValue,
+                           Consumer<Boolean> setter) {
         if (!beginRow()) {
             return;
         }
@@ -292,14 +300,18 @@ public final class OneSwapConfigScreen extends Screen {
         boolean[] state = {value};
         // 重置按钮要等控件建好才存在，用数组兜一下
         ButtonWidget[] resetRef = new ButtonWidget[1];
-        ButtonWidget button = ButtonWidget.builder(valueLabel(value), b -> {
+        ButtonWidget.Builder builder = ButtonWidget.builder(valueLabel(value), b -> {
             state[0] = !state[0];
             setter.accept(state[0]);
             b.setMessage(valueLabel(state[0]));
             if (resetRef[0] != null) {
                 resetRef[0].active = state[0] != defaultValue;
             }
-        }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT).build();
+        }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT);
+        if (tipKey != null) {
+            builder.tooltip(Tooltip.of(Text.translatable(tipKey)));
+        }
+        ButtonWidget button = builder.build();
         addDrawableChild(button);
         resetRef[0] = addResetButton(value != defaultValue, () -> {
             state[0] = defaultValue;
@@ -311,6 +323,15 @@ public final class OneSwapConfigScreen extends Screen {
 
     private void intSliderRow(String labelKey, int value, int defaultValue, int min, int max, int step,
                               IntConsumer setter) {
+        intSliderRow(labelKey, null, value, defaultValue, min, max, step, true, setter);
+    }
+
+    /**
+     * @param tipKey  悬停在滑块上的提示，null 表示这条不需要
+     * @param enabled false 时滑块置灰不响应拖动，值仍然保留（对应「被另一项开关接管」的配置）
+     */
+    private void intSliderRow(String labelKey, String tipKey, int value, int defaultValue,
+                              int min, int max, int step, boolean enabled, IntConsumer setter) {
         if (!beginRow()) {
             return;
         }
@@ -323,6 +344,10 @@ public final class OneSwapConfigScreen extends Screen {
                 resetRef[0].active = v != defaultValue;
             }
         });
+        slider.active = enabled;
+        if (tipKey != null) {
+            slider.setTooltip(Tooltip.of(Text.translatable(tipKey)));
+        }
         addDrawableChild(slider);
         resetRef[0] = addResetButton(slider.current() != defaultValue, () -> {
             slider.setCurrent(defaultValue);
@@ -436,6 +461,22 @@ public final class OneSwapConfigScreen extends Screen {
                 // 与重锤页的「支持从背包内切出重锤」对齐：快捷栏没有矛时从主背包换上来
                 toggleRow("oneswap.gui.inventorySpear", cfg.inventorySpearSwap, defaults.inventorySpearSwap,
                         v -> cfg.inventorySpearSwap = v);
+                // 左键单击也走突进之后，右键这条只是多给一个入口
+                toggleRow("oneswap.gui.spearRightClick", "oneswap.gui.spearRightClick.tip",
+                        cfg.spearRightClick, defaults.spearRightClick,
+                        v -> cfg.spearRightClick = v);
+                // 开关只管左键：右键这条路的起点必然是剑/斧，原版门禁读到的永远是它们的攻速，
+                // 「切空手」也换不来空手快照，所以右键恒定按下面的「突进冷却」走。
+                toggleRow("oneswap.gui.spearResetCooldown", "oneswap.gui.spearResetCooldown.tip",
+                        cfg.spearResetLungeCooldown, defaults.spearResetLungeCooldown, v -> {
+                            cfg.spearResetLungeCooldown = v;
+                            // 滑条的可用状态跟着变，要重建这一页
+                            rebuildLater();
+                        });
+                // 只在「突进冷却重置」开启时可调：关闭时走原版蓄力，滑条没有意义
+                intSliderRow("oneswap.gui.spearLungeInterval", "oneswap.gui.spearLungeInterval.tip",
+                        cfg.spearLungeIntervalMs, defaults.spearLungeIntervalMs, 0, 1000, 10,
+                        cfg.spearResetLungeCooldown, v -> cfg.spearLungeIntervalMs = v);
 
                 // 名单模式挂在「配置触发名单」这一行的右端按钮上：点一下就在黑名单 / 白名单之间切换
                 if (beginRow()) {
@@ -654,12 +695,13 @@ public final class OneSwapConfigScreen extends Screen {
     /** 右上角一行灰字统计，与标题同一行、贴右边缘。 */
     private void drawTopStat(DrawContext context) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        // 与配置项一一对应：开关类共 14 项
+        // 与配置项一一对应：开关类共 16 项
         boolean[] toggles = {
                 cfg.enabled, cfg.maceSwap, cfg.stopUsingItemOnSwap, cfg.showToggleMessage,
                 cfg.swordToMace, cfg.axeToMace, cfg.maceToSword, cfg.maceToAxe,
                 cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.randomizeDelay,
-                cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRandomizeDelay};
+                cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRightClick,
+                cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay};
         int enabled = 0;
         for (boolean value : toggles) {
             if (value) {

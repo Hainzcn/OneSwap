@@ -54,6 +54,8 @@ public final class OneSwapClient implements ClientModInitializer {
     }
 
     private void onEndTick(MinecraftClient mc) {
+        // 松开右键时把原武器换回来（见 SwapController#onClientTick）
+        SwapController.getInstance().onClientTick(mc);
         while (toggleKey.wasPressed()) {
             OneSwapConfig cfg = OneSwapConfig.get();
             cfg.enabled = !cfg.enabled;

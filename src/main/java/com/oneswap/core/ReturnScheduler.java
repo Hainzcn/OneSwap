@@ -12,18 +12,31 @@ import net.minecraft.client.network.ClientPlayerEntity;
  *
  * <p>代价是必须每帧检查一次：{@link #poll} 由 WorldRenderEvents.START_MAIN 每帧调用，
  * 分辨率等于帧率；tick 事件里也调一次作为兜底（例如世界没渲染时的极端情况）。</p>
+ *
+ * <p>调度器只有一格，但重锤与长矛两条路都可能挂一次回切，所以要记下<b>是谁挂的</b>：
+ * 长矛那条允许被下一次点击提前催熟（{@link #fireIfPending}），重锤那条不行。</p>
  */
 public final class ReturnScheduler {
+    /** 这次回切属于哪条路径。 */
+    public enum Owner {
+        /** 重锤：剑/斧 → 锤之后切回。 */
+        MACE,
+        /** 长矛：突进之后切回。 */
+        SPEAR
+    }
+
     private static long deadlineNanos = -1L;
     private static int expectedSlot = -1;
     private static int targetSlot = -1;
+    private static Owner owner;
 
     private ReturnScheduler() {
     }
 
-    public static void schedule(int delayMs, int currentSlot, int backToSlot) {
+    public static void schedule(int delayMs, int currentSlot, int backToSlot, Owner forWhom) {
         expectedSlot = currentSlot;
         targetSlot = backToSlot;
+        owner = forWhom;
         deadlineNanos = System.nanoTime() + Math.max(0, delayMs) * 1_000_000L;
     }
 
@@ -31,10 +44,16 @@ public final class ReturnScheduler {
         deadlineNanos = -1L;
         expectedSlot = -1;
         targetSlot = -1;
+        owner = null;
     }
 
     public static boolean isPending() {
         return deadlineNanos >= 0L;
+    }
+
+    /** 挂起中的回切是不是这条路径挂的。没有挂起时返回 false。 */
+    public static boolean isPendingFor(Owner which) {
+        return deadlineNanos >= 0L && owner == which;
     }
 
     public static void poll(MinecraftClient mc) {
@@ -47,8 +66,9 @@ public final class ReturnScheduler {
     /**
      * 无条件立即执行尚未到期的回切（当前槽位仍是换出去的那一格时才执行）。
      *
-     * <p>目前没有调用方：长矛与重锤在回切挂起期间都不再触发换槽（见
-     * {@code SwapController#onPreSpearAttack} 的 pending 判断），等着它自然到期即可。</p>
+     * <p>长矛路径用它把「还留在手上的长矛」提前换回去：回切延迟是为了让突进的挥击动画
+     * 在长矛上播完，但如果玩家在这几十毫秒里又点了一下，那一下本来就该从原武器出发，
+     * 不能因为回切还没到期就把点击吃掉。</p>
      */
     public static boolean fireIfPending(MinecraftClient mc) {
         if (deadlineNanos < 0L) {

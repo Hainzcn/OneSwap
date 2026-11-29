@@ -19,6 +19,11 @@
   "oneswap.gui.inventoryMace": "支持从背包内切出重锤",
   "oneswap.gui.spearSwap": "启用秒切突进",
   "oneswap.gui.inventorySpear": "支持从背包内切出长矛",
+  "oneswap.gui.spearRightClick": "右键预备突进（剑/斧）",
+  "oneswap.gui.spearResetCooldown": "突进冷却重置",
+  "oneswap.gui.spearResetCooldown.tip": "开启：突进不消耗手上武器的蓄力，节奏由下面的「突进冷却」决定（0 = 不限），冷却条不会掉。关闭：走原版蓄力——预备时手上是空手，天然 5 tick 一发，冷却条真的会掉",
+  "oneswap.gui.spearLungeInterval": "突进冷却",
+  "oneswap.gui.spearLungeInterval.tip": "仅在「突进冷却重置」开启时可调。0 = 不限",
   "oneswap.gui.stopUsingItem": "换槽中断使用",
   "oneswap.gui.showMessage": "快捷栏提示",
   "oneswap.gui.returnDelay": "设置固定延迟",
@@ -52,5 +57,6 @@
   "oneswap.gui.reset": "重置",
   "oneswap.gui.reset.tip": "恢复为默认值",
   "oneswap.gui.maceSwap": "启用重锤秒切",
-  "oneswap.gui.resetAll.tip": "把全部配置恢复为默认值（关界面时保存）"
+  "oneswap.gui.resetAll.tip": "把全部配置恢复为默认值（关界面时保存）",
+  "oneswap.gui.spearRightClick.tip": "按住右键把手上的剑/斧暂时换成空手，此时左键就是突进；松开右键换回原武器。优先找空槽，其次找不影响攻速的物品（方块、食物、药水等），不会切到工具或木棍。副手拿着盾牌/弓/食物时会让路"
 }

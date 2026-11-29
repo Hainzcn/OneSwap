@@ -4,54 +4,64 @@ import com.oneswap.core.SwapController;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 长矛秒切的注入点（左键单击那一条路）。
+ * 长矛秒切的两个入口：左键 {@code doAttack}、右键 {@code doItemUse}。
  *
- * <p>长矛不经过 {@code ClientPlayerInteractionManager#attackEntity}：{@code MinecraftClient#doAttack}
- * 读到主手带 {@code minecraft:piercing_weapon} 组件时，会直接调用 {@code attackWithPiercingWeapon}
- * 然后 return，走的是一条完全独立的链路（发的是 {@code PlayerActionC2SPacket.STAB}，不是
- * {@code PlayerInteractEntity}）。</p>
+ * <p>两边都只做一件事——问 {@link SwapController#tryLunge} 要不要接管这次点击，要接管就
+ * <b>取消原版</b>（前刺已由我们自己发出 {@code PlayerActionC2SPacket.STAB}）。</p>
  *
- * <p>所以必须在 doAttack 的 HEAD 就把长矛换到主手：紧接着那句
- * {@code stack.get(DataComponentTypes.PIERCING_WEAPON)} 才能读到长矛，分支才会走前刺。
- * 换在 attackWithPiercingWeapon 里就晚了——那时组件已经取完，根本进不到这个分支。</p>
+ * <p>为什么连左键也要取消原版：原版 {@code doAttack} 里那句
+ * {@code isBelowMinimumAttackCharge(stack, 0)} 是拿 {@code ATTACK_SPEED} 属性算蓄力的，而这个属性
+ * 要等本 tick 的实体更新（{@code world.tickEntities → LivingEntity#tick → sendEquipmentChanges}）
+ * 才按新武器刷新。所以「HEAD 里换成矛、再让原版往下跑」这条路，蓄力门禁读到的永远是换出去之前
+ * 那把剑/斧的攻速，突进就被锁成剑/斧的节奏；打完 {@code beforePlayerAttack()} 又把
+ * {@code ticksSinceLastAttack} 归零，冷却条也按剑/斧重算。详见 {@link SwapController#tryLunge}。</p>
  *
- * <p>右键长按端枪走的是另一条链（{@code doItemUse} → {@code kinetic_weapon}），
- * 这里没有注入，所以蓄力端枪不会触发秒切；只有左键单击会。而 piercing 分支位于
- * 「准星类型」判断之前，对着空气/方块单击同样是一次完整前刺，与是否命中实体无关。</p>
+ * <p>分工是「<b>右键预备、左键突进</b>」：右键把剑/斧换成空手（{@link SwapController#tryLunge}
+ * 的 {@code leftClick = false} 分支），左键再按下去时手上真的是空手，{@code ATTACK_SPEED} 已经
+ * 跨 tick 刷成 4.0，原版蓄力门禁自然只要求 5 tick。松开右键由
+ * {@link SwapController#onClientTick} 把原武器换回来。</p>
+ *
+ * <p>这里不再需要处理 {@code itemUseCooldown}：预备是幂等的（已经预备过就吞掉重复派发），
+ * 按住右键时原版每 tick 多调几次 {@code doItemUse} 也只是被吞掉，不会重复换手。</p>
  */
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientMixin {
 
-    /** 本次 doAttack 换出去之前的槽位；{@link SwapController#NO_SWAP} 表示没换。 */
-    @Unique
-    private int oneswap$spearReturnSlot = SwapController.NO_SWAP;
-
-    @Inject(method = "doAttack", at = @At("HEAD"))
+    /**
+     * 左键：<b>突进</b>。名单放行的手持物（默认含空手）单击 → 一记前刺。
+     *
+     * <p>判断不成立时直接放行，原版的挖方块、普通挥击、重锤路径都不受影响；手持黑名单里的物品
+     * （默认含剑/斧/镐/铲/锄/木棍）也走这条路放行，于是原版挥击照旧——这正是「手持剑斧左键不突进」。
+     * 想突进就先按住右键进入预备状态，那时手上是空手，这一下就会被接管。</p>
+     */
+    @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
     private void oneswap$beforeDoAttack(CallbackInfoReturnable<Boolean> cir) {
         MinecraftClient mc = (MinecraftClient) (Object) this;
         ClientPlayerEntity player = mc.player;
-        this.oneswap$spearReturnSlot = player == null
-                ? SwapController.NO_SWAP
-                : SwapController.getInstance().onPreSpearAttack(mc, player);
+        if (player != null && SwapController.getInstance().tryLunge(mc, player, true)) {
+            // 这一下已经按前刺打出去了，原版 doAttack 不能再跑一遍（否则会多一次普通挥击）
+            cir.setReturnValue(false);
+        }
     }
 
-    /** RETURN 覆盖 doAttack 的所有提前返回分支。 */
-    @Inject(method = "doAttack", at = @At("RETURN"))
-    private void oneswap$afterDoAttack(CallbackInfoReturnable<Boolean> cir) {
+    /**
+     * 右键：<b>预备</b>。手持剑/斧时按下右键 → 把武器暂时换成空手，等玩家自己按左键突进。
+     *
+     * <p>原版 {@code doItemUse} 只负责「使用物品 / 与方块或实体交互」，里面没有任何攻击入口，
+     * 所以换手这一步必须整段接管。判断不成立时放行，放置、开箱、举盾、进食都不受影响。</p>
+     */
+    @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
+    private void oneswap$beforeDoItemUse(CallbackInfo ci) {
         MinecraftClient mc = (MinecraftClient) (Object) this;
-        int returnSlot = this.oneswap$spearReturnSlot;
-        this.oneswap$spearReturnSlot = SwapController.NO_SWAP;
         ClientPlayerEntity player = mc.player;
-        if (player != null) {
-            // true 只出现在两个分支：刺击成功（我们这里必然是它）或方块被打碎（已被换槽前的门禁排除）
-            boolean attacked = Boolean.TRUE.equals(cir.getReturnValue());
-            SwapController.getInstance().onPostSpearAttack(mc, player, returnSlot, attacked);
+        if (player != null && SwapController.getInstance().tryLunge(mc, player, false)) {
+            ci.cancel();
         }
     }
 }
