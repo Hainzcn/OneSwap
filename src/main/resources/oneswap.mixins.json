@@ -7,6 +7,9 @@
     "ClientPlayerInteractionManagerMixin",
     "ClientPlayerInteractionManagerAccessor",
     "MinecraftClientMixin",
+    "MinecraftClientAccessor",
+    "InGameHudMixin",
+    "InGameHudAccessor",
     "LivingEntityAccessor"
   ],
   "injectors": {

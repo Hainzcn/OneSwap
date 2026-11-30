@@ -1,6 +1,8 @@
 package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ElytraSwapper;
+import com.oneswap.core.GlideFirework;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.gui.OneSwapConfigScreen;
@@ -25,6 +27,10 @@ public final class OneSwapClient implements ClientModInitializer {
 
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
+    private static KeyBinding elytraKey;
+
+    /** 上一 tick R 是否已经按着，用来把「长按」压成一次触发。 */
+    private static boolean elytraKeyHeld;
 
     /** KeyBinding.Category.create(...) 是全局注册，同名重复调用会抛 IllegalArgumentException，只能建一次。 */
     @Override
@@ -45,10 +51,20 @@ public final class OneSwapClient implements ClientModInitializer {
                 category
         ));
 
+        // 鞘翅 / 胸甲快捷切换。R 在原版里是空键位，不与任何默认操作冲突
+        elytraKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.oneswap.elytra",
+                GLFW.GLFW_KEY_R,
+                category
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
         WorldRenderEvents.START_MAIN.register(ctx -> ReturnScheduler.poll(MinecraftClient.getInstance()));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> SwapController.getInstance().reset());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            SwapController.getInstance().reset();
+            GlideFirework.getInstance().reset();
+        });
 
         LOGGER.info("[OneSwap] 已加载");
     }
@@ -69,6 +85,43 @@ public final class OneSwapClient implements ClientModInitializer {
         while (configKey.wasPressed()) {
             mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));
         }
+        pollElytraKey(mc);
+        // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
+        GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
+    }
+
+    /**
+     * 鞘翅切换键。
+     *
+     * <p><b>长按只触发一次</b>：GLFW 会把按住的键当重复事件反复送进来，{@code wasPressed()}
+     * 因此会在按住期间一直为真。这里认的是「上一 tick 还没按着」这一个边沿，按住不动就再也没有
+     * 边沿了；队列照样抽干，免得在背包/箱子界面里按下的 R 等关掉界面才补触发一次。</p>
+     *
+     * <p>换失败只在「背包里没有另一半」时提示一句，换成功不提示——装备栏一眼就能看到。</p>
+     */
+    private static void pollElytraKey(MinecraftClient mc) {
+        boolean queued = false;
+        while (elytraKey.wasPressed()) {
+            queued = true;
+        }
+        boolean down = elytraKey.isPressed();
+        // 长按助推要知道「按了几 tick」，这个计数必须每 tick 都更新，不能只在边沿那一 tick 做
+        GlideFirework.getInstance().setElytraHeld(down);
+        boolean edge = !elytraKeyHeld && (queued || down);
+        elytraKeyHeld = down;
+        if (!edge) {
+            return;
+        }
+        ElytraSwapper.Result result = ElytraSwapper.toggle(mc);
+        OneSwapConfig cfg = OneSwapConfig.get();
+        boolean missing = result == ElytraSwapper.Result.NO_ELYTRA
+                || result == ElytraSwapper.Result.NO_CHESTPLATE;
+        if (!missing || !cfg.showToggleMessage || mc.inGameHud == null) {
+            return;
+        }
+        Text message = Text.translatable(result == ElytraSwapper.Result.NO_ELYTRA
+                ? "oneswap.elytra.noElytra" : "oneswap.elytra.noChestplate").formatted(Formatting.RED);
+        mc.inGameHud.setOverlayMessage(message, false);
     }
 }

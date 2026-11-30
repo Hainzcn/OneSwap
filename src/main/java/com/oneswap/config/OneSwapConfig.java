@@ -150,6 +150,27 @@ public final class OneSwapConfig {
      */
     public boolean spearRightClick = true;
 
+    /**
+     * 滑翔烟花护航：滑翔中手持剑/斧按住右键，副手临时换成烟花火箭并按飞行时间续发。
+     *
+     * <p>开启后这个状态下的右键不再走 {@link #spearRightClick} 的「预备换空手」——右手空了
+     * 副手就用不上，烟花一发也发不出去。间隔取烟花自己的飞行时间（1/2/3 秒），松开右键把
+     * 副手原物换回来。细则见 {@link com.oneswap.core.GlideFirework}。</p>
+     */
+    public boolean glideFirework = true;
+
+    /**
+     * 鞘翅起跳助推：穿着鞘翅站在地面（或正在上升）时长按鞘翅键，副手先换好烟花并持续右键使用，
+     * 一跳起来滑翔就能立刻吃到推力，第一发打出去之后转为 {@link #glideFirework} 的护航节奏。
+     *
+     * <p>为什么要提前：从起跳到滑翔再到打出一发，手动操作总有半秒以上的空档，这段正是高度掉得
+     * 最快的时段。这里把「副手换烟花」和「按住右键」都提前到起跳之前完成，玩家只需要跳、按空格。</p>
+     *
+     * <p>长按判定见 {@link com.oneswap.core.GlideFirework}：要按住约 0.4 秒才进入助推，
+     * 免得每次换鞘翅（同一个键）都顺带动一下副手。松开鞘翅键立刻把副手原物换回来。</p>
+     */
+    public boolean glideBoost = true;
+
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
     /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
     public static final String EMPTY_HAND_ID = "minecraft:air";
@@ -227,6 +248,14 @@ public final class OneSwapConfig {
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
     public boolean stopUsingItemOnSwap = true;
 
+    /**
+     * 鞘翅快捷切换（默认按键 R）：按下就把胸甲槽里的东西和背包里的另一半对调。
+     *
+     * <p>穿着鞘翅换胸甲、穿着胸甲换鞘翅、什么都没穿时直接穿鞘翅。只在没有任何界面
+     * （背包、箱子、村民交易……）时才响应，详见 {@link com.oneswap.core.ElytraSwapper}。</p>
+     */
+    public boolean elytraSwap = true;
+
     /** 快捷栏提示。 */
     public boolean showToggleMessage = true;
 
@@ -287,6 +316,8 @@ public final class OneSwapConfig {
         this.spearSwap = other.spearSwap;
         this.inventorySpearSwap = other.inventorySpearSwap;
         this.spearRightClick = other.spearRightClick;
+        this.glideFirework = other.glideFirework;
+        this.glideBoost = other.glideBoost;
         this.spearReturnDelayMs = other.spearReturnDelayMs;
         this.spearRandomizeDelay = other.spearRandomizeDelay;
         this.spearMinDelayMs = other.spearMinDelayMs;
@@ -299,6 +330,7 @@ public final class OneSwapConfig {
         this.filterDefaultsVersion = other.filterDefaultsVersion;
         this.fallThreshold = other.fallThreshold;
         this.stopUsingItemOnSwap = other.stopUsingItemOnSwap;
+        this.elytraSwap = other.elytraSwap;
         this.showToggleMessage = other.showToggleMessage;
     }
 

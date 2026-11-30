@@ -1,5 +1,6 @@
 package com.oneswap.mixin;
 
+import com.oneswap.core.GlideFirework;
 import com.oneswap.core.SwapController;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -55,12 +56,32 @@ public abstract class MinecraftClientMixin {
      *
      * <p>原版 {@code doItemUse} 只负责「使用物品 / 与方块或实体交互」，里面没有任何攻击入口，
      * 所以换手这一步必须整段接管。判断不成立时放行，放置、开箱、举盾、进食都不受影响。</p>
+     *
+     * <p><b>穿着鞘翅 + 手持剑/斧是唯一的例外</b>：这个组合下右键全部归 {@link GlideFirework}
+     * 的烟花护航管（见 {@link GlideFirework#blocksSpearPrep}），不分滑翔与否，主手<b>不能</b>
+     * 换成空手——右手一空，副手这次右键就永远用不上了。护航接管时取消原版、由它自己按节奏
+     * 发射（没滑翔时先持续按着直到首发）；护航不接管（背包里没有烟花）时原样放行给原版，
+     * 但同样跳过预备路径。</p>
      */
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void oneswap$beforeDoItemUse(CallbackInfo ci) {
         MinecraftClient mc = (MinecraftClient) (Object) this;
         ClientPlayerEntity player = mc.player;
-        if (player != null && SwapController.getInstance().tryLunge(mc, player, false)) {
+        if (player == null) {
+            return;
+        }
+        GlideFirework fireworks = GlideFirework.getInstance();
+        if (fireworks.isFiring()) {
+            // 护航自己发的那一发：原样放行给原版，既不能取消，也不能被预备突进抢走
+            return;
+        }
+        if (fireworks.blocksSpearPrep(mc, player)) {
+            if (fireworks.onRightClick(mc, player)) {
+                ci.cancel();
+            }
+            return;
+        }
+        if (SwapController.getInstance().tryLunge(mc, player, false)) {
             ci.cancel();
         }
     }

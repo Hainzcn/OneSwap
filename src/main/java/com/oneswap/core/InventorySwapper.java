@@ -96,12 +96,12 @@ public final class InventorySwapper {
     }
 
     /**
-     * 在玩家背包的 ScreenHandler 里找出某个物品栏索引对应的槽位编号。
+     * 在玩家背包的 ScreenHandler 里找出某个物品栏索引对应的槽位编号，找不到返回 -1。
      *
      * <p>不写死 9 / 36 这些偏移：直接按「同一个 Inventory 实例 + 同一个 index」匹配，
-     * 这样护甲槽、副手槽不会被误认。</p>
+     * 这样护甲槽、副手槽不会被误认。{@link ElytraSwapper} 用它定位胸甲槽，故公开。</p>
      */
-    private static int findScreenSlot(PlayerScreenHandler handler, PlayerInventory inventory, int inventoryIndex) {
+    public static int findScreenSlot(PlayerScreenHandler handler, PlayerInventory inventory, int inventoryIndex) {
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
             if (slot.inventory == inventory && slot.getIndex() == inventoryIndex) {
