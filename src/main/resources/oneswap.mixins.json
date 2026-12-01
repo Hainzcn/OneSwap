@@ -4,6 +4,7 @@
   "package": "com.oneswap.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerMixin",
     "ClientPlayerInteractionManagerAccessor",
     "MinecraftClientMixin",

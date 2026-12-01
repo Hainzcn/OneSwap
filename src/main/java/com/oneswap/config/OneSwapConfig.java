@@ -383,7 +383,7 @@ public final class OneSwapConfig {
             changed = true;
         }
         if (changed) {
-            LOGGER.info("[OneSwap] 旧版 tick 配置已换算为毫秒");
+            LOGGER.info("[OneSwap] Migrated legacy tick-based timing settings to milliseconds");
         }
     }
 
@@ -432,8 +432,8 @@ public final class OneSwapConfig {
             }
         }
         this.filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
-        LOGGER.info("[OneSwap] 触发黑名单已升级到 v{}（剑/斧回到黑名单，右键专供剑/斧突进）",
-                FILTER_DEFAULTS_VERSION);
+        LOGGER.info("[OneSwap] Upgraded attack blacklist to v{} (swords and axes are blacklisted again; "
+                + "right-click is reserved for the lunge)", FILTER_DEFAULTS_VERSION);
     }
 
     public static void load() {
@@ -451,7 +451,7 @@ public final class OneSwapConfig {
                 }
                 loaded = GSON.fromJson(root, OneSwapConfig.class);
             } catch (Exception e) {
-                LOGGER.warn("[OneSwap] 配置读取失败，回退到默认值", e);
+                LOGGER.warn("[OneSwap] Failed to read config, falling back to defaults", e);
             }
         }
         instance = loaded != null ? loaded : new OneSwapConfig();
@@ -466,7 +466,7 @@ public final class OneSwapConfig {
             Files.createDirectories(file.getParent());
             Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            LOGGER.warn("[OneSwap] 配置写入失败", e);
+            LOGGER.warn("[OneSwap] Failed to write config", e);
         }
     }
 }

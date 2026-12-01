@@ -13,7 +13,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import org.slf4j.Logger;
@@ -43,10 +42,12 @@ import org.slf4j.LoggerFactory;
  *
  * <h2>三条关键设计</h2>
  * <ul>
- *   <li><b>副手是临时借的</b>：进入状态时把副手与背包里那摞烟花<b>对调</b>（原始的「拿起 →
- *       点另一格 → 放回」，和 {@link ElytraSwapper} 同一套点击），退出时再对调回来。盾牌、图腾
- *       这类副手常客因此在护航期间让位，松开按键就回到手上，物品一件都不会少。<b>副手原本是空的
- *       也照常还</b>——那一步的目标就是「让副手重新空出来」，见 {@link #restore}。</li>
+ *   <li><b>副手是临时借的</b>：进入状态时把副手与背包里那摞烟花<b>对调</b>，退出时再对调回来。
+ *       对调用的是 {@code SlotActionType.SWAP} + {@code button = 40}，也就是玩家对着那一格按
+ *       <b>F 键换手</b>——一次点击、只取决于这两格，中间不经过光标（见
+ *       {@link InventorySwapper#swapWithOffhand}）。盾牌、图腾这类副手常客因此在护航期间让位，
+ *       松开按键就回到手上，物品一件都不会少。<b>副手原本是空的也照常还</b>——那一步的目标就是
+ *       「让副手重新空出来」，见 {@link #restore}。</li>
  *   <li><b>护航的发射走原版 {@code doItemUse}</b>：主手那把剑/斧没有使用动作，原版自己就会落到
  *       副手，于是「主手剑 + 副手烟花」这一次右键与玩家手动右键完全等价。用 {@code @Invoker}
  *       调私有方法，不自己拼 {@code interactItem} 包——序列号、挥手动画、与方块/实体交互的先后
@@ -76,6 +77,21 @@ public final class GlideFirework {
     private static final int BOOST_TIMEOUT_TICKS = 200;
     /** 归还失败最多重试这么多 tick，超了只记日志并放手（物品留在背包里，不会丢）。 */
     private static final int RESTORE_MAX_ATTEMPTS = 40;
+    /**
+     * 背包满、没地方放那摞烟花时最多等这么久（30 秒）。
+     *
+     * <p>不是「失败」，所以不计入 {@link #RESTORE_MAX_ATTEMPTS}；但也不能无限等——记录一直挂着，
+     * 下一次起手（{@link #arm}）就永远进不来，整个护航看着就像坏了。</p>
+     */
+    private static final int RESTORE_WAIT_TICKS = 600;
+    /**
+     * 归还点击发出后，等几个 tick 再确认结果。
+     *
+     * <p>1.21 的点击包带 {@code revision} 和每个槽位的哈希；服务端发现自己的 revision 与包里的
+     * 对不上，会先照常执行这次点击，然后把整份背包 {@code updateToClient()} 重发一遍——客户端
+     * 刚才那份「已经换好了」的乐观结果被原地覆盖。所以「点了」不等于「成了」，隔几个 tick 回看一次。</p>
+     */
+    private static final int CONFIRM_TICKS = 4;
 
     /** 护航由谁维持：右键、鞘翅键（R），或没有护航。 */
     public enum Trigger {
@@ -114,6 +130,10 @@ public final class GlideFirework {
     private Item stashedItem;
     /** 归还尝试了多少次，失败重试用。 */
     private int restoreAttempts;
+    /** 背包满、暂时无处可放时已经等了多少 tick。 */
+    private int restoreWaitTicks;
+    /** 归还点击已发出、还在等服务端确认的剩余 tick；0 表示没在等。 */
+    private int confirmTicks;
 
     /** 下一次发射的时刻（{@code System.nanoTime()}）；0 表示「立刻」。 */
     private long nextFireNanos;
@@ -390,7 +410,9 @@ public final class GlideFirework {
             armed = false;
             trigger = Trigger.NONE;
             nextFireNanos = 0L;
-            restore(mc, player);
+            // 不在这一 tick 立刻归还：刚打出去的那一发是服务端扣的，客户端手里还是旧数量，
+            // 这时候去点击就会和服务端的槽位状态差一拍。留到下一 tick（stashIndex 还挂着，
+            // onClientTick 会接着调 restore），等同步包先落地
         }
         boostTrigger = Trigger.NONE;
     }
@@ -570,14 +592,19 @@ public final class GlideFirework {
 
     /** 进入护航/助推：确保副手是烟花。副手本来就是烟花时不动任何物品。 */
     private boolean arm(MinecraftClient mc, ClientPlayerEntity player, Trigger origin) {
+        // 上一轮的归还还没走完（正在等服务端确认、或还在重试）：这时候借新的一摞会把暂存记录
+        // 覆盖掉，原来那件副手物品就再也还回去了。让它先走完
+        if (stashIndex >= 0) {
+            return false;
+        }
         PlayerInventory inventory = player.getInventory();
         ItemStack offhand = player.getOffHandStack();
         if (isFirework(offhand)) {
             armed = true;
             trigger = origin;
-            stashIndex = -1;
             stashedItem = null;
             restoreAttempts = 0;
+            confirmTicks = 0;
             nextFireNanos = 0L;
             return true;
         }
@@ -596,7 +623,8 @@ public final class GlideFirework {
         }
         // 副手原本空就是 null：收尾时据此判断「目标是让副手重新空出来」
         Item original = offhand.isEmpty() ? null : offhand.getItem();
-        if (!exchange(mc, player, handler, offhandSlot, sourceSlot)) {
+        if (!swapOffhandWith(mc, player, handler, offhandSlot, sourceSlot)
+                || !isFirework(player.getOffHandStack())) {
             return false;
         }
         armed = true;
@@ -604,6 +632,7 @@ public final class GlideFirework {
         stashIndex = source;
         stashedItem = original;
         restoreAttempts = 0;
+        confirmTicks = 0;
         nextFireNanos = 0L;
         return true;
     }
@@ -624,99 +653,175 @@ public final class GlideFirework {
         if (sourceSlot < 0) {
             return false;
         }
-        return exchange(mc, player, handler, offhandSlot, sourceSlot);
+        return swapOffhandWith(mc, player, handler, offhandSlot, sourceSlot)
+                && isFirework(player.getOffHandStack());
+    }
+
+    /**
+     * 把副手与背包里的某一格对调，等价于玩家对着那一格按 <b>F 键</b>（换手）。
+     *
+     * <p>一次 {@code SWAP} 点击，不经过光标——这是副手借还唯一该用的搬运方式。以前那套
+     * 「拿起 → 点目标格 → 放回」三步都压在光标上，客户端只要残留一点光标影子就全歪；换成 SWAP
+     * 之后只取决于这两个槽位，目标格空不空都成立。</p>
+     *
+     * <p>当初「原副手为空时烟花回不去」的真正成因是 IPN 的自动补充（见 {@link IpnCompat}），
+     * 不是搬运方式本身；但 SWAP 仍然比三次 PICKUP 更短、更不容易被别的模组插进来。</p>
+     *
+     * <p>前置判定与服务端 SWAP 分支逐条对齐（目标格取得出、目标格放得进副手那件），通不过就
+     * 一格都不点，免得发出一个必被拒的包。</p>
+     *
+     * @return 点击已发出且客户端本地换出了预期结果（真正的确认仍由 {@link #restore} 负责）
+     */
+    private static boolean swapOffhandWith(MinecraftClient mc, ClientPlayerEntity player,
+                                           PlayerScreenHandler handler, int offhandSlot, int targetSlot) {
+        if (mc.interactionManager == null) {
+            return false;
+        }
+        Slot off = handler.getSlot(offhandSlot);
+        Slot target = handler.getSlot(targetSlot);
+        if (!off.canTakeItems(player) || !target.canTakeItems(player)) {
+            return false;
+        }
+        // 目标格空着时服务端不看 canInsert；有东西时要求放得进副手那件（两格互换）
+        if (!target.getStack().isEmpty() && !target.canInsert(player.getOffHandStack())) {
+            return false;
+        }
+        return InventorySwapper.swapWithOffhand(mc, player, handler, targetSlot);
     }
 
     /**
      * 收尾：把暂存的副手原物换回去。条件不满足就留到下一 tick 再试。
      *
-     * <p>两条不同的路：</p>
+     * <p>两种情形共用同一次搬运——{@link InventorySwapper#swapWithOffhand}，等价于对着目标格按 F 键：</p>
      * <ul>
      *   <li><b>原副手是空的</b>（{@code stashedItem == null}）：目标就是「副手重新空出来」，
-     *       所以把副手现在那摞烟花搬回暂存格即可。暂存格若被玩家临时占用，就换一个空背包格——
-     *       不能像以前那样因为「那一格不是空的了」就放手，那正是副手烟花一直被扣着的原因。</li>
-     *   <li><b>原副手有东西</b>：暂存格必须还是当初那件，否则说明玩家自己整理过，别硬换。</li>
+     *       把副手现在那摞烟花搬回暂存格；那一格被玩家临时占用了，就另找一个空背包格。</li>
+     *   <li><b>原副手有东西</b>：暂存格还是当初那件就两格互换，原物回副手、烟花回原位；
+     *       那一格已经换了别的东西，说明玩家自己整理过背包，原物不再强塞回去，只把烟花挪进背包。</li>
      * </ul>
+     *
+     * <p>背包满到连一个能放下烟花的空格都没有时<b>不算失败</b>：记录留着等玩家腾位置，物品安静地
+     * 留在副手上。最多等 {@link #RESTORE_WAIT_TICKS} tick，之后再放弃并记一行警告——物品仍在副手，
+     * 不会丢，但至少不会让这条记录一直挂着、把下一次起手挡在外面。</p>
+     *
+     * <p>早先这一块是「多轮重试 + 快捷移动兜底 + 两端状态探针」，那是把 IPN 每 tick 把烟花塞回副手
+     * 误判成了「服务端不认这次点击」。真正的成因在 {@link IpnCompat} 里解决之后，这些兜底连同
+     * 探针一起删掉了：现在只剩「搬一次 → 隔几 tick 回看 → 没生效再搬」。</p>
      */
     private void restore(MinecraftClient mc, ClientPlayerEntity player) {
         PlayerScreenHandler handler = player.playerScreenHandler;
+        // 界面开着：槽位编号属于别的容器，这时候点会点错地方，等关掉再来
         if (player.currentScreenHandler != handler) {
-            // 界面开着：槽位编号属于别的容器，这时候点会点错地方
-            return;
-        }
-        if (++restoreAttempts > RESTORE_MAX_ATTEMPTS) {
-            LOGGER.warn("[OneSwap] 副手物品归还在 {} tick 内都没成功，物品仍留在背包里", RESTORE_MAX_ATTEMPTS);
-            clearStash();
-            return;
-        }
-        PlayerInventory inventory = player.getInventory();
-        int offhandSlot = InventorySwapper.findScreenSlot(handler, inventory, PlayerInventory.OFF_HAND_SLOT);
-        int stashSlot = InventorySwapper.findScreenSlot(handler, inventory, stashIndex);
-        if (offhandSlot < 0 || stashSlot < 0) {
-            clearStash();
             return;
         }
 
+        // 上一次点击还在等服务端的回包：这一段只等，不重复点——SWAP 是可逆的，
+        // 万一它其实已经生效、只是包慢了，再点一次正好把它换回去
+        if (confirmTicks > 0) {
+            if (--confirmTicks > 0) {
+                return;
+            }
+            if (isRestored(player)) {
+                clearStash();
+                return;
+            }
+            LOGGER.debug("[OneSwap] Offhand swap not acknowledged by the server, retrying");
+        }
+
         ItemStack offhand = player.getOffHandStack();
-        // 副手既不是空的也不是烟花：玩家自己往副手塞了东西，别覆盖他的操作
+        // 副手既不是空的也不是烟花：玩家自己往副手塞了东西，尊重他的操作
         if (!offhand.isEmpty() && !isFirework(offhand)) {
             clearStash();
             return;
         }
+        if (stashedItem == null && offhand.isEmpty()) {
+            // 副手本来就是空的、烟花也刚好用完：已经是目标状态
+            clearStash();
+            return;
+        }
 
-        if (stashedItem == null) {
-            if (offhand.isEmpty()) {
-                // 副手本来就是空的，烟花也刚好用完：已经是目标状态
-                clearStash();
-                return;
-            }
-            int target = stashSlot;
-            if (!handler.getSlot(target).getStack().isEmpty()) {
-                target = findFreeSlot(handler, inventory, offhandSlot, offhand);
-                if (target < 0) {
-                    // 背包满到连一个空格都没有：等玩家腾出位置，物品先留在副手。
-                    // 这不是「失败」，把重试计数清掉，免得等久了直接放弃
-                    restoreAttempts = 0;
-                    return;
-                }
-            }
-            if (exchange(mc, player, handler, offhandSlot, target)) {
-                verifyRestored(player);
+        PlayerInventory inventory = player.getInventory();
+        int offhandSlot = InventorySwapper.findScreenSlot(handler, inventory, PlayerInventory.OFF_HAND_SLOT);
+        int target = offhandSlot < 0 ? -1 : pickRestoreTarget(handler, inventory, offhandSlot, offhand);
+        if (target < 0) {
+            // 背包满：等玩家腾出位置，不计入点击失败
+            if (++restoreWaitTicks > RESTORE_WAIT_TICKS) {
+                LOGGER.warn("[OneSwap] Still no room for the offhand stack after {} ticks; leaving it in the offhand",
+                        RESTORE_WAIT_TICKS);
                 clearStash();
             }
             return;
         }
-
-        // 护航期间玩家可能自己整理过背包：那一格已经不是当初那件东西了，就别硬换
-        if (!handler.getSlot(stashSlot).getStack().isOf(stashedItem)) {
+        restoreWaitTicks = 0;
+        if (++restoreAttempts > RESTORE_MAX_ATTEMPTS) {
+            LOGGER.warn("[OneSwap] Could not return the offhand item within {} ticks; it stays in the inventory",
+                    RESTORE_MAX_ATTEMPTS);
             clearStash();
             return;
         }
-        if (exchange(mc, player, handler, offhandSlot, stashSlot)) {
-            verifyRestored(player);
-            clearStash();
+        if (swapOffhandWith(mc, player, handler, offhandSlot, target)) {
+            confirmTicks = CONFIRM_TICKS;
         }
     }
 
-    /** 归还之后再对一眼副手：对不上就记一条日志，方便排查服务端没认账的情况。 */
-    private void verifyRestored(ClientPlayerEntity player) {
-        ItemStack offhand = player.getOffHandStack();
-        boolean ok = stashedItem == null ? offhand.isEmpty() : offhand.isOf(stashedItem);
-        if (!ok) {
-            LOGGER.warn("[OneSwap] 副手归还后内容与预期不符：{}", offhand);
+    /**
+     * 该把副手那摞放到哪一格：能放回原位就放回原位，否则找一个空格。
+     *
+     * @return 屏幕槽位号；-1 表示背包里没有能收下它的地方
+     */
+    private int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
+                                  int offhandSlot, ItemStack moving) {
+        int stashSlot = stashIndex < 0 ? -1 : InventorySwapper.findScreenSlot(handler, inventory, stashIndex);
+        if (stashSlot >= 0) {
+            ItemStack stored = handler.getSlot(stashSlot).getStack();
+            if (stored.isEmpty()) {
+                return stashSlot;
+            }
+            // 原物还躺在那一格：两格互换正好各回各位
+            if (stashedItem != null && stored.isOf(stashedItem)) {
+                return stashSlot;
+            }
         }
+        return findFreeSlot(handler, inventory, offhandSlot, moving);
+    }
+
+    /**
+     * 目标状态是否已经达成：副手空了，或者原来那件回到了副手。
+     *
+     * <p>只要副手不再攥着烟花，这一轮就算结束。原物没回到手上（玩家整理过背包、原位已被占）
+     * 时它也还在背包里，不会丢——比起为了「精确复位」把客户端和服务端来回搅，宁可认这个结果。</p>
+     */
+    private boolean isRestored(ClientPlayerEntity player) {
+        ItemStack offhand = player.getOffHandStack();
+        if (offhand.isEmpty()) {
+            return true;
+        }
+        return stashedItem != null && offhand.isOf(stashedItem);
     }
 
     private void clearStash() {
         stashIndex = -1;
         stashedItem = null;
         restoreAttempts = 0;
+        restoreWaitTicks = 0;
+        confirmTicks = 0;
     }
 
-    /** 找一个能放下一整摞东西的空背包格（屏幕槽位号），跳过指定槽与当前选中的快捷栏格。 */
+    /**
+     * 找一个能放下一整摞东西的空背包格（屏幕槽位号），跳过指定槽与当前选中的快捷栏格。
+     *
+     * <p>主背包优先，主背包满了才退到快捷栏：那九格是玩家用数字键直接摸的，
+     * 归还一摞烟花不值得占掉其中一格。</p>
+     */
     private static int findFreeSlot(PlayerScreenHandler handler, PlayerInventory inventory,
                                     int excludedSlot, ItemStack moving) {
         int selected = inventory.getSelectedSlot();
+        int found = scanFreeSlot(handler, inventory, excludedSlot, moving, selected, WeaponScanner.HOTBAR_SIZE);
+        return found >= 0 ? found : scanFreeSlot(handler, inventory, excludedSlot, moving, selected, 0);
+    }
+
+    private static int scanFreeSlot(PlayerScreenHandler handler, PlayerInventory inventory,
+                                    int excludedSlot, ItemStack moving, int selected, int minIndex) {
         for (int i = 0; i < handler.slots.size(); i++) {
             if (i == excludedSlot) {
                 continue;
@@ -726,7 +831,7 @@ public final class GlideFirework {
                 continue;
             }
             int index = slot.getIndex();
-            if (index >= PlayerInventory.MAIN_SIZE || index == selected) {
+            if (index >= PlayerInventory.MAIN_SIZE || index < minIndex || index == selected) {
                 continue;
             }
             if (slot.getStack().isEmpty() && slot.canInsert(moving)) {
@@ -734,32 +839,6 @@ public final class GlideFirework {
             }
         }
         return -1;
-    }
-
-    /**
-     * 把两个槽位对调，等价于手动「拿起 a → 点 b → 放回 a」。
-     *
-     * <p>和 {@link ElytraSwapper} 一样走 {@code clickSlot} 的 PICKUP：先在客户端本地执行，
-     * 再把变化按包发给服务端。三道前置（光标为空、两边都取得出、两边都放得进）保证这三步
-     * 每一步都确定能成——否则最后会把东西留在光标上，而没有界面时无处可放。</p>
-     */
-    private static boolean exchange(MinecraftClient mc, ClientPlayerEntity player, PlayerScreenHandler handler,
-                                    int slotA, int slotB) {
-        if (mc.interactionManager == null || !handler.getCursorStack().isEmpty()) {
-            return false;
-        }
-        Slot a = handler.getSlot(slotA);
-        Slot b = handler.getSlot(slotB);
-        if (!a.canTakeItems(player) || !b.canTakeItems(player)) {
-            return false;
-        }
-        if (!a.canInsert(b.getStack()) || !b.canInsert(a.getStack())) {
-            return false;
-        }
-        mc.interactionManager.clickSlot(handler.syncId, slotA, 0, SlotActionType.PICKUP, player);
-        mc.interactionManager.clickSlot(handler.syncId, slotB, 0, SlotActionType.PICKUP, player);
-        mc.interactionManager.clickSlot(handler.syncId, slotA, 0, SlotActionType.PICKUP, player);
-        return true;
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -66,7 +67,7 @@ public final class OneSwapClient implements ClientModInitializer {
             GlideFirework.getInstance().reset();
         });
 
-        LOGGER.info("[OneSwap] 已加载");
+        LOGGER.info("[OneSwap] Loaded");
     }
 
     private void onEndTick(MinecraftClient mc) {
@@ -98,7 +99,8 @@ public final class OneSwapClient implements ClientModInitializer {
      * 因此会在按住期间一直为真。这里认的是「上一 tick 还没按着」这一个边沿，按住不动就再也没有
      * 边沿了；队列照样抽干，免得在背包/箱子界面里按下的 R 等关掉界面才补触发一次。</p>
      *
-     * <p>换失败只在「背包里没有另一半」时提示一句，换成功不提示——装备栏一眼就能看到。</p>
+     * <p>换失败只在「背包里没有鞘翅」和「穿着鞘翅、又没有胸甲可换、背包还满了」这两种情况
+     * 提示一句，换成功不提示——装备栏一眼就能看到。</p>
      */
     private static void pollElytraKey(MinecraftClient mc) {
         boolean queued = false;
@@ -115,13 +117,17 @@ public final class OneSwapClient implements ClientModInitializer {
         }
         ElytraSwapper.Result result = ElytraSwapper.toggle(mc);
         OneSwapConfig cfg = OneSwapConfig.get();
-        boolean missing = result == ElytraSwapper.Result.NO_ELYTRA
-                || result == ElytraSwapper.Result.NO_CHESTPLATE;
-        if (!missing || !cfg.showToggleMessage || mc.inGameHud == null) {
+        if (!cfg.showToggleMessage || mc.inGameHud == null) {
             return;
         }
-        Text message = Text.translatable(result == ElytraSwapper.Result.NO_ELYTRA
-                ? "oneswap.elytra.noElytra" : "oneswap.elytra.noChestplate").formatted(Formatting.RED);
-        mc.inGameHud.setOverlayMessage(message, false);
+        MutableText message = switch (result) {
+            case NO_ELYTRA -> Text.translatable("oneswap.elytra.noElytra");
+            case NO_SPACE -> Text.translatable("oneswap.elytra.noSpace");
+            default -> null;
+        };
+        if (message == null) {
+            return;
+        }
+        mc.inGameHud.setOverlayMessage(message.formatted(Formatting.RED), false);
     }
 }
