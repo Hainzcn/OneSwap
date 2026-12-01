@@ -49,6 +49,8 @@ public final class ThreatTracker {
     private static final float DAMAGE_THRESHOLD = 5.0F;
     /** 「被我打过」的中立生物按威胁看待的时长；大多怒气持续 40–60 秒，取满一分钟。 */
     private static final int ANGER_TICKS = 60 * TICK_RATE;
+    /** 群怪判定往下最多看多少格（见 {@link #downwardReach}）。 */
+    private static final double CROWD_MAX_DROP = 32.0;
     /** 队列上限：暂停菜单里长时间不收包时兜底，丢弃而不是无限增长。 */
     private static final int PACKET_QUEUE_LIMIT = 256;
 
@@ -150,7 +152,11 @@ public final class ThreatTracker {
      *
      * <p>只数盒子里的实体，不遍历世界：{@code getOtherEntities} 走的是实体分区索引，
      * 8 格半径大约只碰到两三个 section。调用点在选锤里，而选锤本身按 tick 缓存，
-     * 所以实战频率是「一次攻击最多一次」。</p>
+     * 所以实战频率是「一次攻击最多一次」——也就是<b>打的那一刻才判</b>，不是预先存档的口径。</p>
+     *
+     * <p>盒子不是正方体：水平各扩 {@code crowdRadius}，<b>竖直方向只往下多扩当前跌距</b>
+     * （见 {@link #downwardReach}）。人悬在半空时怪都在脚下十几格，正方盒子看不见它们，
+     * 于是「正砸进一群怪里」这件事要等到落地、挨打才被发现——那已经晚了。</p>
      */
     public static boolean isCrowded(PlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
@@ -163,8 +169,31 @@ public final class ThreatTracker {
         if (world == null) {
             return false;
         }
-        Box box = player.getBoundingBox().expand(radius);
+        Box bounds = player.getBoundingBox();
+        double down = downwardReach(player, radius);
+        Box box = new Box(
+                bounds.minX - radius, bounds.minY - down, bounds.minZ - radius,
+                bounds.maxX + radius, bounds.maxY + radius, bounds.maxZ + radius);
         return world.getOtherEntities(player, box, e -> isThreat(e, player)).size() >= threshold;
+    }
+
+    /**
+     * 竖直方向往下看多远：半径 + 当前跌距。
+     *
+     * <p>跌距正好是「还有多少格落地」（{@link Entity#fallDistance} 由原版在移动时维护、落地归零），
+     * 把它加进来，判的就从「身边有没有怪」变成「<b>落点周围有没有怪</b>」——高空下落时
+     * 脚下一群僵尸也能提前算成群怪，风爆锤才会在砸下去之前就换到手上。</p>
+     *
+     * <p>上限 {@link #CROWD_MAX_DROP}：从两百格自由落体时没必要为一个还不知道在哪的怪群预留续航，
+     * 盒子也总得有个头，否则 {@code getOtherEntities} 会顺着竖直方向扫过一整列 section。</p>
+     */
+    private static double downwardReach(PlayerEntity player, double radius) {
+        double drop = player.fallDistance;
+        // NaN / 负值（上升中、刚起跳）一律按「不往下多看」处理
+        if (!(drop > 0.0)) {
+            return radius;
+        }
+        return radius + Math.min(drop, CROWD_MAX_DROP);
     }
 
     /** 这个玩家此前有没有在窗口内打掉我足够的血。默认关闭（见 {@code hostilePlayerTracking}）。 */

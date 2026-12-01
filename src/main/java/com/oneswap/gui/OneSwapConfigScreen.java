@@ -2,6 +2,7 @@ package com.oneswap.gui;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.config.SpearFilterMode;
+import com.oneswap.config.WindChargeMode;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.cursor.StandardCursors;
@@ -73,7 +74,8 @@ public final class OneSwapConfigScreen extends Screen {
     private enum Tab {
         GENERAL("oneswap.gui.tab.general", 4),
         MACE("oneswap.gui.tab.mace", 18),
-        SPEAR("oneswap.gui.tab.spear", 14);
+        SPEAR("oneswap.gui.tab.spear", 14),
+        WIND_CHARGE("oneswap.gui.tab.windCharge", 4);
 
         private final String labelKey;
         /** 该页的行数，决定可滚动范围。 */
@@ -332,13 +334,24 @@ public final class OneSwapConfigScreen extends Screen {
      */
     private void intSliderRow(String labelKey, String tipKey, int value, int defaultValue,
                               int min, int max, int step, boolean enabled, IntConsumer setter) {
+        intSliderRow(labelKey, tipKey, "oneswap.unit.ms", value, defaultValue, min, max, step, enabled, setter);
+    }
+
+    /**
+     * 带单位的整数滑条。单位是翻译键，画在数字后面（{@code 150 ms} / {@code 90 度}）。
+     *
+     * <p>毫秒那几条沿用 {@link #intSliderRow} 的九参重载，这里只多一个单位——角度、格数这类
+     * 数值不该被硬写成 ms。</p>
+     */
+    private void intSliderRow(String labelKey, String tipKey, String unitKey, int value, int defaultValue,
+                              int min, int max, int step, boolean enabled, IntConsumer setter) {
         if (!beginRow()) {
             return;
         }
         addLabel(labelKey);
         ButtonWidget[] resetRef = new ButtonWidget[1];
         IntSlider slider = new IntSlider(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT,
-                value, min, max, step, v -> {
+                unitKey, value, min, max, step, v -> {
             setter.accept(v);
             if (resetRef[0] != null) {
                 resetRef[0].active = v != defaultValue;
@@ -548,6 +561,35 @@ public final class OneSwapConfigScreen extends Screen {
                 intSliderRow("oneswap.gui.maxDelay", cfg.spearMaxDelayMs, defaults.spearMaxDelayMs, 0, 500, 5,
                         v -> cfg.spearMaxDelayMs = v);
             }
+            case WIND_CHARGE -> {
+                toggleRow("oneswap.gui.windChargeThrow", "oneswap.gui.windChargeThrow.tip",
+                        cfg.windChargeThrow, defaults.windChargeThrow, v -> cfg.windChargeThrow = v);
+                // 模式本身是个两态枚举，点一下切换；切换只影响下一次投掷，不用重建整页
+                if (beginRow()) {
+                    addLabel("oneswap.gui.windChargeMode");
+                    addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.windChargeMode.labelKey()), b -> {
+                        cfg.windChargeMode = cfg.windChargeMode.next();
+                        b.setMessage(Text.translatable(cfg.windChargeMode.labelKey()));
+                        // 俯角滑条只对自动模式有意义，切到手动时要把它置灰
+                        rebuildLater();
+                    }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
+                            .tooltip(Tooltip.of(Text.translatable("oneswap.gui.windChargeMode.tip")))
+                            .build());
+                    addResetButton(cfg.windChargeMode != defaults.windChargeMode, () -> {
+                        cfg.windChargeMode = defaults.windChargeMode;
+                        rebuildLater();
+                    });
+                }
+                // 俯角只给自动模式用：手动模式的角度就是玩家的视角，这条滑条整段无效
+                intSliderRow("oneswap.gui.windChargeAimPitch", "oneswap.gui.windChargeAimPitch.tip",
+                        "oneswap.unit.degrees",
+                        cfg.windChargeAimPitch, defaults.windChargeAimPitch, 45, 90, 5,
+                        cfg.windChargeMode == WindChargeMode.AUTO,
+                        v -> cfg.windChargeAimPitch = v);
+                toggleRow("oneswap.gui.windChargeReturnSlot", "oneswap.gui.windChargeReturnSlot.tip",
+                        cfg.windChargeReturnSlot, defaults.windChargeReturnSlot,
+                        v -> cfg.windChargeReturnSlot = v);
+            }
         }
     }
 
@@ -736,14 +778,15 @@ public final class OneSwapConfigScreen extends Screen {
     /** 右上角一行灰字统计，与标题同一行、贴右边缘。 */
     private void drawTopStat(DrawContext context) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        // 与配置项一一对应：开关类共 20 项
+        // 与配置项一一对应：开关类共 24 项（枚举与滑条不计）
         boolean[] toggles = {
                 cfg.enabled, cfg.elytraSwap, cfg.maceSwap, cfg.stopUsingItemOnSwap, cfg.showToggleMessage,
                 cfg.swordToMace, cfg.axeToMace, cfg.maceToSword, cfg.maceToAxe,
                 cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.preferHotbarMace, cfg.randomizeDelay,
                 cfg.crowdAwareness, cfg.hostilePlayerTracking,
                 cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRightClick, cfg.glideFirework,
-                cfg.glideBoost, cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay};
+                cfg.glideBoost, cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay,
+                cfg.windChargeThrow, cfg.windChargeReturnSlot};
         int enabled = 0;
         for (boolean value : toggles) {
             if (value) {
@@ -774,14 +817,17 @@ public final class OneSwapConfigScreen extends Screen {
 
     /** 数值滑块：文字只显示值（+ 单位），名字由左边的行标签负责。 */
     private static final class IntSlider extends SliderWidget {
+        /** 数值后面的单位（翻译键）。 */
+        private final String unitKey;
         private final int min;
         private final int max;
         private final int step;
         private final IntConsumer onChange;
 
-        IntSlider(int x, int y, int width, int height, int value, int min, int max, int step,
+        IntSlider(int x, int y, int width, int height, String unitKey, int value, int min, int max, int step,
                   IntConsumer onChange) {
             super(x, y, width, height, Text.empty(), toProgress(value, min, max));
+            this.unitKey = unitKey;
             this.min = min;
             this.max = max;
             this.step = Math.max(1, step);
@@ -813,7 +859,11 @@ public final class OneSwapConfigScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Text.literal(current() + " ms"));
+            MutableText message = Text.literal(String.valueOf(current()));
+            if (this.unitKey != null) {
+                message.append(" ").append(Text.translatable(this.unitKey));
+            }
+            setMessage(message);
         }
 
         @Override

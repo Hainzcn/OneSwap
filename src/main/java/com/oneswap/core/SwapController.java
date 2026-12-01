@@ -7,12 +7,16 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.item.consume.UseAction;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 秒切的状态机。
@@ -30,7 +34,8 @@ import net.minecraft.util.hit.HitResult;
  *   <li><b>长矛的两条入口</b>：左键（{@code doAttack}）与右键（{@code doItemUse}）分工不同
  *       ——<b>右键是预备，左键是突进</b>。右键把剑/斧换成空手（{@link #armEmptyHand}），
  *       左键再按下去，此时手上真的是空手，{@code ATTACK_SPEED} 已经跨 tick 刷成 4.0，
- *       原版蓄力门禁自然只要求 5 tick；松开右键由 {@link #onClientTick} 换回原武器。</li>
+ *       原版蓄力门禁自然只要求 5 tick；松开右键由 {@link #onClientTick} 换回原武器，
+ *       中途穿上鞘翅则由 {@link #onElytraEquipped} 当场换回（那个组合下右键已经归烟花护航天下了）。</li>
  * </ul>
  *
  * <p>长矛看起来有两套攻击，但只有一套和我们有关：<b>单击</b>是前刺（立刻结算伤害与突进）；
@@ -63,6 +68,7 @@ import net.minecraft.util.hit.HitResult;
  * {@link WeaponScanner#findMaceForSwap} 统一收敛成一个索引，这里只管按索引走哪条路。</p>
  */
 public final class SwapController {
+    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
     private static final SwapController INSTANCE = new SwapController();
 
     /** 重锤路径本次走的是哪条分支，决定 RETURN 阶段怎么还原。 */
@@ -654,6 +660,45 @@ public final class SwapController {
     }
 
     /**
+     * 鞘翅上身之后的状态更新：<b>把主手交还给原来那把剑 / 斧</b>，右键随即归烟花护航。
+     *
+     * <p>由换装备那一侧在换完之后当场调用（见 {@code OneSwapClient#pollElytraKey}）。要修的是
+     * 这么一串：</p>
+     * <ol>
+     *   <li>没穿鞘翅、身上带着矛，按住右键 → {@link #armEmptyHand} 把剑 / 斧换成空手，{@link #armed} 成立；</li>
+     *   <li>右键一直按着，中途按 R 换上鞘翅。</li>
+     * </ol>
+     *
+     * <p>这时「预备」的前提整段塌掉了：{@link GlideFirework#blocksSpearPrep} 只要看到
+     * 「穿着鞘翅 + 手持剑 / 斧」就把右键从预备路径上摘走，可主手这会儿还停在我们换出去的那格
+     * 空手 / 中性物品上——于是既打不出突进（右键不再派发到 {@link #tryLunge}），也切不出烟花
+     * （护航认的是「手上剑 / 斧」）。玩家的观感就是「按了 R，主手一直空着，副手也没烟花」。</p>
+     *
+     * <p>所以鞘翅一落地就把预备收掉：原武器回主手，下一 tick 的右键自然走进护航，由它把副手
+     * 换成烟花。这条更新必须由换装备那一侧<b>当 tick</b> 触发——{@link #onClientTick} 里那条兜底
+     * 判定要晚一 tick 才看得到「已经穿着鞘翅」，白留一帧空手。</p>
+     *
+     * <p>脱鞘翅（R 的第二下）不会走到这里：穿鞘翅期间右键根本进不了预备，{@link #armed} 恒为假，
+     * 而且方法自己还会再确认一次胸甲槽里确实是鞘翅。</p>
+     */
+    public void onElytraEquipped(MinecraftClient mc) {
+        if (!armed) {
+            // 没在预备状态：主手本来就不归我们管，一格都不用动
+            return;
+        }
+        ClientPlayerEntity player = mc == null ? null : mc.player;
+        if (player == null) {
+            return;
+        }
+        // 只有鞘翅真的进了胸甲槽才收手：换失败、或者这次是把鞘翅脱下来，都不该动主手
+        if (!player.getEquippedStack(EquipmentSlot.CHEST).isOf(Items.ELYTRA)) {
+            return;
+        }
+        LOGGER.info("[OneSwap] Elytra equipped while the spear prep was armed; handing the main hand back");
+        disarm(mc);
+    }
+
+    /**
      * 每个客户端 tick 末尾调一次：松开右键就把原武器换回来。
      *
      * <p>松开那一刻不会有 {@code doItemUse} 调用，所以「预备结束」只能在这里检测。放在 tick
@@ -662,6 +707,14 @@ public final class SwapController {
      */
     public void onClientTick(MinecraftClient mc) {
         if (!armed || mc == null || mc.options == null) {
+            return;
+        }
+        // 穿着鞘翅时「预备」整个不成立（见 GlideFirework#blocksSpearPrep）：主手必须交还给剑 / 斧，
+        // 右键要留给副手那摞烟花。正常由 onElytraEquipped 在换装备的那一 tick 主动通知，这里兜住
+        // 别的来路——自动穿甲、别的模组、服务端强制装备，别让主手一直空着
+        if (mc.player != null && mc.player.getEquippedStack(EquipmentSlot.CHEST).isOf(Items.ELYTRA)) {
+            LOGGER.info("[OneSwap] Elytra is worn while the spear prep is armed; handing the main hand back");
+            disarm(mc);
             return;
         }
         if (mc.options.useKey.isPressed()) {

@@ -187,6 +187,42 @@ public final class OneSwapConfig {
      */
     public boolean glideBoost = true;
 
+    /**
+     * 风弹一键投掷（默认按键 C）：按一下把快捷栏里的风弹朝脚下丢出去，把自己弹起来。
+     *
+     * <p>两次使用场景是同一个动作的两头——站在地上弹起来接鞘翅，或者从高处掉下来时补一发
+     * 拉出砸击需要的跌距。投掷前后会自动切槽并切回，细则见
+     * {@link com.oneswap.core.WindChargeThrow}。</p>
+     */
+    public boolean windChargeThrow = true;
+
+    /**
+     * 投掷模式：手动 / 自动。
+     *
+     * <p><b>手动</b>只负责切到风弹并按下右键，投掷角度由玩家自己的视角决定；
+     * <b>自动</b>不改视角，把交互包里的俯角改写成 {@link #windChargeAimPitch}——
+     * 效果相当于「玩家低头扔了一发」，但镜头纹丝不动。两者的实现路径见
+     * {@link com.oneswap.config.WindChargeMode} 与 {@link com.oneswap.core.WindChargeThrow}。</p>
+     */
+    public WindChargeMode windChargeMode = WindChargeMode.AUTO;
+
+    /**
+     * 自动模式的投掷俯角，单位度，取值 0–90。
+     *
+     * <p>90 是正下方：风弹从眼高（约 1.62 格）笔直砸到脚边，爆炸中心几乎就在脚下，
+     * 推力全部变成向上的速度，这是弹得最高的一档。往小调会让风弹落在身前一点——
+     * 水平分量变大、垂直分量变小，适合「往前上方顶」而不是「原地拔高」。</p>
+     */
+    public int windChargeAimPitch = 90;
+
+    /**
+     * 投掷后是否切回原来那一格。
+     *
+     * <p>默认切回：投掷只是手段，弹起来之后玩家要么按空格接滑翔、要么左键砸下去，
+     * 手上该是他自己的剑 / 锤。关掉的话会停在风弹那一格上，方便连投。</p>
+     */
+    public boolean windChargeReturnSlot = true;
+
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
     /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
     public static final String EMPTY_HAND_ID = "minecraft:air";
@@ -382,6 +418,10 @@ public final class OneSwapConfig {
         this.spearRightClick = other.spearRightClick;
         this.glideFirework = other.glideFirework;
         this.glideBoost = other.glideBoost;
+        this.windChargeThrow = other.windChargeThrow;
+        this.windChargeMode = other.windChargeMode;
+        this.windChargeAimPitch = other.windChargeAimPitch;
+        this.windChargeReturnSlot = other.windChargeReturnSlot;
         this.spearReturnDelayMs = other.spearReturnDelayMs;
         this.spearRandomizeDelay = other.spearRandomizeDelay;
         this.spearMinDelayMs = other.spearMinDelayMs;
@@ -474,6 +514,12 @@ public final class OneSwapConfig {
         if (this.spearWhitelist == null) {
             this.spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
         }
+        // 风弹模式显式写成 null 会把枚举置空；俯角越界（手改配置文件）会算出垂直于地面的怪角度，
+        // 一并收敛回 [0, 90]
+        if (this.windChargeMode == null) {
+            this.windChargeMode = WindChargeMode.AUTO;
+        }
+        this.windChargeAimPitch = Math.max(0, Math.min(90, this.windChargeAimPitch));
         migrateFilterDefaults(fromVersion);
     }
 

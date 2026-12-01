@@ -138,6 +138,16 @@ public final class WeaponScanner {
         float base = baseAttackDamage(player);
         // 群怪判定只在这里问一次：整个选锤过程共用同一个答案，不会每把锤都去扫一遍周围
         boolean crowded = ThreatTracker.isCrowded(player);
+        // 群怪 + 正在下落：能脱身的那把（风爆锤）才是这一发该用的，它可能不在快捷栏里。
+        // 这时候「快捷栏优先」必须让位——快捷栏里那把致密锤在怪群里救不了场（见 maceTier）。
+        // 仍然尊重 inventoryMaceSwap：不允许动背包时就只用快捷栏里有的
+        if (crowded && isSmashState(state) && allowInventory && !isWindMace(inventory,
+                bestMace(inventory, 0, HOTBAR_SIZE, state, fall, base, target, crowded))) {
+            int wind = bestMace(inventory, HOTBAR_SIZE, PlayerInventory.MAIN_SIZE, state, fall, base, target, crowded);
+            if (isWindMace(inventory, wind)) {
+                return wind;
+            }
+        }
         if (preferHotbar) {
             int hotbar = bestMace(inventory, 0, HOTBAR_SIZE, state, fall, base, target, crowded);
             if (hotbar >= 0 || !allowInventory) {
@@ -147,6 +157,15 @@ public final class WeaponScanner {
         }
         int end = allowInventory ? PlayerInventory.MAIN_SIZE : HOTBAR_SIZE;
         return bestMace(inventory, 0, end, state, fall, base, target, crowded);
+    }
+
+    /** 这一格是带风爆的锤吗——群怪档的唯一入场券（见 {@link #maceTier}）。 */
+    private static boolean isWindMace(PlayerInventory inventory, int slot) {
+        if (inventory == null || slot < 0) {
+            return false;
+        }
+        ItemStack stack = inventory.getStack(slot);
+        return stack.isOf(Items.MACE) && level(stack, Enchantments.WIND_BURST) > 0;
     }
 
     /** 丢弃上一次的选锤结果。物品被挪动之后必须调用，否则同一 tick 内会读到旧答案。 */
@@ -163,7 +182,7 @@ public final class WeaponScanner {
      *
      * <p>比较的是三元组 {@code (档次, 这一发的期望伤害, 槽号)}，从主到次：</p>
      * <ol>
-     *   <li><b>档次</b>：3 = 身处怪群、低空下落且有风爆（放弃收人头，先保住滞空）；
+     *   <li><b>档次</b>：3 = 身处怪群、正在下落（低空高空都算）且有风爆（放弃收人头，先保住滞空）；
      *       2 = 这一下就能打死目标；1 = 打不死，但正在低空下落且这把有风爆（留着弹起来打下一发）；
      *       0 = 其余。见 {@link #maceTier}。</li>
      *   <li><b>期望伤害</b>：按目标护甲、自身攻击力、跌距算出来的真实伤害，见 {@link #expectedDamage}。</li>
@@ -320,28 +339,35 @@ public final class WeaponScanner {
      * 这一把锤在这一次攻击里的「档次」——只回答策略问题，不回答伤害问题。
      *
      * <ul>
-     *   <li>{@link #TIER_CROWD}：身处怪群（{@link ThreatTracker#isCrowded}）、正处在低空下落、
-     *       且这把带风爆。这时候收掉眼前这一只并不解围，落地后还有别的怪在等你，所以
-     *       风爆的滞空价值压过致死档——把玩家弹回空中，近战怪那 1–2 秒够不到人，
-     *       下一发密度锤的起步跌距也更高。整个档次里只有这一条会<b>主动放弃</b>一次击杀。</li>
+     *   <li>{@link #TIER_CROWD}：身处怪群（{@link ThreatTracker#isCrowded}）、这一发能砸出暴击
+     *       （{@link MaceState#FALLING} 与 {@link MaceState#HIGH_FALL} 都算）、且这把带风爆。
+     *       这时候收掉眼前这一只并不解围：落地之后还有别的怪在等你，所以风爆的滞空价值压过
+     *       致死档——把玩家弹回空中，近战怪那 1–2 秒够不到人，下一发密度锤的起步跌距也更高。
+     *       整个档次里只有这一条会<b>主动放弃</b>一次击杀。</li>
      *   <li>{@link #TIER_KILL}：这一发的期望伤害已经够打死目标（含伤害吸收），那就不必考虑下一发，
      *       直接比伤害。这一档就是「打不死才谈连击」的分界。</li>
      *   <li>{@link #TIER_CHAIN}：打不死，但正处在低空下落（{@link MaceState#FALLING}）且这把带风爆。
      *       低空时砸击基础加成有每格 4.0 且密度基数还小，把玩家弹回高空让下一发致密锤上场，
-     *       整轮期望高于这一发多打的那几点。</li>
+     *       整轮期望高于这一发多打的那几点。周围没有怪群时它才轮得到——有怪群时上面那档已经接管。</li>
      *   <li>{@link #TIER_PLAIN}：其余情况，交给期望伤害排序。</li>
      * </ul>
      *
-     * <p>为什么档次里不直接给风爆折一个伤害值：那需要一个「风爆能把玩家弹多高」的常数，
+     * <p>为什么不把风爆折成一个伤害值：那需要一个「风爆能把玩家弹多高」的常数，
      * 而这个值随击退抗性、是否贴墙、是否在水中全变，硬编码只会得到一套只在特定场景下才碰巧对的手感。
      * 致死判定则完全由血量决定，没有可调的魔法数。</p>
      *
      * <p>注意 {@link #TIER_CROWD} 与目标的血量无关：哪怕这一发能打死，只要身边还有别的怪，
      * 也仍然优先续命。只有当周围干净（{@code crowded} 为假）时，才回到单体最优。</p>
+     *
+     * <p><b>高空也算</b>：以前这一档只认低空（{@link MaceState#FALLING}），理由是「高空这一发
+     * 正是密度锤的收益峰值」。但只要下面还有一群怪，落地就是被围——从高空砸死一只再落进人堆，
+     * 换来的只是一次击杀和接下来的围殴。按「能不能脱身」先活着，比这一发多打的那点伤害要紧，
+     * 所以判据放宽到「能砸出暴击即可」，不看高度。代价是被反复弹起时伤害几乎为零，
+     * 这一点由玩家的出手时机决定，档位不替玩家做这个取舍。</p>
      */
     private static int maceTier(ItemStack stack, MaceState state, MaceTarget target, float damage, boolean crowded) {
         boolean hasWind = level(stack, Enchantments.WIND_BURST) > 0;
-        if (crowded && state == MaceState.FALLING && hasWind) {
+        if (crowded && isSmashState(state) && hasWind) {
             return TIER_CROWD;
         }
         if (target.lethal(damage)) {
@@ -351,6 +377,11 @@ public final class WeaponScanner {
             return TIER_CHAIN;
         }
         return TIER_PLAIN;
+    }
+
+    /** 能砸出重锤暴击的两档下落（地面砸不出、滑翔砸不出，见 {@link #maceState}）。 */
+    private static boolean isSmashState(MaceState state) {
+        return state == MaceState.FALLING || state == MaceState.HIGH_FALL;
     }
 
     /**

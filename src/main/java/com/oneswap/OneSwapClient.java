@@ -6,6 +6,7 @@ import com.oneswap.core.GlideFirework;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.ThreatTracker;
+import com.oneswap.core.WindChargeThrow;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -30,9 +31,12 @@ public final class OneSwapClient implements ClientModInitializer {
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
     private static KeyBinding elytraKey;
+    private static KeyBinding windChargeKey;
 
     /** 上一 tick R 是否已经按着，用来把「长按」压成一次触发。 */
     private static boolean elytraKeyHeld;
+    /** 同上，风弹键只认按下的那一个边沿。 */
+    private static boolean windChargeKeyHeld;
 
     /** KeyBinding.Category.create(...) 是全局注册，同名重复调用会抛 IllegalArgumentException，只能建一次。 */
     @Override
@@ -60,12 +64,20 @@ public final class OneSwapClient implements ClientModInitializer {
                 category
         ));
 
+        // 风弹一键投掷。C 在原版里同样是空键位
+        windChargeKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.oneswap.windCharge",
+                GLFW.GLFW_KEY_C,
+                category
+        ));
+
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
         WorldRenderEvents.START_MAIN.register(ctx -> ReturnScheduler.poll(MinecraftClient.getInstance()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SwapController.getInstance().reset();
             GlideFirework.getInstance().reset();
+            WindChargeThrow.getInstance().reset();
             // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
             ThreatTracker.reset();
         });
@@ -90,6 +102,7 @@ public final class OneSwapClient implements ClientModInitializer {
             mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));
         }
         pollElytraKey(mc);
+        pollWindChargeKey(mc);
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
@@ -122,6 +135,12 @@ public final class OneSwapClient implements ClientModInitializer {
             return;
         }
         ElytraSwapper.Result result = ElytraSwapper.toggle(mc);
+        if (result == ElytraSwapper.Result.SWAPPED) {
+            // 换完之后把秒切那边的状态对齐：穿着鞘翅时「右键预备突进」整个不成立，主手要交还给
+            // 原来那把剑 / 斧，右键随即归烟花护航（副手下一 tick 换成烟花）。
+            // 少了这一步，按住右键换鞘翅的人会一直攥着那边换出去的空手
+            SwapController.getInstance().onElytraEquipped(mc);
+        }
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.showToggleMessage || mc.inGameHud == null) {
             return;
@@ -135,5 +154,38 @@ public final class OneSwapClient implements ClientModInitializer {
             return;
         }
         mc.inGameHud.setOverlayMessage(message.formatted(Formatting.RED), false);
+    }
+
+    /**
+     * 风弹投掷键。
+     *
+     * <p>与鞘翅键同样的处理：GLFW 把按住的键当重复事件反复送进来，所以只认「上一 tick 还没按着」
+     * 这一个边沿，按住不放不会再投第二发；队列照样抽干，免得在界面里按下的 C 等关掉界面才补触发
+     * 一次（那时人可能已经在别的地方了）。</p>
+     *
+     * <p>只有「快捷栏里一颗风弹都没有」会提示一句：冷却中、开着界面、正在吃东西这些一律静默——
+     * 玩家自己知道刚才在干什么，弹一堆红字反而碍事。</p>
+     */
+    private static void pollWindChargeKey(MinecraftClient mc) {
+        boolean queued = false;
+        while (windChargeKey.wasPressed()) {
+            queued = true;
+        }
+        boolean down = windChargeKey.isPressed();
+        boolean edge = !windChargeKeyHeld && (queued || down);
+        windChargeKeyHeld = down;
+        if (!edge) {
+            return;
+        }
+        WindChargeThrow.Result result = WindChargeThrow.getInstance().throwOne(mc);
+        if (result != WindChargeThrow.Result.NO_CHARGE) {
+            return;
+        }
+        OneSwapConfig cfg = OneSwapConfig.get();
+        if (!cfg.showToggleMessage || mc.inGameHud == null) {
+            return;
+        }
+        mc.inGameHud.setOverlayMessage(
+                Text.translatable("oneswap.windCharge.noCharge").formatted(Formatting.RED), false);
     }
 }
