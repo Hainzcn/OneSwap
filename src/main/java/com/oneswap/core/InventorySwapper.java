@@ -11,45 +11,16 @@ import net.minecraft.screen.slot.SlotActionType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * 背包路径的秒切：当快捷栏里没有目标武器、但主背包里有的时候，用一次原始的「与快捷栏交换」
- * 点击把武器换到手边。重锤与长矛两条路径共用这套操作。
- *
- * <p>和 {@link SlotSwitcher} 的区别：那条路只改 selectedSlot（不动物品），这条路会真的
- * 移动物品，所以必须由服务器认可——走 {@code clickSlot(..., SlotActionType.SWAP, ...)}，
- * 行为等价于按住数字键点背包里的物品。</p>
- *
- * <p>为什么还能秒切：{@code clickSlot} 会先在客户端本地执行一遍（{@code ScreenHandler.onSlotClick}），
- * 然后才发 {@code ClickSlotC2SPacket}。客户端本地换完，本次攻击的客户端预测用的就是新武器；
- * 服务器按包序先处理换物品、再处理攻击，用的也是新武器。而属性修饰符要等 tick 结束时的
- * 装备变更收集才刷新，所以伤害/攻速仍然是旧武器的——和快捷栏路径同一个原理。</p>
- */
+/** 执行需要服务端确认的背包槽位交换。 */
 public final class InventorySwapper {
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
 
     private InventorySwapper() {
     }
 
-    /**
-     * 光标上还挂着东西时，把它<b>放回主背包</b>——绝不直接清空，也绝不动快捷栏。
-     *
-     * <p>没有界面时鼠标光标本不该带着东西：真出现在这里，说明界面关掉时客户端这份
-     * {@code cursorStack} 没跟上服务端。直接 {@code setCursorStack(EMPTY)} 会让物品凭空消失
-     * （它可能只剩客户端这一个引用），所以我们真的把它「放」进一个背包格。</p>
-     *
-     * <p><b>落点只认主背包</b>（{@link PlayerInventory} 索引 9..35）。快捷栏那九格是玩家用数字键
-     * 直接摸的，被外来物品顶掉一格非常难受——以前这里是「顺着槽位号找第一个空格」，主背包一满
-     * 就顺势塞进快捷栏，看着就像物品自己跳进手里。现在主背包放不下时宁可不放：物品原样留在
-     * 光标上，玩家打开背包就能看见它，自己决定往哪儿搁。</p>
-     *
-     * <p>创造模式走 {@code CreativeInventoryAction}（服务端按包里的内容直接设槽位），
-     * 生存模式走一次 PICKUP 点击——两条路都能让服务端真的收到这件物品。</p>
-     *
-     * @param allowMerge 是否允许合并到同类物品格里（合并只是把数量叠上去，不占新格子）
-     * @return 光标是否已经空了（空才说明接下来可以安全地发点击包）
-     */
+    /** 将光标物品放回主背包；空间不足时保留在光标上。 */
     public static boolean returnCursorToInventory(MinecraftClient mc, ClientPlayerEntity player,
-                                                  ScreenHandler handler, boolean allowMerge) {
+                                                  ScreenHandler handler) {
         if (handler == null) {
             return false;
         }
@@ -61,10 +32,7 @@ public final class InventorySwapper {
             return false;
         }
         PlayerInventory inventory = player.getInventory();
-        int target = allowMerge ? findMergeSlot(handler, inventory, cursor) : -1;
-        if (target < 0) {
-            target = findEmptyStorageSlot(handler, inventory, cursor);
-        }
+        int target = findEmptyStorageSlot(handler, inventory, cursor);
         if (target < 0) {
             LOGGER.warn("[OneSwap] Cursor still holds {} x{}, no free main-inventory slot to put it back; leaving it on the cursor",
                     cursor.getItem(), cursor.getCount());
@@ -103,16 +71,7 @@ public final class InventorySwapper {
         return true;
     }
 
-    /**
-     * 创造模式下把某个屏幕槽位的内容直接设成给定物品。
-     *
-     * <p>{@code CreativeInventoryActionC2SPacket} 是创造模式专用的权威通道：服务端收到后直接
-     * {@code playerScreenHandler.getSlot(slot).setStack(stack)}，不经过光标、不做取放判定。
-     * 这正是它比 PICKUP 点击可靠的地方——创造模式的光标物品经常只存在于客户端（从物品列表
-     * 拖出来的那摞根本没在服务端出现过），按光标去点击只会两边对不上。</p>
-     *
-     * <p>只在创造模式可用：生存服务端会直接忽略这个包。</p>
-     */
+    /** 创造模式下通过权威设槽包更新玩家背包槽位。 */
     public static boolean setSlotCreative(MinecraftClient mc, ClientPlayerEntity player,
                                           ScreenHandler handler, int screenSlot, ItemStack stack) {
         if (mc == null || mc.interactionManager == null || player == null || handler == null) {
@@ -136,39 +95,84 @@ public final class InventorySwapper {
         return true;
     }
 
-    /**
-     * 把两个屏幕槽位对调。
-     *
-     * <p>生存模式走「拿起 A → 点 B → 放回 A」三次 PICKUP，等价于手动操作，装备与属性会跟着
-     * 一起更新；创造模式走两次权威设槽——因为创造模式的光标语义和生存不一样，点击很容易
-     * 在客户端算出结果、服务端却按另一份状态执行，最后物品就消失在中间。</p>
-     */
+    /** 交换玩家界面的两个槽位，并检查本地交换结果。 */
     public static boolean swapSlots(MinecraftClient mc, ClientPlayerEntity player,
                                     PlayerScreenHandler handler, int slotA, int slotB) {
-        if (handler == null || mc == null || mc.interactionManager == null) {
+        if (mc.interactionManager == null || player.currentScreenHandler != handler
+                || !handler.getCursorStack().isEmpty() || slotA == slotB
+                || !validSlot(handler, slotA) || !validSlot(handler, slotB)) {
             return false;
         }
+        Slot first = handler.getSlot(slotA);
+        Slot second = handler.getSlot(slotB);
+        ItemStack a = first.getStack().copy();
+        ItemStack b = second.getStack().copy();
+        if (!canExchange(first, player, a, b) || !canExchange(second, player, b, a)) {
+            return false;
+        }
+        if (ItemStack.areEqual(a, b)) {
+            return true;
+        }
         if (player.isInCreativeMode()) {
-            ItemStack a = handler.getSlot(slotA).getStack().copy();
-            ItemStack b = handler.getSlot(slotB).getStack().copy();
-            return setSlotCreative(mc, player, handler, slotA, b)
-                    && setSlotCreative(mc, player, handler, slotB, a);
+            if (!setSlotCreative(mc, player, handler, slotA, b)
+                    || !setSlotCreative(mc, player, handler, slotB, a)) {
+                return false;
+            }
+        } else {
+            pickUp(mc, player, handler, slotA);
+            if (!first.getStack().isEmpty() || !ItemStack.areEqual(handler.getCursorStack(), a)) {
+                return false;
+            }
+            pickUp(mc, player, handler, slotB);
+            if (!ItemStack.areEqual(second.getStack(), a) || !ItemStack.areEqual(handler.getCursorStack(), b)) {
+                if (first.getStack().isEmpty() && ItemStack.areEqual(second.getStack(), b)
+                        && ItemStack.areEqual(handler.getCursorStack(), a)) {
+                    pickUp(mc, player, handler, slotA);
+                }
+                return false;
+            }
+            if (!b.isEmpty()) {
+                pickUp(mc, player, handler, slotA);
+            }
         }
-        PlayerInventory inventory = player.getInventory();
-        int selected = inventory.getSelectedSlot();
-        boolean offhandEmptyBefore = player.getOffHandStack().isEmpty();
-        boolean heldEmptyBefore = inventory.getStack(selected).isEmpty();
-        mc.interactionManager.clickSlot(handler.syncId, slotA, 0, SlotActionType.PICKUP, player);
-        mc.interactionManager.clickSlot(handler.syncId, slotB, 0, SlotActionType.PICKUP, player);
-        mc.interactionManager.clickSlot(handler.syncId, slotA, 0, SlotActionType.PICKUP, player);
-        // 通用对调偶尔也会把副手或当前选中格换空（胸甲→空背包格之类），同样跟 IPN 打招呼
-        if (!offhandEmptyBefore && player.getOffHandStack().isEmpty()) {
-            IpnCompat.keepOffhand();
+        if (!ItemStack.areEqual(first.getStack(), b) || !ItemStack.areEqual(second.getStack(), a)
+                || !handler.getCursorStack().isEmpty()) {
+            LOGGER.warn("[OneSwap] Slot swap did not complete locally");
+            return false;
         }
-        if (!heldEmptyBefore && inventory.getStack(selected).isEmpty()) {
-            IpnCompat.keepMainHand(selected);
+        if (!player.isInCreativeMode()) {
+            keepEmptyHand(player, first, b);
+            keepEmptyHand(player, second, a);
         }
         return true;
+    }
+
+    private static void pickUp(MinecraftClient mc, ClientPlayerEntity player, ScreenHandler handler, int slot) {
+        mc.interactionManager.clickSlot(handler.syncId, slot, 0, SlotActionType.PICKUP, player);
+    }
+
+    private static void keepEmptyHand(ClientPlayerEntity player, Slot slot, ItemStack after) {
+        PlayerInventory inventory = player.getInventory();
+        if (slot.inventory == inventory && after.isEmpty()) {
+            keepEmptyHand(inventory, slot.getIndex());
+        }
+    }
+
+    private static void keepEmptyHand(PlayerInventory inventory, int index) {
+        if (index == PlayerInventory.OFF_HAND_SLOT) {
+            IpnCompat.keepOffhand();
+        } else if (index == inventory.getSelectedSlot()) {
+            IpnCompat.keepMainHand(index);
+        }
+    }
+
+    private static boolean canExchange(Slot slot, ClientPlayerEntity player, ItemStack before, ItemStack after) {
+        return (before.isEmpty() || slot.canTakeItems(player))
+                && (after.isEmpty() || (slot.canInsert(after) && after.getCount() <= slot.getMaxItemCount(after)));
+    }
+
+    private static boolean validSlot(ScreenHandler handler, int slot) {
+        return slot >= 0 && slot < handler.slots.size();
     }
 
     /**
@@ -190,87 +194,32 @@ public final class InventorySwapper {
         return -1;
     }
 
-    /** 找一个同物品、还有空位的格子（原版关界面时就是先合并再找空格）。 */
-    private static int findMergeSlot(ScreenHandler handler, PlayerInventory inventory, ItemStack moving) {
-        for (int i = 0; i < handler.slots.size(); i++) {
-            Slot slot = handler.slots.get(i);
-            if (!isPlayerMainSlot(slot, inventory)) {
-                continue;
-            }
-            ItemStack stack = slot.getStack();
-            if (stack.isEmpty() || !ItemStack.areItemsAndComponentsEqual(stack, moving)) {
-                continue;
-            }
-            if (stack.getCount() < stack.getMaxCount() && slot.canInsert(moving)) {
-                return i;
-            }
-        }
-        return -1;
+    static boolean canMergeInto(Slot slot, ItemStack moving) {
+        ItemStack stack = slot.getStack();
+        return !stack.isEmpty() && ItemStack.areItemsAndComponentsEqual(stack, moving)
+                && stack.getCount() < slot.getMaxItemCount(moving) && slot.canInsert(moving);
     }
 
-    /** 玩家主背包 / 快捷栏的那一格（副手槽也挂在玩家背包上，但它只有一格，放进去等于换个地方藏）。 */
-    private static boolean isPlayerMainSlot(Slot slot, PlayerInventory inventory) {
-        return slot.inventory == inventory && slot.getIndex() < PlayerInventory.MAIN_SIZE;
+    static boolean isPlayerMainSlot(Slot slot, PlayerInventory inventory) {
+        return slot.inventory == inventory && slot.getIndex() >= 0
+                && slot.getIndex() < PlayerInventory.MAIN_SIZE;
     }
 
     /** 主背包（不含快捷栏）的那一格。 */
     private static boolean isStorageSlot(Slot slot, PlayerInventory inventory) {
-        return slot.inventory == inventory
-                && slot.getIndex() >= WeaponScanner.HOTBAR_SIZE
-                && slot.getIndex() < PlayerInventory.MAIN_SIZE;
+        return isPlayerMainSlot(slot, inventory) && !PlayerInventory.isValidHotbarIndex(slot.getIndex());
     }
 
-    /**
-     * 把主背包里 index 处的物品与「当前选中的快捷栏槽位」交换。
-     *
-     * <p>向前换出用这个：要求来源非空，并要求交换后选中槽里确实躺着那件物品，
-     * 否则不声称成功，避免后续逻辑错位。</p>
-     *
-     * @return true 表示客户端本地已完成交换（攻击可以继续）
-     */
-    public static boolean swapIntoSelectedSlot(MinecraftClient mc, ClientPlayerEntity player, int inventoryIndex) {
-        if (mc == null || player == null || mc.interactionManager == null) {
-            return false;
-        }
-        if (inventoryIndex < WeaponScanner.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE) {
-            return false;
-        }
-        PlayerInventory inventory = player.getInventory();
-        ItemStack moving = inventory.getStack(inventoryIndex);
-        if (moving.isEmpty()) {
-            return false;
-        }
-        // 交换后 moving 这个 Instack 实例可能已被就地改动，先把物品类型存下来再比较
-        net.minecraft.item.Item movingItem = moving.getItem();
-
-        int hotbar = inventory.getSelectedSlot();
-        if (!swapWithHotbar(mc, player, inventoryIndex, hotbar)) {
-            return false;
-        }
-
-        // 本地预测应当已经把武器换到选中的快捷栏格；没换成功就别声称完成
-        ItemStack nowHeld = inventory.getStack(hotbar);
-        return !nowHeld.isEmpty() && nowHeld.isOf(movingItem);
-    }
-
-    /**
-     * 把主背包 index 处的物品与指定的快捷栏格交换（{@code button} = 快捷栏序号）。
-     *
-     * <p>{@link SlotActionType#SWAP} 用的是「数字键序号」而不是当前选中格，所以换回时
-     * 可以指定当初换出去的那一格，不受玩家中途滚轮的影响。不做非空校验、不校验结果：
-     * 换回时背包格可能已经是空栈（原来手持空手），那种情况也必须能照常换回。</p>
-     *
-     * @return true 表示点击包已经发出（客户端本地也已执行）
-     */
+    /** 将主背包槽与指定快捷栏槽交换，并标记可能被 IPN 补充的空手槽。 */
     public static boolean swapWithHotbar(MinecraftClient mc, ClientPlayerEntity player,
                                          int inventoryIndex, int hotbarSlot) {
         if (mc == null || player == null || mc.interactionManager == null) {
             return false;
         }
-        if (inventoryIndex < WeaponScanner.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE) {
+        if (inventoryIndex < PlayerInventory.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE) {
             return false;
         }
-        if (hotbarSlot < 0 || hotbarSlot >= WeaponScanner.HOTBAR_SIZE) {
+        if (!PlayerInventory.isValidHotbarIndex(hotbarSlot)) {
             return false;
         }
 
@@ -288,48 +237,88 @@ public final class InventorySwapper {
 
         // 换完之后这一格可能空出来。它是当前选中格的话，主手在 IPN 眼里就是「武器用完了」，
         // 它会在本 tick 末尾从背包里把武器塞回来，正好抵消这次换手——先打个招呼（见 IpnCompat）
-        boolean emptyBefore = inventory.getStack(hotbarSlot).isEmpty();
-        mc.interactionManager.clickSlot(handler.syncId, screenSlot, hotbarSlot, SlotActionType.SWAP, player);
-        // 物品真的换了位置，选锤缓存立刻作废，别让同一 tick 的后半段读到旧结论
-        WeaponScanner.invalidateMaceCache();
-        if (!emptyBefore && inventory.getStack(hotbarSlot).isEmpty()
-                && inventory.getSelectedSlot() == hotbarSlot) {
-            IpnCompat.keepMainHand(hotbarSlot);
-        }
-        return true;
+        return swapWithHand(mc, player, handler, screenSlot, hotbarSlot);
     }
 
-    /**
-     * 把某个屏幕槽位与<b>副手</b>对调，等价于玩家对着那一格按 <b>F 键</b>（换手）。
-     *
-     * <p>这是「副手那摞东西要挪个地方」的最短路径：一次点击、只取决于这两个槽位，
-     * 中间没有光标可出错。1.21.11 的 {@code ScreenHandler#internalOnSlotClick} 里 SWAP 分支
-     * 允许 {@code button} 取 0..8（快捷栏）或 <b>40</b>（副手），40 正是 F 键用的那个值。</p>
-     *
-     * <p>为什么不用三次 PICKUP：「拿起 → 点目标格 → 放回」在<b>目标格是空</b>的时候第三步会退化成
-     * 一次空点击，而这三步全压在光标上——客户端光标只要残留一点影子（关界面留下的那种），整串
-     * 操作就歪了。SWAP 只取决于这两个槽位，两类问题一起免掉。</p>
-     *
-     * <p>另外：副手被换空的那一下必须跟 IPN 打招呼（见 {@link IpnCompat}），否则它会把这件事
-     * 当成「烟花用完了」，下一 tick 从背包里补一摞回来。</p>
-     *
-     * @param screenSlot 目标屏幕槽位；副手那件东西会被换到这一格，这一格原来的东西进副手
-     */
+    /** 将指定屏幕槽与副手交换；必要时通知 IPN 忽略本次变更。 */
     public static boolean swapWithOffhand(MinecraftClient mc, ClientPlayerEntity player,
                                           ScreenHandler handler, int screenSlot) {
-        if (mc == null || mc.interactionManager == null || player == null || handler == null) {
+        return swapWithHand(mc, player, handler, screenSlot, PlayerInventory.OFF_HAND_SLOT);
+    }
+
+    static HotbarSwap temporarilySwapHotbar(MinecraftClient mc, ClientPlayerEntity player,
+                                            int inventoryIndex, int hotbarSlot) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack original = inventory.getStack(hotbarSlot).copy();
+        ItemStack replacement = inventory.getStack(inventoryIndex);
+        HotbarSwap swap = new HotbarSwap(inventoryIndex, hotbarSlot, original, replacement.copy());
+        return swapWithHotbar(mc, player, inventoryIndex, hotbarSlot) ? swap : null;
+    }
+
+    record HotbarSwap(int inventoryIndex, int hotbarSlot, ItemStack original, ItemStack replacement) {
+        /**
+         * 返回 false 表示暂时无法执行，调用方可重试。槽位被玩家改动时放弃自动换回，
+         * 避免移动后来放进这两格的物品。
+         */
+        boolean finish(MinecraftClient mc, ClientPlayerEntity player) {
+            PlayerInventory inventory = player.getInventory();
+            ItemStack stored = inventory.getStack(inventoryIndex);
+            ItemStack held = inventory.getStack(hotbarSlot);
+            if (ItemStack.areEqual(held, original) && ItemStack.areEqual(stored, replacement)) {
+                return true;
+            }
+            if (!ItemStack.areEqual(stored, original) || !matchesTemporaryStack(held)) {
+                LOGGER.warn("[OneSwap] Temporary hotbar swap slots changed; leaving the inventory as it is");
+                return true;
+            }
+            return swapWithHotbar(mc, player, inventoryIndex, hotbarSlot);
+        }
+
+        private boolean matchesTemporaryStack(ItemStack held) {
+            if (ItemStack.areEqual(held, replacement)) {
+                return true;
+            }
+            if (!replacement.isDamageable()) {
+                return false;
+            }
+            if (held.isEmpty()) {
+                return true; // 临时武器可能在该次攻击中损坏。
+            }
+            if (!held.isOf(replacement.getItem())) {
+                return false;
+            }
+            ItemStack beforeWear = held.copy();
+            beforeWear.setDamage(replacement.getDamage());
+            return ItemStack.areEqual(beforeWear, replacement);
+        }
+    }
+
+    /** SWAP 执行后检查客户端两格均已换位。服务端仍可能随后修正。 */
+    private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
+                                        ScreenHandler handler, int screenSlot, int handIndex) {
+        if (mc.interactionManager == null || player.currentScreenHandler != handler || !validSlot(handler, screenSlot)) {
             return false;
         }
-        if (screenSlot < 0 || screenSlot >= handler.slots.size()) {
+        PlayerInventory inventory = player.getInventory();
+        Slot source = handler.getSlot(screenSlot);
+        if (source.inventory == inventory && source.getIndex() == handIndex) {
             return false;
         }
-        // 同上：副手被换空时 IPN 会当成「烟花用完了」立刻从背包补一摞回来，
-        // 那正是「副手切不回空手」的直接原因
-        boolean emptyBefore = player.getOffHandStack().isEmpty();
-        mc.interactionManager.clickSlot(handler.syncId, screenSlot, PlayerInventory.OFF_HAND_SLOT,
-                SlotActionType.SWAP, player);
-        if (!emptyBefore && player.getOffHandStack().isEmpty()) {
-            IpnCompat.keepOffhand();
+        ItemStack sourceBefore = source.getStack().copy();
+        ItemStack handBefore = inventory.getStack(handIndex).copy();
+        if (!canExchange(source, player, sourceBefore, handBefore)) {
+            return false;
+        }
+        if (ItemStack.areEqual(sourceBefore, handBefore)) {
+            return true;
+        }
+        mc.interactionManager.clickSlot(handler.syncId, screenSlot, handIndex, SlotActionType.SWAP, player);
+        if (!ItemStack.areEqual(inventory.getStack(handIndex), sourceBefore)
+                || !ItemStack.areEqual(source.getStack(), handBefore)) {
+            return false;
+        }
+        if (sourceBefore.isEmpty()) {
+            keepEmptyHand(inventory, handIndex);
         }
         return true;
     }

@@ -16,30 +16,8 @@ import net.minecraft.world.World;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
-/**
- * 威胁账本：这个玩家此刻是不是「身处怪群」。
- *
- * <p>两条互不相干的数据通道，在这里汇成一个布尔值（见 {@link #isCrowded}）：</p>
- *
- * <ul>
- *   <li><b>附近的怪</b>：以玩家为中心扫一个盒子，数里面的 {@link Monster}，
- *       以及「被我打过、现在带着怒气」的中立生物。纯本地查询，不依赖任何同步包。</li>
- *   <li><b>敌对的玩家</b>：靠原版本来就有的 {@code EntityDamageS2CPacket} 反推。
- *       这个包由 {@code ServerWorld#sendEntityDamage} 用 {@code sendToNearbyPlayers} 广播，
- *       带 {@code entityId} 与 {@code sourceCauseId}，我们能知道「谁打了谁」，
- *       但<b>没有伤害数值</b>——数值只能用本地血量差补（见 {@link #sampleDamage}）。</li>
- * </ul>
- *
- * <p>为什么要自己记账而不是问实体：{@code LivingEntity#lastDamageSource} 在 1.21.11 是
- * private 且没有 getter；{@code MobEntity#getTarget()}、{@code Angerable#getAngryAt()}、
- * {@code LivingEntity#getAttacker()} 读的都是不联网的普通字段，客户端恒为空。
- * 所以「它有仇恨」「它盯着谁」这类问题在客户端根本答不了，只能从伤害包这条旁路推。</p>
- *
- * <p>所有状态都只活在本进程里，不发包、不写盘、不碰服务端。总开关关掉时连账本都不留，
- * 已攒的状态会当场清空，不会在后台继续积累。</p>
- */
+/** 汇总附近怪物与近期敌对玩家状态，供武器选择策略判断是否处于围攻中。 */
 public final class ThreatTracker {
     /** 原版逻辑 tick 频率，用来把「一分钟」换算成 tick。 */
     private static final int TICK_RATE = 20;
@@ -51,17 +29,9 @@ public final class ThreatTracker {
     private static final int ANGER_TICKS = 60 * TICK_RATE;
     /** 群怪判定往下最多看多少格（见 {@link #downwardReach}）。 */
     private static final double CROWD_MAX_DROP = 32.0;
-    /** 队列上限：暂停菜单里长时间不收包时兜底，丢弃而不是无限增长。 */
-    private static final int PACKET_QUEUE_LIMIT = 256;
+    private record DamageSample(UUID attacker, int tick) {
+    }
 
-    /**
-     * 伤害包的中转队列。
-     *
-     * <p>包的处理入口在 {@code ClientPlayNetworkHandler#onEntityDamage} 的 HEAD，这时候
-     * 还没走 {@code NetworkThreadUtils.forceMainThread}，可能仍在网络线程上；碰世界会出事。
-     * 所以这里只塞两个 int（包进一个 long），真正的解析放到主线程的 tick 里做。</p>
-     */
-    private static final ConcurrentLinkedQueue<Long> PACKETS = new ConcurrentLinkedQueue<>();
     /** 敌对玩家账本：UUID → 累计窗口与敌对到期时间。 */
     private static final Map<UUID, Suspect> SUSPECTS = new HashMap<>();
     /** 被我打过的中立生物：实体 id → 期满 tick。 */
@@ -69,17 +39,14 @@ public final class ThreatTracker {
 
     /** 自己的 tick 时钟。不用 {@code player.age}：重生会换成新实体，age 会倒退。 */
     private static int now;
-    /** 账本变化的版本号，给选锤缓存当键的一部分。 */
-    private static int version;
     private static int pruneTimer;
 
     /** 上一 tick 的血量（含伤害吸收）；负值表示还没取过基线。 */
     private static float lastHealth = -1.0F;
-    /** 这一 tick 的伤害该记给谁；由伤害包填，由血量差分消费。 */
-    private static UUID pendingAttacker;
-    private static int pendingTick = Integer.MIN_VALUE;
+    private static DamageSample pendingDamage;
     /** 上一 tick 的玩家实例，用来在重生/换世界时重置基线。 */
     private static ClientPlayerEntity lastPlayer;
+    private static World lastWorld;
 
     private ThreatTracker() {
     }
@@ -96,75 +63,80 @@ public final class ThreatTracker {
 
     // ── 外部入口 ────────────────────────────────────────────────
 
-    /**
-     * 收到一个伤害包。只读两个 int，任何线程调都安全。
-     *
-     * @param victimId 被打的实体 id
-     * @param causeId  造成伤害的实体 id（箭这类间接伤害给的是射手），没有则为 -1
-     */
-    public static void onDamagePacket(int victimId, int causeId) {
-        if (PACKETS.size() >= PACKET_QUEUE_LIMIT) {
-            PACKETS.clear();
+    /** 原版在客户端线程处理完伤害包后调用一次。 */
+    public static void onDamagePacket(MinecraftClient mc, int victimId, int causeId) {
+        ClientPlayerEntity player = mc.player;
+        World world = mc.world;
+        updateContext(player, world);
+        OneSwapConfig cfg = OneSwapConfig.get();
+        if (player == null || world == null || !cfg.crowdAwareness) {
+            return;
         }
-        PACKETS.add(((long) victimId << 32) | (causeId & 0xFFFFFFFFL));
+        Entity source = world.getEntityById(causeId);
+        int sampleTick = now + 1;
+        if (victimId == player.getId()) {
+            if (cfg.hostilePlayerTracking) {
+                boolean unambiguous = pendingDamage == null || sampleTick - pendingDamage.tick() > 1;
+                UUID attacker = unambiguous && source instanceof PlayerEntity other && other != player
+                        ? other.getUuid() : null;
+                pendingDamage = new DamageSample(attacker, sampleTick);
+            }
+        } else if (source == player) {
+            PROVOKED.put(victimId, sampleTick + ANGER_TICKS);
+        }
     }
 
-    /** 每个客户端 tick 末尾调用：收包、算血量差、清过期项。 */
     public static void onClientTick(MinecraftClient mc) {
-        ClientPlayerEntity player = mc == null ? null : mc.player;
+        ClientPlayerEntity player = mc.player;
+        updateContext(player, mc.world);
         if (player == null || mc.world == null) {
-            reset();
             return;
         }
-        if (player != lastPlayer) {
-            // 重生、换维度、重新进服：基线归零，别拿上个身体的血量做差
-            lastPlayer = player;
-            lastHealth = -1.0F;
-            pendingAttacker = null;
-        }
-
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.crowdAwareness) {
-            // 总开关关掉：账本一并清空，不留后台状态
-            if (!SUSPECTS.isEmpty() || !PROVOKED.isEmpty() || !PACKETS.isEmpty()) {
-                reset();
-            }
-            lastHealth = player.getHealth() + player.getAbsorptionAmount();
-            return;
+            SUSPECTS.clear();
+            PROVOKED.clear();
         }
 
         now++;
-        drainPackets(mc, player);
-        sampleDamage(player, cfg);
+        if (!cfg.crowdAwareness || !cfg.hostilePlayerTracking
+                || (pendingDamage != null && now - pendingDamage.tick() > 1)) {
+            pendingDamage = null;
+        }
+        sampleDamage(player);
         if (++pruneTimer >= TICK_RATE) {
             pruneTimer = 0;
             prune();
         }
     }
 
-    /** 账本版本号。敌对状态一变就跳号，用来作废选锤缓存。 */
-    public static int stateVersion() {
-        return version;
+    private static void updateContext(ClientPlayerEntity player, World world) {
+        if (world != lastWorld) {
+            reset();
+            lastWorld = world;
+        }
+        if (player != lastPlayer) {
+            lastPlayer = player;
+            lastHealth = -1.0F;
+            pendingDamage = null;
+        }
     }
 
     /**
      * 玩家此刻算不算「身处怪群」。
      *
      * <p>只数盒子里的实体，不遍历世界：{@code getOtherEntities} 走的是实体分区索引，
-     * 8 格半径大约只碰到两三个 section。调用点在选锤里，而选锤本身按 tick 缓存，
-     * 所以实战频率是「一次攻击最多一次」——也就是<b>打的那一刻才判</b>，不是预先存档的口径。</p>
+     * 选锤时才查询一次，判定反映攻击当下玩家周围的实体。</p>
      *
      * <p>盒子不是正方体：水平各扩 {@code crowdRadius}，<b>竖直方向只往下多扩当前跌距</b>
      * （见 {@link #downwardReach}）。人悬在半空时怪都在脚下十几格，正方盒子看不见它们，
      * 于是「正砸进一群怪里」这件事要等到落地、挨打才被发现——那已经晚了。</p>
      */
-    public static boolean isCrowded(PlayerEntity player) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.crowdAwareness || player == null) {
+    static boolean isCrowded(PlayerEntity player, OneSwapConfig cfg) {
+        if (!cfg.crowdAwareness) {
             return false;
         }
-        double radius = cfg.crowdRadius > 0.0 ? cfg.crowdRadius : 8.0;
-        int threshold = Math.max(1, cfg.crowdThreshold);
+        double radius = cfg.crowdRadius;
         World world = player.getEntityWorld();
         if (world == null) {
             return false;
@@ -174,7 +146,7 @@ public final class ThreatTracker {
         Box box = new Box(
                 bounds.minX - radius, bounds.minY - down, bounds.minZ - radius,
                 bounds.maxX + radius, bounds.maxY + radius, bounds.maxZ + radius);
-        return world.getOtherEntities(player, box, e -> isThreat(e, player)).size() >= threshold;
+        return world.getOtherEntities(player, box, e -> isThreat(e, player, cfg.hostilePlayerTracking)).size() >= cfg.crowdThreshold;
     }
 
     /**
@@ -196,88 +168,32 @@ public final class ThreatTracker {
         return radius + Math.min(drop, CROWD_MAX_DROP);
     }
 
-    /** 这个玩家此前有没有在窗口内打掉我足够的血。默认关闭（见 {@code hostilePlayerTracking}）。 */
-    public static boolean isHostilePlayer(UUID id) {
-        if (id == null || !OneSwapConfig.get().hostilePlayerTracking) {
-            return false;
-        }
-        Suspect suspect = SUSPECTS.get(id);
-        return suspect != null && suspect.hostileUntil > now;
-    }
-
     /** 断线、换世界时清空。 */
     public static void reset() {
-        PACKETS.clear();
         SUSPECTS.clear();
         PROVOKED.clear();
         lastHealth = -1.0F;
-        pendingAttacker = null;
-        pendingTick = Integer.MIN_VALUE;
+        pendingDamage = null;
         lastPlayer = null;
+        lastWorld = null;
         now = 0;
         pruneTimer = 0;
-        version++;
     }
 
     // ── 内部实现 ────────────────────────────────────────────────
 
-    /**
-     * 把中转队列里的包落到账本上。
-     *
-     * <ul>
-     *   <li>被打的是我、来源是别的玩家 → 记下待归属的攻击者。</li>
-     *   <li>来源是我、被打的是别人 → 记下「我刚才打了它」，中立生物据此算作威胁。</li>
-     * </ul>
-     */
-    private static void drainPackets(MinecraftClient mc, ClientPlayerEntity player) {
-        Long packed;
-        while ((packed = PACKETS.poll()) != null) {
-            long value = packed;
-            int victimId = (int) (value >>> 32);
-            int causeId = (int) value;
-            Entity source = mc.world == null ? null : mc.world.getEntityById(causeId);
-            if (victimId == player.getId()) {
-                if (source instanceof PlayerEntity attacker && attacker != player) {
-                    pendingAttacker = attacker.getUuid();
-                    pendingTick = now;
-                }
-            } else if (source == player) {
-                PROVOKED.put(victimId, now + ANGER_TICKS);
-            }
-        }
-    }
-
-    /**
-     * 用本地血量差补上伤害包缺失的数值。
-     *
-     * <p>血量走 {@code HealthUpdateS2CPacket} → {@code ClientPlayerEntity#updateHealth}，与伤害包
-     * 在同一次服务端结算里发出，落到同一个客户端 tick。所以「这一 tick 掉了多少」可以直接记给
-     * 这一 tick 记下的攻击者。</p>
-     *
-     * <p>口径是<b>实际掉血</b>（含伤害吸收）：护甲、韧性、抗性、保护全都会让这个数小于原始伤害。
-     * 这是玩家口中的「打掉我多少血」，代价是高防御目标要挨更多下才够阈值。掉血为正（回血、
-     * 重生）时直接跳过。</p>
-     */
-    private static void sampleDamage(ClientPlayerEntity player, OneSwapConfig cfg) {
+    /** 血量差只能在单一来源的样本中归因。保留一 tick 等待血量同步。 */
+    private static void sampleDamage(ClientPlayerEntity player) {
         float current = player.getHealth() + player.getAbsorptionAmount();
-        if (lastHealth < 0.0F) {
-            lastHealth = current;
-            return;
+        if (lastHealth >= 0.0F && current < lastHealth && pendingDamage != null) {
+            if (pendingDamage.attacker() != null) {
+                applyDamage(pendingDamage.attacker(), lastHealth - current);
+            }
+            pendingDamage = null;
+        } else if (lastHealth < 0.0F || current > lastHealth) {
+            pendingDamage = null;
         }
-        float loss = lastHealth - current;
         lastHealth = current;
-        if (loss <= 0.0F) {
-            return;
-        }
-        // 允许跨一 tick：血量包偶尔比伤害包晚到一帧
-        if (pendingAttacker == null || now - pendingTick > 1) {
-            pendingAttacker = null;
-            return;
-        }
-        if (cfg.hostilePlayerTracking) {
-            applyDamage(pendingAttacker, loss);
-        }
-        pendingAttacker = null;
     }
 
     /**
@@ -301,7 +217,6 @@ public final class ThreatTracker {
             suspect.hostileUntil = now + WINDOW_TICKS;
             suspect.windowStart = -1;
             suspect.damage = 0.0F;
-            version++;
         }
     }
 
@@ -312,7 +227,7 @@ public final class ThreatTracker {
      * <b>我打过它，就假设它现在冲着我来</b>。铁傀儡不实现 {@link Angerable} 但一样会还手，
      * 单独列出来。自家驯服的宠物用 {@code OWNER_UUID}（tracked data，客户端可读）排除。</p>
      */
-    private static boolean isThreat(Entity entity, PlayerEntity player) {
+    private static boolean isThreat(Entity entity, PlayerEntity player, boolean trackPlayers) {
         if (entity == player || !entity.isAlive()) {
             return false;
         }
@@ -323,7 +238,8 @@ public final class ThreatTracker {
             return true;
         }
         if (entity instanceof PlayerEntity other) {
-            return isHostilePlayer(other.getUuid());
+            Suspect suspect = trackPlayers ? SUSPECTS.get(other.getUuid()) : null;
+            return suspect != null && suspect.hostileUntil > now;
         }
         if (!(entity instanceof LivingEntity)) {
             return false;
@@ -337,14 +253,11 @@ public final class ThreatTracker {
 
     /** 清掉过期的账目。每 20 tick 一次，两张表都很小。 */
     private static void prune() {
-        boolean changed = SUSPECTS.entrySet().removeIf(entry -> {
+        SUSPECTS.entrySet().removeIf(entry -> {
             Suspect suspect = entry.getValue();
             return suspect.hostileUntil <= now
                     && (suspect.windowStart < 0 || now - suspect.windowStart > WINDOW_TICKS);
         });
         PROVOKED.entrySet().removeIf(entry -> entry.getValue() <= now);
-        if (changed) {
-            version++;
-        }
     }
 }

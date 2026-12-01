@@ -10,31 +10,7 @@ import net.minecraft.screen.slot.SlotActionType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * 光标上的东西该回哪儿：记住它是从哪一格拿起来的，关界面之前先把它放回去。
- *
- * <h2>原版是怎么处理的</h2>
- * <p>捏着一摞东西关界面时，服务端 {@code ScreenHandler#onClosed} 会
- * {@code offerOrDropStack} → {@code PlayerInventory#offerOrDrop}，落点由 {@code offer} 决定：
- * <b>先找能合并的格</b>（选中格 → 副手格 → 0..35 顺扫），<b>再找空格</b>（{@code getEmptySlot}
- * 从索引 0 扫起，也就是<b>快捷栏优先</b>），都没有才丢到脚下（MC-224946 被 Mojang 标为 WAI）。
- * 于是「从背包第 20 格拿起来、按 E 关掉」的结果是被塞进快捷栏——不是丢，但位置全乱了。</p>
- *
- * <p>客户端这边 {@code onClosed} 第一句就是 {@code if (!(player instanceof ServerPlayerEntity)) return}，
- * 所以那份 {@code cursorStack} <b>不会被清</b>，会以「界面关了但光标上还捏着东西」的形式留在
- * {@code playerScreenHandler} 里，直到下一次整包同步。我们自己的 {@link ElytraSwapper} 与
- * 副手借还都靠 {@code getCursorStack().isEmpty()} 判断「光标干净」，于是全部被这个影子挡死——
- * 这也是当初想「清空光标」的原因，可清空会让物品凭空消失（见 git 历史里的踩坑记录）。</p>
- *
- * <h2>这里的做法</h2>
- * <p>在<b>关闭界面的包发出之前</b>，用真实的 {@code PICKUP} 点击把光标那摞放回<b>原来那一格</b>，
- * 放不下再退到「同类未满格 → 主背包空格 → 快捷栏空格」。点击是真的，服务端与客户端一起生效，
- * 关闭时服务端那份光标已经是空的，{@code onClosed} 自然无事可做，物品也不会被挪进快捷栏。</p>
- *
- * <p>「来源格」由 {@link #beforeClick}/{@link #afterClick} 观察每一次 {@code clickSlot} 得到：
- * 光标从空变非空的那一次点击，就是「拿起来」的那一次。全程只做加法，不改任何原版状态，
- * 判断不出来就什么都不做——宁可让原版按它的规则处理，也不能再出现「清空光标吞物品」。</p>
- */
+/** 记录光标物品的来源，并在关闭界面前尝试安全归还。 */
 public final class CursorGuard {
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
 
@@ -63,7 +39,7 @@ public final class CursorGuard {
         cursorEmptyBefore = handler != null && handler.getCursorStack().isEmpty();
     }
 
-    /** {@code ClientPlayerInteractionManager#clickSlot} 的 RETURN：看点击之后光标是什么。 */
+    /** 根据点击前后的光标状态更新来源槽位。 */
     public static void afterClick(ScreenHandler handler) {
         int slot = clickedSlot;
         clickedSlot = -1;
@@ -93,17 +69,7 @@ public final class CursorGuard {
     // 关界面之前：把光标那摞放回去
     // ═══════════════════════════════════════════════════════════════
 
-    /**
-     * 关闭界面前调一次：把光标上的东西放回背包。
-     *
-     * <p>调用点在 {@code ClientPlayerEntity#closeHandledScreen} 的 HEAD——那一句之后才会发
-     * {@code CloseHandledScreenC2SPacket} 并在客户端把 {@code currentScreenHandler} 换掉，所以此时
-     * 点击包一定排在关闭包前面，服务端会先看见「物品已经放好」再看见「界面关了」。</p>
-     *
-     * <p>创造模式整段跳过：那里的光标经常只是客户端克隆（从物品列表拖出来的那摞服务端从没记录过），
-     * 按它去点击会被服务端理解成「从空格取东西」，物品就在这一来一回里没了（MC-225010 那类幽灵物品）。
-     * 死亡时也跳过，那条路原版自己会处理掉落。</p>
-     */
+    /** 关闭界面前归还光标物品，并清除本次来源记录。 */
     public static void returnBeforeClose(MinecraftClient mc, ClientPlayerEntity player) {
         try {
             handleClose(mc, player);
@@ -162,14 +128,7 @@ public final class CursorGuard {
         }
     }
 
-    /**
-     * 原位：那一格现在得真的能收下这件东西，否则宁可另找地方，也不能把那一格的东西换到光标上。
-     *
-     * <p>而且只认<b>玩家自己背包里的格子</b>：工作台、铁砧、附魔台这些容器在关闭时会把输入格
-     * <b>整格丢到地上</b>（{@code onClosed → dropInventory}），把物品放回那儿等于替玩家把它扔了。
-     * 从箱子里拿起来的东西因此会落到背包里——和原版「关界面时塞回背包」的语义一致，只是不再
-     * 优先进快捷栏。</p>
-     */
+    /** 仅当来源槽仍属于玩家背包且可接收物品时才原位归还。 */
     private static int pickOrigin(ScreenHandler handler, ClientPlayerEntity player, int origin) {
         if (origin < 0 || origin >= handler.slots.size()) {
             return -1;
@@ -181,13 +140,7 @@ public final class CursorGuard {
         return canPutInto(slot, handler.getCursorStack(), player) ? origin : -1;
     }
 
-    /**
-     * 除原位之外的落点：主背包的同类未满格 → 主背包空格 → 快捷栏同类未满格 → 快捷栏空格。
-     *
-     * <p>只看<b>玩家自己背包</b>的槽位（同一个 {@link PlayerInventory} 实例、索引 0..35）：箱子/工作台
-     * 的格子属于别的容器，把玩家的东西塞进去等于替他「存」了，不是关界面该干的事。顺序上快捷栏
-     * 排在最后，正是为了修掉「一关背包东西就跳进快捷栏」。</p>
-     */
+    /** 按主背包优先、快捷栏兜底的顺序选择可合并或空槽。 */
     private static int pickTarget(ScreenHandler handler, ClientPlayerEntity player, ItemStack moving) {
         PlayerInventory inventory = player.getInventory();
         int mergeStorage = -1;
@@ -196,14 +149,10 @@ public final class CursorGuard {
         int emptyHotbar = -1;
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
-            if (slot.inventory != inventory) {
+            if (!InventorySwapper.isPlayerMainSlot(slot, inventory)) {
                 continue;
             }
-            int index = slot.getIndex();
-            if (index < 0 || index >= PlayerInventory.MAIN_SIZE) {
-                continue;
-            }
-            boolean hotbar = index < WeaponScanner.HOTBAR_SIZE;
+            boolean hotbar = PlayerInventory.isValidHotbarIndex(slot.getIndex());
             ItemStack stack = slot.getStack();
             if (stack.isEmpty()) {
                 if (slot.canInsert(moving)) {
@@ -213,7 +162,7 @@ public final class CursorGuard {
                         emptyStorage = i;
                     }
                 }
-            } else if (canMerge(stack, moving) && slot.canInsert(moving)) {
+            } else if (InventorySwapper.canMergeInto(slot, moving)) {
                 if (hotbar && mergeHotbar < 0) {
                     mergeHotbar = i;
                 } else if (!hotbar && mergeStorage < 0) {
@@ -237,15 +186,7 @@ public final class CursorGuard {
      * 那一格的东西换到光标上，等于替玩家重排背包，所以一律不点。</p>
      */
     private static boolean canPutInto(Slot slot, ItemStack moving, ClientPlayerEntity player) {
-        if (!slot.canInsert(moving)) {
-            return false;
-        }
-        ItemStack stack = slot.getStack();
-        return stack.isEmpty() || canMerge(stack, moving);
-    }
-
-    private static boolean canMerge(ItemStack inSlot, ItemStack moving) {
-        return ItemStack.areItemsAndComponentsEqual(inSlot, moving)
-                && inSlot.getCount() < inSlot.getMaxCount();
+        return slot.getStack().isEmpty() ? slot.canInsert(moving)
+                : slot.canTakeItems(player) && InventorySwapper.canMergeInto(slot, moving);
     }
 }

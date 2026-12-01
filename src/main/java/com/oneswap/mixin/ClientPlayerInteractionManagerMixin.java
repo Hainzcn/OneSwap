@@ -1,5 +1,7 @@
 package com.oneswap.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.oneswap.core.CursorGuard;
 import com.oneswap.core.SwapController;
 import net.minecraft.client.MinecraftClient;
@@ -9,7 +11,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.screen.slot.SlotActionType;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -17,33 +18,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ClientPlayerInteractionManager.class)
 public abstract class ClientPlayerInteractionManagerMixin {
 
-    @Unique
-    private boolean oneswap$swappedForAttack;
-
-    /**
-     * HEAD：在 attackEntity 内部发包之前换槽，包序被强制成 SetCarriedItem -> Interact。
-     *
-     * <p>把 {@code target} 一路带下去：选锤要看它的护甲与血量（破甲对裸甲目标毫无价值，
-     * 高护甲目标则可能反过来压过致密），只读不写。</p>
-     */
-    @Inject(method = "attackEntity", at = @At("HEAD"))
-    private void oneswap$beforeAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+    @WrapMethod(method = "attackEntity")
+    private void oneswap$attackEntity(PlayerEntity player, Entity target, Operation<Void> original) {
         if (player instanceof ClientPlayerEntity clientPlayer) {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            this.oneswap$swappedForAttack = SwapController.getInstance().onPreAttack(mc, clientPlayer, target);
-        }
-    }
-
-    /**
-     * RETURN：所有 return 路径都会走到这里（TAIL 只覆盖最后一条，遇到提前 return 会把玩家卡在锤子上）。
-     * 此时攻击包已经发出，可以安全回切。
-     */
-    @Inject(method = "attackEntity", at = @At("RETURN"))
-    private void oneswap$afterAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
-        if (player instanceof ClientPlayerEntity clientPlayer) {
-            boolean swapped = this.oneswap$swappedForAttack;
-            this.oneswap$swappedForAttack = false;
-            SwapController.getInstance().onPostAttack(MinecraftClient.getInstance(), clientPlayer, swapped);
+            SwapController.getInstance().onEntityAttack(MinecraftClient.getInstance(), clientPlayer, target,
+                    () -> original.call(player, target));
+        } else {
+            original.call(player, target);
         }
     }
 

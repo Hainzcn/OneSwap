@@ -2,99 +2,52 @@ package com.oneswap.core;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.world.World;
 
-/**
- * 攻击后的回切调度器。
- *
- * <p>用毫秒（内部存纳秒截止时间）而不是 tick 计数：1 tick 固定 50ms，
- * 用它做抖动单位会让可选延迟只能是 0/50/100/150ms 这种台阶。改成时间戳后，
- * 抖动区间可以细到 0–150ms 里的任意值。</p>
- *
- * <p>代价是必须每帧检查一次：{@link #poll} 由 WorldRenderEvents.START_MAIN 每帧调用，
- * 分辨率等于帧率；tick 事件里也调一次作为兜底（例如世界没渲染时的极端情况）。</p>
- *
- * <p>调度器只有一格，但重锤与长矛两条路都可能挂一次回切，所以要记下<b>是谁挂的</b>：
- * 长矛那条允许被下一次点击提前催熟（{@link #fireIfPending}），重锤那条不行。</p>
- */
+import java.util.concurrent.TimeUnit;
+
+/** 攻击后按毫秒回切选中槽，只有玩家仍选中临时槽时才执行。 */
 public final class ReturnScheduler {
-    /** 这次回切属于哪条路径。 */
-    public enum Owner {
-        /** 重锤：剑/斧 → 锤之后切回。 */
-        MACE,
-        /** 长矛：突进之后切回。 */
-        SPEAR
+    enum Owner {
+        MACE, SPEAR
     }
 
-    private static long deadlineNanos = -1L;
-    private static int expectedSlot = -1;
-    private static int targetSlot = -1;
-    private static Owner owner;
+    private record Pending(ClientPlayerEntity player, World world, Owner owner,
+                           int expectedSlot, int targetSlot, long deadlineNanos) {
+    }
+
+    private static Pending pending;
 
     private ReturnScheduler() {
     }
 
-    public static void schedule(int delayMs, int currentSlot, int backToSlot, Owner forWhom) {
-        expectedSlot = currentSlot;
-        targetSlot = backToSlot;
-        owner = forWhom;
-        deadlineNanos = System.nanoTime() + Math.max(0, delayMs) * 1_000_000L;
+    static void schedule(ClientPlayerEntity player, Owner owner, int expectedSlot, int targetSlot, int delayMs) {
+        pending = new Pending(player, player.getEntityWorld(), owner, expectedSlot, targetSlot,
+                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delayMs));
     }
 
-    public static void cancel() {
-        deadlineNanos = -1L;
-        expectedSlot = -1;
-        targetSlot = -1;
-        owner = null;
+    static void cancel() {
+        pending = null;
     }
 
-    public static boolean isPending() {
-        return deadlineNanos >= 0L;
-    }
-
-    /** 挂起中的回切是不是这条路径挂的。没有挂起时返回 false。 */
-    public static boolean isPendingFor(Owner which) {
-        return deadlineNanos >= 0L && owner == which;
+    /** 检测到已选中其他格时取消当前回切。 */
+    static Owner pendingOwner(ClientPlayerEntity player) {
+        if (pending != null && (pending.player() != player || pending.world() != player.getEntityWorld()
+                || !player.isAlive() || player.getInventory().getSelectedSlot() != pending.expectedSlot())) {
+            cancel();
+        }
+        return pending == null ? null : pending.owner();
     }
 
     public static void poll(MinecraftClient mc) {
-        if (deadlineNanos < 0L || System.nanoTime() < deadlineNanos) {
-            return;
-        }
-        fire(mc);
-    }
-
-    /**
-     * 无条件立即执行尚未到期的回切（当前槽位仍是换出去的那一格时才执行）。
-     *
-     * <p>长矛路径用它把「还留在手上的长矛」提前换回去：回切延迟是为了让突进的挥击动画
-     * 在长矛上播完，但如果玩家在这几十毫秒里又点了一下，那一下本来就该从原武器出发，
-     * 不能因为回切还没到期就把点击吃掉。</p>
-     */
-    public static boolean fireIfPending(MinecraftClient mc) {
-        if (deadlineNanos < 0L) {
-            return false;
-        }
-        return fire(mc);
-    }
-
-    private static boolean fire(MinecraftClient mc) {
-        ClientPlayerEntity player = mc == null ? null : mc.player;
+        ClientPlayerEntity player = mc.player;
         if (player == null || mc.world == null) {
             cancel();
-            return false;
+        } else if (mc.interactionManager != null && pendingOwner(player) != null
+                && System.nanoTime() - pending.deadlineNanos() >= 0) {
+            int target = pending.targetSlot();
+            cancel();
+            SlotSwitcher.switchTo(mc, player, target);
         }
-
-        int slot = targetSlot;
-        int expected = expectedSlot;
-        cancel();
-
-        if (slot < 0 || slot > WeaponScanner.HOTBAR_SIZE - 1) {
-            return false;
-        }
-        // 玩家在这期间自己换了槽，就不要硬把他拽回去
-        if (expected >= 0 && player.getInventory().getSelectedSlot() != expected) {
-            return false;
-        }
-        return SlotSwitcher.switchTo(mc, player, slot);
     }
 }

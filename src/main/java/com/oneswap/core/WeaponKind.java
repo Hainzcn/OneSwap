@@ -8,5 +8,9 @@ public enum WeaponKind {
     AXE,
     MACE,
     SPEAR,
-    OTHER
+    OTHER;
+
+    boolean isSwordOrAxe() {
+        return this == SWORD || this == AXE;
+    }
 }

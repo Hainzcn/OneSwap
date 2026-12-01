@@ -13,39 +13,12 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.Slot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.function.Predicate;
 
-/**
- * 鞘翅 / 胸甲的快捷切换（默认按键 R）。
- *
- * <p>语义按当前胸甲槽里是什么决定：</p>
- * <ol>
- *   <li>穿着鞘翅 → 换成背包里的胸甲；</li>
- *   <li>穿着鞘翅、背包里一件胸甲都没有 → 把鞘翅<b>脱</b>到一个空的背包格里，
- *       于是同一颗键在「只有鞘翅、没有别的甲」时自然成为穿 / 脱开关；</li>
- *   <li>穿着胸甲（任何能穿在胸甲槽、又不是鞘翅的东西）→ 换成背包里的鞘翅；</li>
- *   <li>胸甲槽是空的 → 直接把鞘翅穿上。</li>
- * </ol>
- *
- * <p>换的是「胸甲槽」与「背包里那件目标物品所在的格」这两格，所以是真正的对调：
- * 原来那件回到目标物品腾出来的格子里，不会另找地方塞，玩家摆好的背包版式不会被搅乱。
- * 背包已满也能换——这一点正是它不能改用 {@code QUICK_MOVE} 的原因：快捷移动要求有空格承接，
- * 而原版手动点击的「拿起 → 点另一格 → 放回」在满包时照样成立。</p>
- *
- * <p>和秒切那套完全独立：这里不涉及主手、不涉及攻击时序，也就不需要 {@link SlotSwitcher}
- * 的槽位同步，走的是玩家背包界面自己的 {@code clickSlot}——先在客户端本地执行一遍
- * （{@code ScreenHandler.onSlotClick}），再把变化按包发给服务端，装备、属性、
- * 服务端状态三者才是同一份。直接改 {@code PlayerInventory} 只会让客户端自说自话。</p>
- *
- * <p>触发限定在「视角自由」时：任何界面——背包、箱子、村民交易、工作台、本模组的配置页——
- * 都会盖住 {@code MinecraftClient#currentScreen}，一并被挡掉；界面开着的时候鼠标也是解锁的，
- * 玩家的注意力在别处，这时候按 R 换装备只会打断交互。按键在 {@link com.oneswap.OneSwapClient}
- * 里读取，本类只负责「能不能换、换什么」。</p>
- */
+/** 根据当前胸甲槽状态，在鞘翅与胸甲间交换；无胸甲可换时支持脱下鞘翅。 */
 public final class ElytraSwapper {
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
 
@@ -96,7 +69,7 @@ public final class ElytraSwapper {
         // 光标上还捏着东西（多半是关界面时留下的残留）：先真正把它放回背包，放不回去这次就什么都不做。
         // 不能「清空光标了事」——那件物品在客户端上可能只剩这一个引用，清掉就等于让它凭空消失。
         // 这里只允许放进空格：残留光标可能只是客户端的影子，对着非空格点会动到服务端的真物品
-        if (!InventorySwapper.returnCursorToInventory(mc, player, handler, false)) {
+        if (!InventorySwapper.returnCursorToInventory(mc, player, handler)) {
             return Result.BLOCKED;
         }
 
@@ -126,32 +99,11 @@ public final class ElytraSwapper {
             return Result.BLOCKED;
         }
 
-        Slot chest = handler.getSlot(chestSlot);
-        Slot source = handler.getSlot(sourceSlot);
-        ItemStack target = source.getStack();
-        // 三步点击的每一步都必须确定能成，否则最后会把东西留在光标上（无界面时无从取出）。
-        // 原版 onSlotClick 的门禁就这两条：取取得出手上的东西（canTakeItems，绑定诅咒会挡）、
-        // 放得进胸甲槽（canInsert，只收 EQUIPPABLE 为 CHEST 的物品）。
-        if (!source.canTakeItems(player) || !chest.canTakeItems(player) || !chest.canInsert(target)) {
-            return Result.BLOCKED;
-        }
-        Item targetItem = target.getItem();
-
-        // 等价于手动操作：拿起胸甲槽 → 点目标物品所在格（两件互换）→ 放回胸甲槽。
-        // 创造模式改走权威设槽（见 InventorySwapper#swapSlots），不经过光标
         if (!InventorySwapper.swapSlots(mc, player, handler, chestSlot, sourceSlot)) {
             return Result.BLOCKED;
         }
-        // 刚换上去的鞘翅如果剩余耐久偏低，IPN 的「快坏了就换一件」会立刻用背包里另一件顶掉它，
-        // 看起来就像 R 键换了个寂寞。这一 tick 先让它别插手（见 IpnCompat）
         IpnCompat.keepArmor(chestSlot);
-
         ItemStack equipped = player.getEquippedStack(EquipmentSlot.CHEST);
-        if (!equipped.isOf(targetItem)) {
-            LOGGER.warn("[OneSwap] Chest slot does not hold the expected item after the elytra swap; it may be stuck on the cursor");
-            return Result.SWAPPED;
-        }
-        // 换上去的那件名字走原版「快捷栏上方的物品名」露一次，和手动换装备看到的完全一样
         ItemNameOverlay.show(mc, equipped);
         return Result.SWAPPED;
     }
@@ -173,24 +125,11 @@ public final class ElytraSwapper {
         if (targetSlot < 0) {
             return Result.NO_SPACE;
         }
-        Slot chest = handler.getSlot(chestSlot);
-        Slot target = handler.getSlot(targetSlot);
-        if (!chest.canTakeItems(player) || !target.getStack().isEmpty() || !target.canInsert(worn)) {
-            return Result.BLOCKED;
-        }
-        // 点击会就地改写槽里那个 ItemStack 实例，名字得先留一份
         ItemStack display = worn.copy();
         if (!InventorySwapper.swapSlots(mc, player, handler, chestSlot, targetSlot)) {
             return Result.BLOCKED;
         }
-        // 胸甲槽被清空 = IPN 眼里的「装备用完了」，它会从背包里找一件鞘翅塞回来，
-        // 背包里还有别的鞘翅时这一下必然发生，也就是「R 键脱不下来」的直接原因
         IpnCompat.keepArmor(chestSlot);
-
-        if (!player.getEquippedStack(EquipmentSlot.CHEST).isEmpty()) {
-            LOGGER.warn("[OneSwap] Chest slot is not empty after taking the elytra off; an item may be stuck on the cursor");
-            return Result.SWAPPED;
-        }
         ItemNameOverlay.show(mc, display);
         return Result.SWAPPED;
     }
@@ -236,34 +175,7 @@ public final class ElytraSwapper {
         return equippable != null && equippable.slot() == EquipmentSlot.CHEST;
     }
 
-    /**
-     * 背包里<b>最耐穿</b>的那件鞘翅（返回 {@link PlayerInventory} 索引，一件都没有则 -1）。
-     *
-     * <p>评分是「折算后的剩余寿命」：{@code 剩余耐久 × 耐久魔咒的期望寿命倍率}。
-     * 分数相同时保留先遇到的那件，也就是仍然<b>快捷栏优先</b>。</p>
-     *
-     * <h2>为什么鞘翅的倍率是「等级 + 1」，而不是盔甲的 125% / 136% / 143%</h2>
-     *
-     * <p>1.21 的耐久是数据驱动的：{@code data/minecraft/enchantment/unbreaking.json} 里挂了两条
-     * {@code remove_binomial} 效果，按 {@code #minecraft:enchantable/armor} 这个<b>物品标签</b>分流：</p>
-     * <ul>
-     *   <li><b>盔甲支</b>：分子 {@code 2×等级}、分母 {@code 10+5×(等级-1)}，即「抵消这次损耗」的概率
-     *       为 20% / 26.7% / 30%，于是掉耐久的概率是 80% / 73.3% / 70%，期望寿命
-     *       ×1.25 / ×1.364 / ×1.429 —— 正是 125% / 136% / 143%；</li>
-     *   <li><b>非盔甲支</b>：分子 {@code 等级}、分母 {@code 等级 + 1}，掉耐久概率 {@code 1/(等级+1)}，
-     *       期望寿命 ×(等级+1)，即 200% / 300% / 400%。</li>
-     * </ul>
-     *
-     * <p><b>鞘翅走的是非盔甲那一支。</b>{@code #minecraft:enchantable/armor} 由头 / 胸 / 腿 / 脚
-     * 四个标签拼成，而 {@code #minecraft:chest_armor} 里只有七种胸甲，没有鞘翅；鞘翅只出现在
-     * {@code #minecraft:enchantable/durability} 和 {@code #minecraft:enchantable/equippable} 里。
-     * 更要紧的是判据：{@code EnchantmentHelper#getItemDamage} 把<b>被损耗的那件物品</b>直接交给
-     * 附魔效果，{@code match_tool} 测的就是它——所以穿在胸甲槽里也照样按非盔甲算。
-     * 是不是「盔甲」看的是物品标签，不是身上哪个格子。</p>
-     *
-     * <p>经验修补不参与折算：它能把耐久补回来，但补多少取决于之后捡到多少经验，没有可比的量纲；
-     * 两件都带修补时这里仍按当前剩余耐久排序。</p>
-     */
+    /** 按预期剩余耐久选择鞘翅；耐久附魔的倍率取决于原版物品标签。 */
     private static int findBestElytra(PlayerInventory inventory) {
         if (inventory == null) {
             return -1;

@@ -6,23 +6,7 @@ import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.item.ItemStack;
 
-/**
- * 借原版「快捷栏上方的物品名」显示一件指定的物品。
- *
- * <p>原版那套显示（{@code InGameHud#renderHeldItemTooltip}）只认「当前选中的快捷栏格」，
- * 没有公开入口。这里不重写渲染，只在 {@code InGameHud#tick} 收尾时把
- * {@code currentStack} / {@code heldItemTooltipFade} 顶成目标物品和剩余时长，
- * 于是位置、缩放、稀有度配色、自定义名斜体、淡出曲线全都是原版那一份。</p>
- *
- * <p>两个细节：</p>
- * <ul>
- *   <li>时长取原版同一个公式 {@code 40 × 通知显示时间}，玩家在「选项 → 聊天设置」里把
- *       通知时长调长调短，这里跟着变；</li>
- *   <li>最后一 tick 必须把 {@code currentStack} 对齐回<b>当前选中格</b>并且把 fade 归零。
- *       否则原版下一 tick 会发现「手上的东西变了」——其实是它自己上 tick 被我们改过——
- *       于是再弹一次快捷栏物品的名字，看起来像换了两次。</li>
- * </ul>
- */
+/** 借用原版快捷栏物品提示显示指定物品名，并在结束时恢复当前手持物提示状态。 */
 public final class ItemNameOverlay {
     /** 原版 {@code InGameHud#tick} 里的基数：40 tick 再乘以通知显示时间。 */
     private static final int BASE_FADE = 40;

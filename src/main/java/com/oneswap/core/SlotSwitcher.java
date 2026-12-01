@@ -4,7 +4,6 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.ClientPlayerInteractionManagerAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.client.network.ClientPlayerEntity;
 
 /**
@@ -20,7 +19,7 @@ public final class SlotSwitcher {
     }
 
     public static boolean switchTo(MinecraftClient mc, ClientPlayerEntity player, int slot) {
-        if (mc == null || player == null || slot < 0 || slot > WeaponScanner.HOTBAR_SIZE - 1) {
+        if (mc == null || player == null || mc.interactionManager == null || !PlayerInventory.isValidHotbarIndex(slot)) {
             return false;
         }
         PlayerInventory inventory = player.getInventory();
@@ -29,41 +28,14 @@ public final class SlotSwitcher {
         }
 
         inventory.setSelectedSlot(slot);
-        syncSelectedSlot(mc, slot);
-        // 选中格变了，上一 tick 缓存的「该切哪把锤」可能已经不成立
-        WeaponScanner.invalidateMaceCache();
+        ((ClientPlayerInteractionManagerAccessor) mc.interactionManager).oneswap$syncSelectedSlot();
         interruptUseIfNeeded(player);
         return true;
     }
 
-    /**
-     * 换走手上的物品前，先中断正在使用它（拉弓、举盾、进食），避免动作卡在已经不在手里的物品上。
-     *
-     * <p>背包路径（{@link InventorySwapper}）不经过 {@link #switchTo}，但同样会把物品从手上拿走，
-     * 所以那两条路也调这个方法，行为与快捷栏路径保持一致。</p>
-     */
-    public static void interruptUseIfNeeded(ClientPlayerEntity player) {
-        if (player == null || !OneSwapConfig.get().stopUsingItemOnSwap || !player.isUsingItem()) {
-            return;
-        }
-        try {
+    private static void interruptUseIfNeeded(ClientPlayerEntity player) {
+        if (OneSwapConfig.get().stopUsingItemOnSwap && player.isUsingItem()) {
             player.stopUsingItem();
-        } catch (Throwable ignored) {
-            // 中断使用失败不影响换槽本身
-        }
-    }
-
-    private static void syncSelectedSlot(MinecraftClient mc, int slot) {
-        if (mc.interactionManager != null) {
-            try {
-                ((ClientPlayerInteractionManagerAccessor) mc.interactionManager).oneswap$syncSelectedSlot();
-                return;
-            } catch (Throwable ignored) {
-                // 落到下面直接发包兜底
-            }
-        }
-        if (mc.getNetworkHandler() != null) {
-            mc.getNetworkHandler().sendPacket(new UpdateSelectedSlotC2SPacket(slot));
         }
     }
 }

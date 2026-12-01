@@ -33,7 +33,7 @@
   "oneswap.gui.glideFirework": "Elytra firework escort (right-click)",
   "oneswap.gui.glideFirework.tip": "Right-click: rockets offhand\nFollows the rocket duration\nWaits for the launch first\nRelease restores the offhand\nNo lunge with an elytra on",
   "oneswap.gui.glideBoost": "Elytra launch assist (hold R)",
-  "oneswap.gui.glideBoost.tip": "Hold R to launch with elytra\nEscort takes over in the air\nRelease restores the offhand",
+  "oneswap.gui.glideBoost.tip": "Hold R to launch with elytra\nFollows rocket duration in flight\nRelease restores the offhand",
   "oneswap.gui.windChargeThrow": "Wind charge throw",
   "oneswap.gui.windChargeThrow.tip": "C throws a hotbar wind charge\nat your feet to launch you\nup for elytra or a mace slam\nHotbar (0-8) only",
   "oneswap.gui.windChargeMode": "Throw mode",

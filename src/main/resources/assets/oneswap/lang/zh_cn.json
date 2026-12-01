@@ -33,7 +33,7 @@
   "oneswap.gui.glideFirework": "鞘翅烟花护航（右键）",
   "oneswap.gui.glideFirework.tip": "手持剑或斧按住右键，副手换成烟花\n滑翔时按飞行时间续发\n尚未滑翔时等待起飞后再发\n松开右键还原副手\n穿戴鞘翅期间不会触发右键预备突进",
   "oneswap.gui.glideBoost": "鞘翅起跳助推（长按 R）",
-  "oneswap.gui.glideBoost.tip": "穿着鞘翅时长按 R 完成起跳助推\n滑翔成立后交给「鞘翅烟花护航」\n松开 R 立即还原副手",
+  "oneswap.gui.glideBoost.tip": "穿着鞘翅时长按 R 完成起跳助推\n滑翔后按烟花飞行时间续发\n松开 R 立即还原副手",
   "oneswap.gui.windChargeThrow": "启用风弹一键投掷",
   "oneswap.gui.windChargeThrow.tip": "按 C 把快捷栏里的风弹扔向脚下\n把自己弹起来接鞘翅或重锤砸击\n只在快捷栏（0-8）里找风弹",
   "oneswap.gui.windChargeMode": "投掷模式",

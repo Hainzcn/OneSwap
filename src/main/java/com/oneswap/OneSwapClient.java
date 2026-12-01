@@ -33,9 +33,18 @@ public final class OneSwapClient implements ClientModInitializer {
     private static KeyBinding elytraKey;
     private static KeyBinding windChargeKey;
 
-    /** 上一 tick R 是否已经按着，用来把「长按」压成一次触发。 */
+    private record KeyPress(boolean down, boolean edge) {
+        static KeyPress poll(KeyBinding key, boolean wasHeld) {
+            boolean queued = false;
+            while (key.wasPressed()) {
+                queued = true;
+            }
+            boolean down = key.isPressed();
+            return new KeyPress(down, !wasHeld && (queued || down));
+        }
+    }
+
     private static boolean elytraKeyHeld;
-    /** 同上，风弹键只认按下的那一个边沿。 */
     private static boolean windChargeKeyHeld;
 
     /** KeyBinding.Category.create(...) 是全局注册，同名重复调用会抛 IllegalArgumentException，只能建一次。 */
@@ -111,27 +120,12 @@ public final class OneSwapClient implements ClientModInitializer {
         ThreatTracker.onClientTick(mc);
     }
 
-    /**
-     * 鞘翅切换键。
-     *
-     * <p><b>长按只触发一次</b>：GLFW 会把按住的键当重复事件反复送进来，{@code wasPressed()}
-     * 因此会在按住期间一直为真。这里认的是「上一 tick 还没按着」这一个边沿，按住不动就再也没有
-     * 边沿了；队列照样抽干，免得在背包/箱子界面里按下的 R 等关掉界面才补触发一次。</p>
-     *
-     * <p>换失败只在「背包里没有鞘翅」和「穿着鞘翅、又没有胸甲可换、背包还满了」这两种情况
-     * 提示一句，换成功不提示——装备栏一眼就能看到。</p>
-     */
+    /** 按下边沿触发鞘翅切换，忽略界面内积压的按键事件。 */
     private static void pollElytraKey(MinecraftClient mc) {
-        boolean queued = false;
-        while (elytraKey.wasPressed()) {
-            queued = true;
-        }
-        boolean down = elytraKey.isPressed();
-        // 长按助推要知道「按了几 tick」，这个计数必须每 tick 都更新，不能只在边沿那一 tick 做
-        GlideFirework.getInstance().setElytraHeld(down);
-        boolean edge = !elytraKeyHeld && (queued || down);
-        elytraKeyHeld = down;
-        if (!edge) {
+        KeyPress press = KeyPress.poll(elytraKey, elytraKeyHeld);
+        elytraKeyHeld = press.down();
+        GlideFirework.getInstance().setElytraHeld(mc, press.down());
+        if (!press.edge()) {
             return;
         }
         ElytraSwapper.Result result = ElytraSwapper.toggle(mc);
@@ -156,25 +150,11 @@ public final class OneSwapClient implements ClientModInitializer {
         mc.inGameHud.setOverlayMessage(message.formatted(Formatting.RED), false);
     }
 
-    /**
-     * 风弹投掷键。
-     *
-     * <p>与鞘翅键同样的处理：GLFW 把按住的键当重复事件反复送进来，所以只认「上一 tick 还没按着」
-     * 这一个边沿，按住不放不会再投第二发；队列照样抽干，免得在界面里按下的 C 等关掉界面才补触发
-     * 一次（那时人可能已经在别的地方了）。</p>
-     *
-     * <p>只有「快捷栏里一颗风弹都没有」会提示一句：冷却中、开着界面、正在吃东西这些一律静默——
-     * 玩家自己知道刚才在干什么，弹一堆红字反而碍事。</p>
-     */
+    /** 按下边沿触发风弹投掷，忽略界面内积压的按键事件。 */
     private static void pollWindChargeKey(MinecraftClient mc) {
-        boolean queued = false;
-        while (windChargeKey.wasPressed()) {
-            queued = true;
-        }
-        boolean down = windChargeKey.isPressed();
-        boolean edge = !windChargeKeyHeld && (queued || down);
-        windChargeKeyHeld = down;
-        if (!edge) {
+        KeyPress press = KeyPress.poll(windChargeKey, windChargeKeyHeld);
+        windChargeKeyHeld = press.down();
+        if (!press.edge()) {
             return;
         }
         WindChargeThrow.Result result = WindChargeThrow.getInstance().throwOne(mc);

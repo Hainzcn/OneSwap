@@ -16,33 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/**
- * 名单编辑界面。版式照搬 MaLiLib 的 {@code GuiStringListEdit}（Tweakermore 的物品白名单用的就是它），
- * 数值取自那边源码：
- *
- * <ul>
- *   <li>对话框宽 {@code 400}，高 {@code 屏幕高 - 90}，相对父界面居中；</li>
- *   <li>标题在 {@code (左上 + 10, 左上 + 6)}，列表区在 {@code (左上 + 10, 上 + 20)}，右侧留滚动条；</li>
- *   <li>每行：序号 {@code "%3d:"} → 可编辑文本框 → 四个按钮
- *       {@code + / - / ↓ / ↑}（顺序与 MaLiLib 的 ADD/REMOVE/MOVE_DOWN/MOVE_UP 一致），
- *       奇偶行交替底色 {@code 0x20FFFFFF / 0x30FFFFFF}；</li>
- *   <li>列表为空时给一条「整行置灰的第一行」（{@code WidgetListStringListEdit} 里的 dummy entry）：
- *       序号、文本框、四个按钮的位置都在，只有「+」能点，悬停提示「添加第一条」，
- *       否则空名单会没有任何新建入口。</li>
- * </ul>
- *
- * <p>标题下面那行语法示例（「例：minecraft:xxx · #minecraft:xxx · * · minecraft:air」）不再绘制，
- * 但它在版式里占的那一行留着，列表起点不变。</p>
- *
- * <p>与 MaLiLib 的差异是这里多了底部三个按钮：<b>恢复默认 / 取消 / 保存</b>。编辑走工作副本，
- * 只有「保存」才写回配置并落盘，「取消」或 ESC 直接丢弃；「恢复默认」只把工作副本换成该模式的
- * 默认条目，仍需保存才生效（误点可以取消）。</p>
- *
- * <p>MaLiLib 那边行高 22、按钮是 15×15 贴图；这里没有它的纹理，按钮换成原版文字按钮。</p>
- *
- * <p>结构性改动（增/删/移/滚动）不在回调里直接重建控件——那时 {@code mouseClicked}
- * 正在遍历同一批控件。统一记 {@code pendingRebuild}，到下一帧 {@code render} 开头重建。</p>
- */
+/** 名单编辑界面；编辑使用工作副本，保存后才写回配置。 */
 public final class SpearFilterScreen extends Screen {
     private static final int DIALOG_WIDTH = 400;
     private static final int PADDING = 10;

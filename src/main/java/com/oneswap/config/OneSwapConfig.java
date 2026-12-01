@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonParseException;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,8 +12,10 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -29,12 +32,7 @@ public final class OneSwapConfig {
     /** 总开关，对应按键（默认 P）。 */
     public boolean enabled = true;
 
-    /**
-     * 重锤路径的总开关，只影响剑/斧 → 锤这一段，与长矛路径互不牵连。
-     *
-     * <p>关掉后：剑/斧单击不再切锤，重锤页其余各项留在原地不生效；长矛页的秒切突进照常，
-     * 且「锤优先」的抢占判定也一并失效（不会再拦着前刺）。</p>
-     */
+    /** 重锤路径总开关；关闭时不影响长矛路径。 */
     public boolean maceSwap = true;
 
     /** 剑 -> 锤。 */
@@ -66,36 +64,10 @@ public final class OneSwapConfig {
     /** 长矛路径抖动上限（毫秒）。 */
     public int spearMaxDelayMs = 150;
 
-    /**
-     * 突进冷却重置：把突进从「手上武器的蓄力」里摘出来。左右键共用这一个开关。
-     *
-     * <p><b>开启（绕过）</b>：同一 tick 内换矛就打出去，突进不再消耗 {@code ticksSinceLastAttack}
-     * （打完还原），节奏完全由 {@link #spearLungeIntervalMs} 控制，调到 0 就是完全没有间隔——
-     * 只要点得到就能一直突进。</p>
-     *
-     * <p><b>关闭（原始）</b>：回归原版那条蓄力条，突进也照原版把 {@code ticksSinceLastAttack} 归零，
-     * 冷却条真的会掉。预备状态下手上是空手，所以这里天然读到 4.0（5 tick 一发）；
-     * 手持什么就按什么的攻速算，不需要额外换算。这就是「空手骗冷却」——
-     * 与手动切到空手、等满 5 tick 再按下去完全等价。</p>
-     *
-     * <p>两道门禁都排在换槽之前：冷却没到就吞掉点击，<b>一格都不切</b>。高频连点不会变成
-     * 一串空换槽，也不会因为反复切换把节奏拖慢。</p>
-     */
+    /** 是否绕过原版手持武器蓄力门禁；启用后由突进间隔计时。 */
     public boolean spearResetLungeCooldown = true;
 
-    /**
-     * 两次突进之间的最短间隔（毫秒），默认 250ms ≈ 5 tick。
-     *
-     * <p><b>右键突进始终使用它</b>；左键在 {@link #spearResetLungeCooldown} 开启时使用。
-     * 0 表示不限（每 tick 都能突进）。</p>
-     *
-     * <p>突进是长矛的动作，冷却本来该按长矛算；但秒切是在同一个 tick 内把矛换上手再打出去的，
-     * 而 {@code ATTACK_SPEED} 属性要等这个 tick 的实体更新才刷新，所以原版蓄力门禁读到的是
-     * <b>手上那把剑/斧</b>的攻速——斧 1.0 攻速要等 20 tick，突进就被卡成了斧的节奏。这里改成
-     * 完全由自己计时的间隔，与手上武器的攻速解耦。</p>
-     *
-     * <p>250ms 是「空手」的攻速（4.0 → 5 tick）对应的满蓄力时间，也就是这套秒切理论上能做到的最快节奏。</p>
-     */
+    /** 突进最短间隔（毫秒）；右键始终使用，左键仅在重置蓄力开启时使用。 */
     public int spearLungeIntervalMs = 250;
 
     /** 旧版 tick 字段，仅用于把老配置文件迁移成毫秒；迁移后置 null，不再写回。 */
@@ -112,37 +84,10 @@ public final class OneSwapConfig {
     /** 快捷栏没有锤时，允许把主背包里的锤交换上来完成秒切（会产生真实的物品移动，攻击后立刻换回）。 */
     public boolean inventoryMaceSwap = true;
 
-    /**
-     * 选锤范围：只按快捷栏挑，还是把快捷栏与主背包放在一起全局择优。
-     *
-     * <p><b>开启（默认）</b>：先只在快捷栏 0-8 里按评分挑一把，挑到就用，主背包不参与比较；
-     * 快捷栏里一把锤都没有时，才在 {@link #inventoryMaceSwap} 开启的前提下继续到主背包 9-35 里挑。
-     * 此时「快捷栏里那把」永远赢，哪怕背包里那把附魔更好——这是「不动物品」这条成本优先。</p>
-     *
-     * <p><b>关闭</b>：把 0-35 放在一起打分，取最高分那一把；同分取槽号小的（快捷栏天然占优，
-     * 因为它是先被遍历到的那一侧）。此时背包里更好的锤会被真的换上来。</p>
-     *
-     * <p>两者都以 {@link #inventoryMaceSwap} 为前置：它关掉时根本不允许动物品，本项无论开还是关
-     * 都退化成「只看快捷栏，没有就不切」。判定见
-     * {@link com.oneswap.core.WeaponScanner#findMaceForSwap}。</p>
-     */
+    /** 是否优先使用快捷栏重锤；关闭后会与主背包候选一起评分。 */
     public boolean preferHotbarMace = true;
 
-    /**
-     * 长矛秒切：单击时先切到快捷栏里的长矛，让这一次点击走前刺（触发突进附魔），再切回原武器。
-     *
-     * <p>左键与右键两条入口用的是同一套实现（{@link com.oneswap.core.SwapController#tryLunge}）：
-     * 左键走 {@code doAttack}，右键走 {@code doItemUse}，两边都是「取消原版、自己发 STAB」，
-     * 只有这样才绕得开原版那道「按手上武器攻速算蓄力」的门禁。是否命中实体不影响触发。</p>
-     *
-     * <p>与重锤路径相互独立：不受 {@link #onlySwapWhenFalling} 限制（突进在地面也能用），
-     * 回切延迟也用自己的 {@link #spearReturnDelayMs} 一套，节奏由 {@link #spearResetLungeCooldown}
-     * 与 {@link #spearLungeIntervalMs} 共同决定。</p>
-     *
-     * <p>还受触发名单约束：只有 {@link com.oneswap.core.TriggerFilter} 放行的手持物才会换成长矛。
-     * 默认黑名单排除了矛/锤/剑/斧/镐/铲/锄/木棍，所以手持剑/斧单击左键<b>不会</b>突进——
-     * 那是右键的活（{@link #spearRightClick}）。</p>
-     */
+    /** 长矛秒切开关；左键与右键触发条件由 {@link SwapController} 分别处理。 */
     public boolean spearSwap = true;
 
     /**
@@ -162,7 +107,7 @@ public final class OneSwapConfig {
      * 剑/斧同时在默认黑名单里，所以右键预备是它们唯一的突进入口。</p>
      *
      * <p>副手攥着盾牌/弓/食物时会让路（那些物品的右键要用），准星对着方块时也不抢。
-     * 判定细节见 {@link com.oneswap.core.SwapController#tryLunge}。</p>
+     * 判定细节见 {@link com.oneswap.core.SwapController}。</p>
      */
     public boolean spearRightClick = true;
 
@@ -177,7 +122,7 @@ public final class OneSwapConfig {
 
     /**
      * 鞘翅起跳助推：穿着鞘翅站在地面（或正在上升）时长按鞘翅键，副手先换好烟花并持续右键使用，
-     * 一跳起来滑翔就能立刻吃到推力，第一发打出去之后转为 {@link #glideFirework} 的护航节奏。
+     * 一跳起来滑翔就能立刻吃到推力，第一发打出去之后按烟花的飞行时间续发。
      *
      * <p>为什么要提前：从起跳到滑翔再到打出一发，手动操作总有半秒以上的空档，这段正是高度掉得
      * 最快的时段。这里把「副手换烟花」和「按住右键」都提前到起跳之前完成，玩家只需要跳、按空格。</p>
@@ -297,34 +242,10 @@ public final class OneSwapConfig {
     /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与锤子状态判定。 */
     public double fallThreshold = 1.5;
 
-    /**
-     * 判定「高空砸击」的跌落高度。
-     *
-     * <p>跌距落在 {@code (fallThreshold, highFallThreshold)} 之间时，这一发能砸出暴击但加成不大，
-     * 评分按「风爆优先」——风爆把玩家弹回空中，下一发才轮到密度锤上场。
-     * 达到这个高度之后改按实际伤害择优，不再无条件偏向风爆。</p>
-     *
-     * <p>默认 3.0 不是随便取的：原版砸击基础加成的斜率在 3 格处从每格 4.0 掉到每格 2.0
-     * （见 {@code MaceItem#getBonusAttackDamage}），越往上加成的边际收益越低，密度的线性增长
-     * 这时才开始占上风。注意这个分界只管「要不要保连击」，具体选哪把锤仍由护甲、血量算出的
-     * 实际伤害决定。</p>
-     *
-     * <p>面对血量极厚的目标时，一次砸击远远不够，这时整段过程更像「用风爆维持高度、用密度做输出」，
-     * 所以两档用的是不同的主力附魔，而不是把两者加权相加。判定见
-     * {@link com.oneswap.core.WeaponScanner#maceState}。</p>
-     */
+    /** 高空判定阈值；低空优先风爆连击，达到阈值后按实际伤害选择。 */
     public double highFallThreshold = 3.0;
 
-    /**
-     * 群怪判定总开关。
-     *
-     * <p>打开后，秒切会数一次身边有多少敌对生物（{@link com.oneswap.core.ThreatTracker}）：
-     * 达到设定的阈值就算「身处怪群」，这种场面下优先保风爆滞空，
-     * 而不是砸死眼前这一只——滞空期间近战怪够不到你，落地却被 N 只同时打。</p>
-     *
-     * <p>关掉时既不做半径扫描，也不收伤害包记账，已攒的状态当场清空，
-     * 行为退回到纯单体最优，运行期开销是零。</p>
-     */
+    /** 启用群怪感知后，围攻时优先风爆滞空；关闭时不维护威胁状态。 */
     public boolean crowdAwareness = true;
 
     /** 群怪判定的半径（格）。以玩家碰撞箱为中心，水平垂直同距。 */
@@ -464,36 +385,49 @@ public final class OneSwapConfig {
 
     private static int pickDelay(boolean randomize, int fixed, int min, int max) {
         if (!randomize) {
-            return Math.max(0, fixed);
+            return fixed;
         }
-        int lo = Math.max(0, Math.min(min, max));
-        int hi = Math.max(0, Math.max(min, max));
-        return lo == hi ? lo : ThreadLocalRandom.current().nextInt(lo, hi + 1);
+        int lo = Math.min(min, max);
+        int hi = Math.max(min, max);
+        return lo == hi ? lo : (int) ThreadLocalRandom.current().nextLong(lo, (long) hi + 1);
+    }
+
+    public double effectiveFallThreshold() {
+        return fallThreshold > 0.0 ? fallThreshold : 1.5;
+    }
+
+    public double effectiveHighFallThreshold() {
+        return Math.max(highFallThreshold, effectiveFallThreshold());
     }
 
     /**
      * 把旧版 tick 字段换算成毫秒（1 tick = 50ms），然后清空，避免重复换算。
      */
-    private void migrateTicksToMillis() {
+    private boolean migrateTicksToMillis() {
         boolean changed = false;
         if (returnDelayTicks != null) {
-            returnDelayMs = Math.max(0, returnDelayTicks * 50);
+            returnDelayMs = ticksToMillis(returnDelayTicks);
             returnDelayTicks = null;
             changed = true;
         }
         if (minDelayTicks != null) {
-            minDelayMs = Math.max(0, minDelayTicks * 50);
+            minDelayMs = ticksToMillis(minDelayTicks);
             minDelayTicks = null;
             changed = true;
         }
         if (maxDelayTicks != null) {
-            maxDelayMs = Math.max(0, maxDelayTicks * 50);
+            maxDelayMs = ticksToMillis(maxDelayTicks);
             maxDelayTicks = null;
             changed = true;
         }
         if (changed) {
             LOGGER.info("[OneSwap] Migrated legacy tick-based timing settings to milliseconds");
         }
+        return changed;
+    }
+
+    private static int ticksToMillis(int ticks) {
+        return (int) Math.clamp(ticks * 50L, 0, Integer.MAX_VALUE);
     }
 
     /**
@@ -502,9 +436,8 @@ public final class OneSwapConfig {
      * <p>Gson 对「文件里没有的字段」会保留字段初始值，但显式写成 {@code null} 时会被置空，
      * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
      *
-     * @param fromVersion 配置文件里写的名单版本；0 表示旧版没写这个字段
      */
-    private void normalize(int fromVersion) {
+    private void normalize() {
         if (this.spearFilterMode == null) {
             this.spearFilterMode = SpearFilterMode.BLACKLIST;
         }
@@ -519,8 +452,24 @@ public final class OneSwapConfig {
         if (this.windChargeMode == null) {
             this.windChargeMode = WindChargeMode.AUTO;
         }
-        this.windChargeAimPitch = Math.max(0, Math.min(90, this.windChargeAimPitch));
-        migrateFilterDefaults(fromVersion);
+        windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
+        returnDelayMs = Math.max(0, returnDelayMs);
+        minDelayMs = Math.max(0, minDelayMs);
+        maxDelayMs = Math.max(0, maxDelayMs);
+        spearReturnDelayMs = Math.max(0, spearReturnDelayMs);
+        spearMinDelayMs = Math.max(0, spearMinDelayMs);
+        spearMaxDelayMs = Math.max(0, spearMaxDelayMs);
+        spearLungeIntervalMs = Math.max(0, spearLungeIntervalMs);
+        if (!Double.isFinite(fallThreshold) || fallThreshold < 0.0) {
+            fallThreshold = 1.5;
+        }
+        if (!Double.isFinite(highFallThreshold) || highFallThreshold < 0.0) {
+            highFallThreshold = 3.0;
+        }
+        if (!Double.isFinite(crowdRadius) || crowdRadius <= 0.0) {
+            crowdRadius = 8.0;
+        }
+        crowdThreshold = Math.max(1, crowdThreshold);
     }
 
     /**
@@ -530,10 +479,10 @@ public final class OneSwapConfig {
      * 追加到末尾、把本次要移出的条目删掉，不动玩家自己加的其它规则。跑完写回当前版本号，
      * 所以这些改动只发生一次，之后玩家删掉的条目不会被每次启动又塞回来。</p>
      */
-    private void migrateFilterDefaults(int fromVersion) {
+    private boolean migrateFilterDefaults(int fromVersion) {
         if (fromVersion >= FILTER_DEFAULTS_VERSION) {
-            this.filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
-            return;
+            filterDefaultsVersion = fromVersion;
+            return false;
         }
         if (this.spearBlacklist.equals(LEGACY_SPEAR_BLACKLIST)
                 || this.spearBlacklist.equals(LEGACY2_SPEAR_BLACKLIST)
@@ -549,37 +498,56 @@ public final class OneSwapConfig {
         this.filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
         LOGGER.info("[OneSwap] Upgraded attack blacklist to v{} (swords and axes are blacklisted again; "
                 + "right-click is reserved for the lunge)", FILTER_DEFAULTS_VERSION);
+        return true;
     }
 
     public static void load() {
-        OneSwapConfig loaded = null;
-        int filterVersion = 0;
         Path file = path();
-        if (Files.exists(file)) {
-            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                JsonElement root = JsonParser.parseReader(reader);
-                if (root != null && root.isJsonObject()) {
-                    // 只能看原始 JSON 判断字段在不在：Gson 反序列化时，文件里缺的字段会保留
-                    // 字段初始化值，跟「文件里就写着这个值」完全分不出来
-                    JsonElement version = root.getAsJsonObject().get("filterDefaultsVersion");
-                    filterVersion = version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
-                }
-                loaded = GSON.fromJson(root, OneSwapConfig.class);
-            } catch (Exception e) {
-                LOGGER.warn("[OneSwap] Failed to read config, falling back to defaults", e);
-            }
+        if (Files.notExists(file)) {
+            instance = new OneSwapConfig();
+            return;
         }
-        instance = loaded != null ? loaded : new OneSwapConfig();
-        instance.migrateTicksToMillis();
-        instance.normalize(filterVersion);
-        instance.save();
+
+        OneSwapConfig loaded;
+        int filterVersion;
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            JsonElement root = JsonParser.parseReader(reader);
+            if (!root.isJsonObject()) {
+                throw new JsonParseException("Expected a configuration object");
+            }
+            JsonElement version = root.getAsJsonObject().get("filterDefaultsVersion");
+            filterVersion = version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
+            loaded = GSON.fromJson(root, OneSwapConfig.class);
+        } catch (IOException | JsonParseException | NumberFormatException e) {
+            LOGGER.warn("[OneSwap] Failed to read {}; using defaults for this session", file, e);
+            instance = new OneSwapConfig();
+            return;
+        }
+
+        instance = loaded;
+        loaded.normalize();
+        boolean timingMigrated = loaded.migrateTicksToMillis();
+        boolean filterMigrated = loaded.migrateFilterDefaults(filterVersion);
+        if (timingMigrated || filterMigrated) {
+            loaded.save();
+        }
     }
 
     public void save() {
+        Path file = path();
         try {
-            Path file = path();
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(this), StandardCharsets.UTF_8);
+            Path temp = Files.createTempFile(file.getParent(), "oneswap-", ".tmp");
+            try {
+                Files.writeString(temp, GSON.toJson(this), StandardCharsets.UTF_8);
+                try {
+                    Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temp);
+            }
         } catch (IOException e) {
             LOGGER.warn("[OneSwap] Failed to write config", e);
         }

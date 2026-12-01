@@ -20,35 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
-/**
- * 配置界面，按「总设置 / 重锤 / 矛」分页。
- *
- * <p>版式对齐 Tweakermore（即 malilib 的 {@code GuiConfigsBase}），关键几条取自它的源码：</p>
- *
- * <ul>
- *   <li>背景是一层 {@code 0xB0000000} 的纯深色遮罩，<b>不做模糊</b>——malilib 把
- *       {@code renderBackground} 重写成空实现，自己在 {@code drawScreenBackground} 里铺色；</li>
- *   <li>标题在左上角 {@code (20, 10)}，分类按钮在它下面 {@code y = 26}、高 20、左对齐紧挨排列，
- *       当前分类的按钮 {@code enabled = false}（原版按下态）；</li>
- *   <li>每行三段：左侧白色标签、中间控件（只显示值）、它的右侧紧跟「重置」按钮。控件列从
- *       屏幕中线起、向右一直铺到「重置」按钮左侧（不再设 204 上限），所以配置按钮整体
- *       落在屏幕右半边；「控件 {@code x + 宽度 + 2} 处就是 reset 按钮」这一点保持不变；</li>
- *   <li>行高固定 22（{@code browserEntryHeight}），内容超出可视区时出现右侧滚动条，
- *       <b>不压缩行高</b>；</li>
- *   <li>底部左「恢复默认」、右「完成」；统计那行灰字挪到右上角，与标题同一行；</li>
- * </ul>
- *
- * <p>「重置」沿用 malilib 的语义：值等于默认值时按钮置灰不可点，改过才亮起来；点了只改当前
- * 配置、不落盘，退出界面时统一保存。</p>
- *
- * <p>滚动采用「只创建可见行」的窗口式做法：{@code firstRow} 记最上面那一行的下标，
- * 每次滚轮/拖动滚动条只改这个下标并重建控件，因此永远不会有半行控件悬在可视区外，
- * 也就不需要裁剪、不会有看不见的控件偷吃点击。</p>
- *
- * <p>切页不直接在点击回调里调 {@code clearAndInit()}：那时 {@code Screen#mouseClicked}
- * 正在遍历同一批控件，清空列表会打乱遍历。这里先记下目标页，到下一次 {@code render}
- * 开头（遍历之外）再重建，代价是最多晚一帧。</p>
- */
+/** 分页配置界面；仅创建可视行，并在控件遍历结束后应用重建请求。 */
 public final class OneSwapConfigScreen extends Screen {
     private static final int MARGIN = 10;
     private static final int TITLE_X = 20;
