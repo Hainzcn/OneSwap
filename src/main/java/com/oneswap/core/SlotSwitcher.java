@@ -30,6 +30,8 @@ public final class SlotSwitcher {
 
         inventory.setSelectedSlot(slot);
         syncSelectedSlot(mc, slot);
+        // 选中格变了，上一 tick 缓存的「该切哪把锤」可能已经不成立
+        WeaponScanner.invalidateMaceCache();
         interruptUseIfNeeded(player);
         return true;
     }

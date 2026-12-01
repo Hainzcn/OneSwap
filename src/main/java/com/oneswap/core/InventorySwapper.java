@@ -290,6 +290,8 @@ public final class InventorySwapper {
         // 它会在本 tick 末尾从背包里把武器塞回来，正好抵消这次换手——先打个招呼（见 IpnCompat）
         boolean emptyBefore = inventory.getStack(hotbarSlot).isEmpty();
         mc.interactionManager.clickSlot(handler.syncId, screenSlot, hotbarSlot, SlotActionType.SWAP, player);
+        // 物品真的换了位置，选锤缓存立刻作废，别让同一 tick 的后半段读到旧结论
+        WeaponScanner.invalidateMaceCache();
         if (!emptyBefore && inventory.getStack(hotbarSlot).isEmpty()
                 && inventory.getSelectedSlot() == hotbarSlot) {
             IpnCompat.keepMainHand(hotbarSlot);

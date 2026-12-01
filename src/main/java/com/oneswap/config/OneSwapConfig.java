@@ -113,6 +113,22 @@ public final class OneSwapConfig {
     public boolean inventoryMaceSwap = true;
 
     /**
+     * 选锤范围：只按快捷栏挑，还是把快捷栏与主背包放在一起全局择优。
+     *
+     * <p><b>开启（默认）</b>：先只在快捷栏 0-8 里按评分挑一把，挑到就用，主背包不参与比较；
+     * 快捷栏里一把锤都没有时，才在 {@link #inventoryMaceSwap} 开启的前提下继续到主背包 9-35 里挑。
+     * 此时「快捷栏里那把」永远赢，哪怕背包里那把附魔更好——这是「不动物品」这条成本优先。</p>
+     *
+     * <p><b>关闭</b>：把 0-35 放在一起打分，取最高分那一把；同分取槽号小的（快捷栏天然占优，
+     * 因为它是先被遍历到的那一侧）。此时背包里更好的锤会被真的换上来。</p>
+     *
+     * <p>两者都以 {@link #inventoryMaceSwap} 为前置：它关掉时根本不允许动物品，本项无论开还是关
+     * 都退化成「只看快捷栏，没有就不切」。判定见
+     * {@link com.oneswap.core.WeaponScanner#findMaceForSwap}。</p>
+     */
+    public boolean preferHotbarMace = true;
+
+    /**
      * 长矛秒切：单击时先切到快捷栏里的长矛，让这一次点击走前刺（触发突进附魔），再切回原武器。
      *
      * <p>左键与右键两条入口用的是同一套实现（{@link com.oneswap.core.SwapController#tryLunge}）：
@@ -242,8 +258,55 @@ public final class OneSwapConfig {
         return list != null ? list : List.of();
     }
 
-    /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与风爆锤/破甲锤的选择。 */
+    /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与锤子状态判定。 */
     public double fallThreshold = 1.5;
+
+    /**
+     * 判定「高空砸击」的跌落高度。
+     *
+     * <p>跌距落在 {@code (fallThreshold, highFallThreshold)} 之间时，这一发能砸出暴击但加成不大，
+     * 评分按「风爆优先」——风爆把玩家弹回空中，下一发才轮到密度锤上场。
+     * 达到这个高度之后改按实际伤害择优，不再无条件偏向风爆。</p>
+     *
+     * <p>默认 3.0 不是随便取的：原版砸击基础加成的斜率在 3 格处从每格 4.0 掉到每格 2.0
+     * （见 {@code MaceItem#getBonusAttackDamage}），越往上加成的边际收益越低，密度的线性增长
+     * 这时才开始占上风。注意这个分界只管「要不要保连击」，具体选哪把锤仍由护甲、血量算出的
+     * 实际伤害决定。</p>
+     *
+     * <p>面对血量极厚的目标时，一次砸击远远不够，这时整段过程更像「用风爆维持高度、用密度做输出」，
+     * 所以两档用的是不同的主力附魔，而不是把两者加权相加。判定见
+     * {@link com.oneswap.core.WeaponScanner#maceState}。</p>
+     */
+    public double highFallThreshold = 3.0;
+
+    /**
+     * 群怪判定总开关。
+     *
+     * <p>打开后，秒切会数一次身边有多少敌对生物（{@link com.oneswap.core.ThreatTracker}）：
+     * 达到设定的阈值就算「身处怪群」，这种场面下优先保风爆滞空，
+     * 而不是砸死眼前这一只——滞空期间近战怪够不到你，落地却被 N 只同时打。</p>
+     *
+     * <p>关掉时既不做半径扫描，也不收伤害包记账，已攒的状态当场清空，
+     * 行为退回到纯单体最优，运行期开销是零。</p>
+     */
+    public boolean crowdAwareness = true;
+
+    /** 群怪判定的半径（格）。以玩家碰撞箱为中心，水平垂直同距。 */
+    public double crowdRadius = 8.0;
+
+    /** 群怪判定的阈值：半径内敌对生物数达到这个值就算身处怪群。 */
+    public int crowdThreshold = 2;
+
+    /**
+     * 玩家敌友自动区分，<b>默认关闭</b>。
+     *
+     * <p>打开后靠原版 {@code EntityDamageS2CPacket} 记账：从第一次被某个玩家打开始算一分钟窗口，
+     * 窗口内累计被打掉超过 5 点血就判为敌对，敌对维持一分钟，期间再挨打就续期。</p>
+     *
+     * <p>口径是「实际掉血」，护甲/抗性/保护都会让它小于原始伤害，所以高防御时要多挨几下才够阈值。
+     * 队友误伤无法分辨——客户端拿不到队伍信息，只能靠阈值和自动赦免兜住，所以默认不开。</p>
+     */
+    public boolean hostilePlayerTracking = false;
 
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
     public boolean stopUsingItemOnSwap = true;
@@ -313,6 +376,7 @@ public final class OneSwapConfig {
         this.maxDelayTicks = other.maxDelayTicks;
         this.onlySwapWhenFalling = other.onlySwapWhenFalling;
         this.inventoryMaceSwap = other.inventoryMaceSwap;
+        this.preferHotbarMace = other.preferHotbarMace;
         this.spearSwap = other.spearSwap;
         this.inventorySpearSwap = other.inventorySpearSwap;
         this.spearRightClick = other.spearRightClick;
@@ -329,6 +393,11 @@ public final class OneSwapConfig {
         this.spearWhitelist = new ArrayList<>(other.spearWhitelist);
         this.filterDefaultsVersion = other.filterDefaultsVersion;
         this.fallThreshold = other.fallThreshold;
+        this.highFallThreshold = other.highFallThreshold;
+        this.crowdAwareness = other.crowdAwareness;
+        this.crowdRadius = other.crowdRadius;
+        this.crowdThreshold = other.crowdThreshold;
+        this.hostilePlayerTracking = other.hostilePlayerTracking;
         this.stopUsingItemOnSwap = other.stopUsingItemOnSwap;
         this.elytraSwap = other.elytraSwap;
         this.showToggleMessage = other.showToggleMessage;

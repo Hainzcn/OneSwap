@@ -6,10 +6,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.consume.UseAction;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 
 /**
@@ -55,6 +57,10 @@ import net.minecraft.util.hit.HitResult;
  * （{@link SlotSwitcher}，不动物品），没有则从主背包换上来（{@link InventorySwapper}，
  * 真实移动物品）。背包这种必须当场换回、不受抖动延迟影响——物品在快捷栏里多待一帧，
  * 被玩家手动整理或断线打断的概率就多一分。</p>
+ *
+ * <p>重锤这条还多一层选择：<b>要不要为了一把更好的锤去动背包</b>。
+ * {@link OneSwapConfig#preferHotbarMace} 决定快捷栏那把是否无条件优先，两种情况都由
+ * {@link WeaponScanner#findMaceForSwap} 统一收敛成一个索引，这里只管按索引走哪条路。</p>
  */
 public final class SwapController {
     private static final SwapController INSTANCE = new SwapController();
@@ -494,7 +500,7 @@ public final class SwapController {
      * <p>对着空气单击不可能走到 {@code attackEntity}，所以不算撞车，长矛照常秒切。</p>
      */
     private boolean macePreempts(ClientPlayerEntity player, WeaponKind kind, HitResult crosshair) {
-        if (crosshair.getType() != HitResult.Type.ENTITY) {
+        if (!(crosshair instanceof EntityHitResult hit)) {
             return false;
         }
         OneSwapConfig cfg = OneSwapConfig.get();
@@ -511,16 +517,18 @@ public final class SwapController {
             return false;
         }
         PlayerInventory inventory = player.getInventory();
-        if (WeaponScanner.findMaceSlot(player, inventory) >= 0) {
-            return true;
-        }
-        return cfg.inventoryMaceSwap && WeaponScanner.findMaceInInventory(player, inventory) >= 0;
+        // 必须带上目标：选锤现在要看它的护甲与血量，两次调用（这里和 onPreAttack）看到的目标
+        // 也必须是同一个，否则缓存会串味。
+        return WeaponScanner.findMaceForSwap(player, inventory, cfg.preferHotbarMace, cfg.inventoryMaceSwap,
+                hit.getEntity()) >= 0;
     }
 
     /**
      * 攻击开始时调用。返回 true 表示已经换过槽，RETURN 阶段需要还原。
+     *
+     * @param target 这一下要打的实体，用来读护甲与血量（只读，无副作用）；可以为 null
      */
-    public boolean onPreAttack(MinecraftClient mc, ClientPlayerEntity player) {
+    public boolean onPreAttack(MinecraftClient mc, ClientPlayerEntity player, Entity target) {
         maceSwapped = false;
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || !cfg.maceSwap || player == null || mc == null || mc.world == null) {
@@ -548,16 +556,23 @@ public final class SwapController {
             return false;
         }
 
-        int target = -1;
-        if (kind == WeaponKind.SWORD && cfg.swordToMace) {
-            target = WeaponScanner.findMaceSlot(player, inventory);
-        } else if (kind == WeaponKind.AXE && cfg.axeToMace) {
-            target = WeaponScanner.findMaceSlot(player, inventory);
+        boolean wantsSwap = (kind == WeaponKind.SWORD && cfg.swordToMace)
+                || (kind == WeaponKind.AXE && cfg.axeToMace);
+        if (!wantsSwap) {
+            return false;
         }
 
-        if (target >= 0 && target != current) {
+        // 选锤：两种模式（优先快捷栏 / 全局择优）都在 WeaponScanner 里收敛成一个索引。
+        // 0-8 = 快捷栏里的那把，只改选中格；9-35 = 主背包里的那把，要真实换上来。
+        int pick = WeaponScanner.findMaceForSwap(player, inventory, cfg.preferHotbarMace,
+                cfg.inventoryMaceSwap, target);
+        if (pick < 0 || pick == current) {
+            return false;
+        }
+
+        if (pick < WeaponScanner.HOTBAR_SIZE) {
             // 路径 1：快捷栏里就有锤，只改选中槽位，不动物品
-            if (!SlotSwitcher.switchTo(mc, player, target)) {
+            if (!SlotSwitcher.switchTo(mc, player, pick)) {
                 return false;
             }
             maceMode = MaceMode.HOTBAR;
@@ -568,19 +583,15 @@ public final class SwapController {
             return true;
         }
 
-        // 路径 2：快捷栏没有锤，主背包里有锤——用一次「与快捷栏交换」的点击把锤换上来
-        boolean wantsSwap = (kind == WeaponKind.SWORD && cfg.swordToMace)
-                || (kind == WeaponKind.AXE && cfg.axeToMace);
-        if (cfg.inventoryMaceSwap && wantsSwap) {
-            int invIndex = WeaponScanner.findMaceInInventory(player, inventory);
-            if (invIndex >= 0 && InventorySwapper.swapIntoSelectedSlot(mc, player, invIndex)) {
-                maceMode = MaceMode.INVENTORY;
-                maceInventoryIndex = invIndex;
-                maceReturnSlot = current;
-                maceReturnKind = kind;
-                maceSwapped = true;
-                return true;
-            }
+        // 路径 2：锤在主背包里——用一次「与快捷栏交换」的点击把锤换上来
+        if (InventorySwapper.swapIntoSelectedSlot(mc, player, pick)) {
+            maceMode = MaceMode.INVENTORY;
+            maceInventoryIndex = pick;
+            maceReturnSlot = current;
+            maceReturnKind = kind;
+            macePending = true;
+            maceSwapped = true;
+            return true;
         }
         return false;
     }
@@ -704,6 +715,7 @@ public final class SwapController {
         maceInventoryIndex = -1;
         lungeFired = false;
         clearArmed();
+        WeaponScanner.invalidateMaceCache();
         ReturnScheduler.cancel();
     }
 }

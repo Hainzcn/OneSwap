@@ -22,12 +22,15 @@ public abstract class ClientPlayerInteractionManagerMixin {
 
     /**
      * HEAD：在 attackEntity 内部发包之前换槽，包序被强制成 SetCarriedItem -> Interact。
+     *
+     * <p>把 {@code target} 一路带下去：选锤要看它的护甲与血量（破甲对裸甲目标毫无价值，
+     * 高护甲目标则可能反过来压过致密），只读不写。</p>
      */
     @Inject(method = "attackEntity", at = @At("HEAD"))
     private void oneswap$beforeAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
         if (player instanceof ClientPlayerEntity clientPlayer) {
             MinecraftClient mc = MinecraftClient.getInstance();
-            this.oneswap$swappedForAttack = SwapController.getInstance().onPreAttack(mc, clientPlayer);
+            this.oneswap$swappedForAttack = SwapController.getInstance().onPreAttack(mc, clientPlayer, target);
         }
     }
 

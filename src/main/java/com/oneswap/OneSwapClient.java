@@ -5,6 +5,7 @@ import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
+import com.oneswap.core.ThreatTracker;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -65,6 +66,8 @@ public final class OneSwapClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             SwapController.getInstance().reset();
             GlideFirework.getInstance().reset();
+            // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
+            ThreatTracker.reset();
         });
 
         LOGGER.info("[OneSwap] Loaded");
@@ -90,6 +93,9 @@ public final class OneSwapClient implements ClientModInitializer {
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
+        // 威胁账本：收伤害包、补伤害数值、清过期项。放在 tick 末尾，
+        // 这样下一次攻击读到的「身边有没有怪」最多旧一 tick
+        ThreatTracker.onClientTick(mc);
     }
 
     /**

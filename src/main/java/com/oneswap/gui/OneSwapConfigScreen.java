@@ -72,7 +72,7 @@ public final class OneSwapConfigScreen extends Screen {
 
     private enum Tab {
         GENERAL("oneswap.gui.tab.general", 4),
-        MACE("oneswap.gui.tab.mace", 12),
+        MACE("oneswap.gui.tab.mace", 18),
         SPEAR("oneswap.gui.tab.spear", 14);
 
         private final String labelKey;
@@ -358,6 +358,13 @@ public final class OneSwapConfigScreen extends Screen {
 
     private void doubleSliderRow(String labelKey, String unitKey, double value, double defaultValue,
                                  double min, double max, double step, DoubleConsumer setter) {
+        doubleSliderRow(labelKey, null, unitKey, value, defaultValue, min, max, step, setter);
+    }
+
+    /** @param tipKey 悬停在滑块上的提示，null 表示这条不需要 */
+    private void doubleSliderRow(String labelKey, String tipKey, String unitKey, double value,
+                                 double defaultValue, double min, double max, double step,
+                                 DoubleConsumer setter) {
         if (!beginRow()) {
             return;
         }
@@ -370,6 +377,9 @@ public final class OneSwapConfigScreen extends Screen {
                 resetRef[0].active = Math.abs(v - defaultValue) > 1.0E-6;
             }
         });
+        if (tipKey != null) {
+            slider.setTooltip(Tooltip.of(Text.translatable(tipKey)));
+        }
         addDrawableChild(slider);
         resetRef[0] = addResetButton(Math.abs(slider.current() - defaultValue) > 1.0E-6, () -> {
             slider.setCurrent(defaultValue);
@@ -447,6 +457,10 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.onlySwapWhenFalling = v);
                 toggleRow("oneswap.gui.inventoryMace", cfg.inventoryMaceSwap, defaults.inventoryMaceSwap,
                         v -> cfg.inventoryMaceSwap = v);
+                // 紧跟在「支持从背包内切出重锤」下面：它决定快捷栏那把要不要无条件压过背包里更好的
+                toggleRow("oneswap.gui.preferHotbarMace", "oneswap.gui.preferHotbarMace.tip",
+                        cfg.preferHotbarMace, defaults.preferHotbarMace,
+                        v -> cfg.preferHotbarMace = v);
 
                 intSliderRow("oneswap.gui.returnDelay", cfg.returnDelayMs, defaults.returnDelayMs, 0, 500, 5,
                         v -> cfg.returnDelayMs = v);
@@ -458,6 +472,24 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.maxDelayMs = v);
                 doubleSliderRow("oneswap.gui.fallThreshold", "oneswap.unit.blocks",
                         cfg.fallThreshold, defaults.fallThreshold, 0.0, 5.0, 0.5, v -> cfg.fallThreshold = v);
+                // 跌距过了这条线就换成「密度优先」：低于它交给风爆维持高度
+                doubleSliderRow("oneswap.gui.highFallThreshold", "oneswap.gui.highFallThreshold.tip",
+                        "oneswap.unit.blocks",
+                        cfg.highFallThreshold, defaults.highFallThreshold, 1.5, 8.0, 0.5,
+                        v -> cfg.highFallThreshold = v);
+
+                // 群怪判定：总开关 + 半径 + 阈值，最后是默认关闭的玩家敌友区分
+                toggleRow("oneswap.gui.crowdAwareness", "oneswap.gui.crowdAwareness.tip",
+                        cfg.crowdAwareness, defaults.crowdAwareness, v -> cfg.crowdAwareness = v);
+                doubleSliderRow("oneswap.gui.crowdRadius", "oneswap.gui.crowdRadius.tip",
+                        "oneswap.unit.blocks",
+                        cfg.crowdRadius, defaults.crowdRadius, 2.0, 16.0, 1.0, v -> cfg.crowdRadius = v);
+                intSliderRow("oneswap.gui.crowdThreshold", "oneswap.gui.crowdThreshold.tip",
+                        cfg.crowdThreshold, defaults.crowdThreshold, 1, 8, 1, true,
+                        v -> cfg.crowdThreshold = v);
+                toggleRow("oneswap.gui.hostilePlayer", "oneswap.gui.hostilePlayer.tip",
+                        cfg.hostilePlayerTracking, defaults.hostilePlayerTracking,
+                        v -> cfg.hostilePlayerTracking = v);
             }
             case SPEAR -> {
                 toggleRow("oneswap.gui.spearSwap", cfg.spearSwap, defaults.spearSwap, v -> cfg.spearSwap = v);
@@ -704,11 +736,12 @@ public final class OneSwapConfigScreen extends Screen {
     /** 右上角一行灰字统计，与标题同一行、贴右边缘。 */
     private void drawTopStat(DrawContext context) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        // 与配置项一一对应：开关类共 19 项
+        // 与配置项一一对应：开关类共 20 项
         boolean[] toggles = {
                 cfg.enabled, cfg.elytraSwap, cfg.maceSwap, cfg.stopUsingItemOnSwap, cfg.showToggleMessage,
                 cfg.swordToMace, cfg.axeToMace, cfg.maceToSword, cfg.maceToAxe,
-                cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.randomizeDelay,
+                cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.preferHotbarMace, cfg.randomizeDelay,
+                cfg.crowdAwareness, cfg.hostilePlayerTracking,
                 cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRightClick, cfg.glideFirework,
                 cfg.glideBoost, cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay};
         int enabled = 0;
