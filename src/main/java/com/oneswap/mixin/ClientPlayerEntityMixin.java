@@ -1,7 +1,7 @@
 package com.oneswap.mixin;
 
 import com.oneswap.core.CursorGuard;
-import com.oneswap.core.TakeoffSequence;
+import com.oneswap.core.JumpInjection;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.util.PlayerInput;
@@ -20,18 +20,18 @@ public abstract class ClientPlayerEntityMixin {
     }
 
     /**
-     * 把 {@code PlayerInput.jump} 点亮一 tick，之后完全交给原版跳跃逻辑。
+     * 把排队的 {@code PlayerInput.jump} 点亮一 tick，之后完全交给原版跳跃逻辑。
      *
      * <p>插在 {@code Input.tick()} 之后：更早会被 {@code KeyboardInput.tick()} 覆写，更晚这一
      * tick 的运动已经算完。只点亮、不制造第二次上升沿——创造模式的飞行开关也看这个信号，
-     * 双击会切成悬停。展翼由 {@link TakeoffSequence} 在顶点直接发包。</p>
+     * 双击会切成悬停。请求由 {@link JumpInjection} 排队，起飞与落地风弹共用同一个队列。</p>
      */
     @Inject(method = "tickMovement",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/input/Input;tick()V",
                     shift = At.Shift.AFTER))
-    private void oneswap$injectTakeoffJump(CallbackInfo ci) {
+    private void oneswap$injectJump(CallbackInfo ci) {
         ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
-        if (!TakeoffSequence.getInstance().consumeJumpInjection(self)) {
+        if (!JumpInjection.consume(self)) {
             return;
         }
         PlayerInput in = self.input.playerInput;

@@ -26,9 +26,16 @@
 
 自动模式在发包钩子处只改写本次主手交互包的 pitch。角度被一次性消费并清除，副手包和其他交互包不受影响。服务端仍通过原版物品使用流程生成风弹并扣除物品。
 
+## 落地弹射
+
+自动模式且玩家站在地面时，风弹出手后延迟一 tick 再补一次起跳：服务端结算风爆推力时会把这次起跳一起叠进去，弹飞高度因此到十二格左右。补跳与 F 起飞共用同一份 `PlayerInput.jump` 注入（`JumpInjection`），只点亮一 tick，不写速度、不连发，原版跳跃速度取 `max(跳跃速度, 当前竖直速度)`，不会削掉已有的推力。
+
+补跳只发生在地面投掷这一种情形。滞空、滑翔、下落中投弹不补跳：请求在到期那一 tick 复核，玩家已离地就丢弃。手动模式不补跳——俯角由玩家自己决定，是否朝脚下出手无从判断。
+
 ## 代码入口
 
 - 装备切换：`ElytraSwapper`
-- 风弹槽位查找与使用：`WindChargeThrow`
+- 风弹槽位查找、使用与落地补跳：`WindChargeThrow`
+- 起跳注入：`JumpInjection`、`ClientPlayerEntityMixin`
 - 自动俯角发包：`ClientCommonNetworkHandlerMixin`、`PlayerInteractItemC2SPacketAccessor`
 - 按键注册：`OneSwapClient`

@@ -2,6 +2,7 @@ package com.oneswap.gui;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.config.SpearFilterMode;
+import com.oneswap.config.TakeoffMode;
 import com.oneswap.config.WindChargeMode;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.Click;
@@ -393,6 +394,21 @@ public final class OneSwapConfigScreen extends Screen {
                             cfg.takeoff = v;
                             rebuildLater();
                         });
+                // 起飞之后的按键语义：切换（现状）/ 长按（松手切回）
+                if (beginRow()) {
+                    addLabel("oneswap.gui.takeoffMode");
+                    addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.takeoffMode.labelKey()), b -> {
+                        cfg.takeoffMode = cfg.takeoffMode.next();
+                        b.setMessage(Text.translatable(cfg.takeoffMode.labelKey()));
+                        rebuildLater();
+                    }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
+                            .tooltip(Tooltip.of(Text.translatable("oneswap.gui.takeoffMode.tip")))
+                            .build());
+                    addResetButton(cfg.takeoffMode != defaults.takeoffMode, () -> {
+                        cfg.takeoffMode = defaults.takeoffMode;
+                        rebuildLater();
+                    });
+                }
                 toggleRow("oneswap.gui.glideBoost", "oneswap.gui.glideBoost.tip",
                         cfg.glideBoost, defaults.glideBoost, v -> {
                             cfg.glideBoost = v;
@@ -402,9 +418,11 @@ public final class OneSwapConfigScreen extends Screen {
                 intSliderRow("oneswap.gui.takeoffHold", "oneswap.gui.takeoffHold.tip",
                         cfg.takeoffHoldMs, defaults.takeoffHoldMs, 50, 600, 50,
                         cfg.takeoff, v -> cfg.takeoffHoldMs = v);
+                // 长按模式松手就切回，没有「松开还续发」这回事
                 intSliderRow("oneswap.gui.takeoffEscort", "oneswap.gui.takeoffEscort.tip",
                         cfg.takeoffMinEscortMs, defaults.takeoffMinEscortMs, 0, 3000, 100,
-                        cfg.takeoff && cfg.glideBoost, v -> cfg.takeoffMinEscortMs = v);
+                        cfg.takeoff && cfg.glideBoost && cfg.takeoffMode == TakeoffMode.TOGGLE,
+                        v -> cfg.takeoffMinEscortMs = v);
                 intSliderRow("oneswap.gui.takeoffDeploy", "oneswap.gui.takeoffDeploy.tip",
                         cfg.takeoffDeployMs, defaults.takeoffDeployMs, 100, 800, 50,
                         cfg.takeoff, v -> cfg.takeoffDeployMs = v);

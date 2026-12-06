@@ -34,7 +34,9 @@ public final class GlideFirework {
         /** 手持剑/斧按住右键：滑翔中续发。 */
         USE_KEY,
         /** F 长按：从地面起跳时带一段离地保障，空中点火时松手即收，差别只在最短护航长。 */
-        TAKEOFF
+        TAKEOFF,
+        /** 原版疾跑键：只在滑翔中生效，按住即续发。输入本身归原版，这里只读状态。 */
+        SPRINT
     }
 
     private enum Phase {
@@ -99,6 +101,10 @@ public final class GlideFirework {
         }
         this.takeoffHeld = held;
         this.minEscortTicks = Math.max(0, escortTicks);
+        // 展翼那一 tick 就出手：不把第一发留给下一次续发轮询，否则顶点处会空掉一 tick
+        if (session.phase == Phase.GLIDE) {
+            tickFlight(mc, player, session);
+        }
         return true;
     }
 
@@ -152,6 +158,8 @@ public final class GlideFirework {
             minEscortTicks--;
         }
 
+        startFromSprint(mc, player, cfg);
+
         if (session != null) {
             if (wantsToContinue(mc, player, cfg, session)) {
                 if (session.phase == Phase.BOOST) {
@@ -188,6 +196,19 @@ public final class GlideFirework {
         }
     }
 
+    /**
+     * 疾跑键入队：只在滑翔中成立。
+     *
+     * <p>疾跑键归原版输入，这里只读状态，不消费、不改写，地面与空中的疾跑仍按原版走。</p>
+     */
+    private void startFromSprint(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
+        if (session != null || offhandReturn != null || !cfg.enabled || !cfg.glideFirework
+                || !player.isGliding() || !mc.options.sprintKey.isPressed()) {
+            return;
+        }
+        start(mc, player, Trigger.SPRINT);
+    }
+
     private boolean start(MinecraftClient mc, ClientPlayerEntity player, Trigger trigger) {
         if (mc.currentScreen != null || mc.interactionManager == null || !player.isAlive()
                 || player.isSpectator() || offhandReturn != null) {
@@ -218,6 +239,8 @@ public final class GlideFirework {
             // 按住就一直续发；松开后只再多飞 minEscortTicks 个 tick，随后立刻还副手
             case TAKEOFF -> cfg.glideBoost && (takeoffHeld || minEscortTicks > 0)
                     && (active.phase != Phase.BOOST || active.boostTicks < BOOST_TIMEOUT_TICKS);
+            // 松开疾跑键或落地就收尾；落地由 {@link #onClientTick} 的阶段分支处理
+            case SPRINT -> cfg.glideFirework && mc.options.sprintKey.isPressed();
         };
     }
 
@@ -258,18 +281,22 @@ public final class GlideFirework {
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
-        if (active.trigger == Trigger.TAKEOFF) {
-            if (!useOffhand(mc, player)) {
-                active.nextFireNanos = now + GLIDE_REFIRE_RETRY_NANOS;
-                return;
+        switch (active.trigger) {
+            case USE_KEY -> {
+                // 保留原版右键的完整交互路径。重入时由输入分派直接放行
+                firing = true;
+                try {
+                    ((MinecraftClientAccessor) mc).oneswap$doItemUse();
+                } finally {
+                    firing = false;
+                }
             }
-        } else {
-            // 保留原版右键的完整交互路径。重入时由输入分派直接放行
-            firing = true;
-            try {
-                ((MinecraftClientAccessor) mc).oneswap$doItemUse();
-            } finally {
-                firing = false;
+            // 起飞与疾跑都没有原版交互可借，直接走副手使用
+            case TAKEOFF, SPRINT -> {
+                if (!useOffhand(mc, player)) {
+                    active.nextFireNanos = now + GLIDE_REFIRE_RETRY_NANOS;
+                    return;
+                }
             }
         }
         active.nextFireNanos = now + TimeUnit.SECONDS.toNanos(flight);

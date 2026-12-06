@@ -16,10 +16,25 @@ public final class WindChargeThrow {
     /** 限制重复投掷，避免服务端冷却同步前连续发送交互包。 */
     private static final long MIN_INTERVAL_NANOS = 200_000_000L;
 
+    /**
+     * 落地自动投掷后补跳的延迟（tick），自出手那一 tick 起算。
+     *
+     * <p>只能晚一 tick：交互包在出手那一 tick 末尾发出，服务端随后生成风弹并在下一 tick 结算
+     * 爆炸，把推力叠加到玩家速度上。补跳的输入包必须和这次结算落在同一批服务端 tick 里，
+     * 起跳速度才会被一起叠进去；再往后推力已经单独结算，原版 {@code jump} 的 max 取值
+     * 只保留既有速度，补跳等于空动作。</p>
+     */
+    private static final int LAUNCH_JUMP_DELAY_TICKS = 1;
+
     /** 仅供本次主手交互包消费；发送或异常后立即清空。 */
     private static Float pendingAimPitch;
 
     private long lastThrowNanos;
+
+    /** 落地投掷后等待补跳的玩家；为 null 表示没有排队的补跳。 */
+    private ClientPlayerEntity launchPlayer;
+    /** 还剩几 tick 才点亮 jump；0 表示已到期或没有排队。 */
+    private int launchTicks;
 
     private WindChargeThrow() {
     }
@@ -85,7 +100,33 @@ public final class WindChargeThrow {
         if (cfg.windChargeReturnSlot && slot != current) {
             SlotSwitcher.switchTo(mc, player, current);
         }
+        if (fired) {
+            scheduleLaunchJump(player, cfg);
+        }
         return fired ? Result.THROWN : Result.BLOCKED;
+    }
+
+    /**
+     * 每 tick 头部推进落地补跳：先出手，延迟到期再点亮一次 jump。
+     *
+     * <p>目标失效（换人、换世界、死亡）即作废。到期时玩家已离地就丢弃请求，
+     * 不为滞空、滑翔、下落状态制造跳跃事件。</p>
+     */
+    public void onClientTick(MinecraftClient mc) {
+        if (launchTicks <= 0) {
+            return;
+        }
+        ClientPlayerEntity player = mc.player;
+        if (player == null || player != launchPlayer || mc.world == null || !player.isAlive()) {
+            cancelLaunch();
+            return;
+        }
+        if (--launchTicks == 0) {
+            cancelLaunch();
+            if (player.isOnGround()) {
+                JumpInjection.request(player, 1);
+            }
+        }
     }
 
     /** 供发包钩子消费一次性俯角；仅自动模式的主手包会命中。 */
@@ -102,6 +143,27 @@ public final class WindChargeThrow {
     public void reset() {
         pendingAimPitch = null;
         lastThrowNanos = 0L;
+        cancelLaunch();
+    }
+
+    /**
+     * 落地自动投掷后排队一次补跳。
+     *
+     * <p>只在自动模式下成立：手动模式的俯角由玩家自己决定，脚下出手与否无从判断，
+     * 不替玩家制造跳跃。任何例外情形都先丢弃旧请求，避免上一发遗留的计时落在这一发上。</p>
+     */
+    private void scheduleLaunchJump(ClientPlayerEntity player, OneSwapConfig cfg) {
+        cancelLaunch();
+        if (cfg.windChargeMode != WindChargeMode.AUTO || !player.isOnGround()) {
+            return;
+        }
+        launchPlayer = player;
+        launchTicks = LAUNCH_JUMP_DELAY_TICKS;
+    }
+
+    private void cancelLaunch() {
+        launchPlayer = null;
+        launchTicks = 0;
     }
 
     /** 直接执行主手物品交互；风弹实体由服务端生成。 */

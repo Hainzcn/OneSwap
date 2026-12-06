@@ -125,11 +125,24 @@ public final class OneSwapConfig {
      */
     public boolean takeoff = true;
 
+    /**
+     * 起飞之后的按键语义：切换（默认，与加入模式时一致）或长按。
+     *
+     * <p>长按模式里松手会立刻换回胸甲 / 脱下鞘翅；滑翔中重新按下疾跑键可把本次锁定，
+     * 松手不再切回，见 {@link com.oneswap.core.TakeoffSequence}。点按只穿鞘翅在两模式下相同。</p>
+     */
+    public TakeoffMode takeoffMode = TakeoffMode.TOGGLE;
+
     /** 长按判定（毫秒）：按住超过这个时间才起跳，短按只穿鞘翅。1 tick = 50ms。 */
     public int takeoffHoldMs = 150;
 
-    /** 起跳后到展翼的最短延时（毫秒），默认 300ms，即原版跳跃顶点。只约束从地面起跳那一段。 */
-    public int takeoffDeployMs = 300;
+    /**
+     * 起跳后多久展翼（毫秒，默认 100 ms = 2 tick）。只约束从地面起跳那一段。
+     *
+     * <p>展翼取「这一项到点」和「竖直速度转负（顶点）」先到的那个，所以它不再是压不动的下限：
+     * 调小就早展翼，护航火箭会补回高度；调回 300 ms 就等顶点展翼，跳得最高（无护航时更划算）。</p>
+     */
+    public int takeoffDeployMs = 100;
 
     /** 起跳后最短护航（毫秒）：默认 0，松手即收。 */
     public int takeoffMinEscortMs = 0;
@@ -207,15 +220,19 @@ public final class OneSwapConfig {
      * 鞘翅相关默认值的版本。
      *
      * <p>1 = 「起跳后最短护航」由 1000 ms 改为 0（松手即收）；
-     * 2 = 「起飞长按判定」由 250 ms 改为 150 ms（3 tick，原来按下到起跳要等 5 tick）。</p>
+     * 2 = 「起飞长按判定」由 250 ms 改为 150 ms（3 tick，原来按下到起跳要等 5 tick）；
+     * 3 = 「起跳后展翼延时」由 300 ms 改为 100 ms（2 tick，不再强制等跳跃顶点）。</p>
      */
-    public static final int ELYTRA_DEFAULTS_VERSION = 2;
+    public static final int ELYTRA_DEFAULTS_VERSION = 3;
 
     /** 旧版「起跳后最短护航」的默认值，迁移时用来区分「没改过」和「手动设过」。 */
     private static final int LEGACY_TAKEOFF_ESCORT_MS = 1000;
 
     /** 旧版「起飞长按判定」的默认值，同上。 */
     private static final int LEGACY_TAKEOFF_HOLD_MS = 250;
+
+    /** 旧版「起跳后展翼延时」的默认值，同上。 */
+    private static final int LEGACY_TAKEOFF_DEPLOY_MS = 300;
 
     /**
      * 鞘翅默认值的版本号，只用来做一次性的迁移。
@@ -389,6 +406,10 @@ public final class OneSwapConfig {
         if (this.windChargeMode == null) {
             this.windChargeMode = WindChargeMode.AUTO;
         }
+        // 老配置里没有这个字段时 Gson 会保留初始值；显式写成 null 才需要兜
+        if (this.takeoffMode == null) {
+            this.takeoffMode = TakeoffMode.TOGGLE;
+        }
         windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
         returnDelayMs = Math.max(0, returnDelayMs);
         minDelayMs = Math.max(0, minDelayMs);
@@ -447,8 +468,9 @@ public final class OneSwapConfig {
      * 鞘翅默认值的一次性迁移。
      *
      * <p>v1：把旧默认的「最短护航 1000 ms」改成 0（松手即收）。
-     * v2：把旧默认的「长按判定 250 ms」改成 150 ms——按下到起跳原本要等 5 tick，
-     * 而它后面的展翼时刻由跳跃顶点决定、压不动，所以这一项是唯一能靠调参改善的等待。</p>
+     * v2：把旧默认的「长按判定 250 ms」改成 150 ms——按下到起跳原本要等 5 tick。
+     * v3：把旧默认的「展翼延时 300 ms」改成 100 ms——展翼不再强制等跳跃顶点，
+     * 300 ms 从「唯一可用值」变成「想吃满纯跳跃高度时的档位」。</p>
      *
      * <p>只动仍然停在旧默认值的那一份。玩家自己调过（比如 500 ms 想要离地保障，
      * 或 300 ms 想让「点按只穿鞘翅」更稳）就原样保留，迁移后写回版本号，以后不再重复判断。</p>
@@ -465,6 +487,10 @@ public final class OneSwapConfig {
         if (takeoffHoldMs == LEGACY_TAKEOFF_HOLD_MS) {
             takeoffHoldMs = 150;
             LOGGER.info("[OneSwap] Takeoff hold threshold now defaults to 150 ms (3 ticks)");
+        }
+        if (takeoffDeployMs == LEGACY_TAKEOFF_DEPLOY_MS) {
+            takeoffDeployMs = 100;
+            LOGGER.info("[OneSwap] Takeoff deploy delay now defaults to 100 ms (2 ticks, no apex wait)");
         }
         elytraDefaultsVersion = ELYTRA_DEFAULTS_VERSION;
         // 版本号本身变了就要写回，哪怕数值没有改动，否则下次启动还会再走一遍判断

@@ -3,6 +3,7 @@ package com.oneswap;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
+import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
@@ -130,6 +131,7 @@ public final class OneSwapClient implements ClientModInitializer {
             GlideFirework.getInstance().reset();
             WindChargeThrow.getInstance().reset();
             TakeoffSequence.getInstance().reset();
+            JumpInjection.clear();
             // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
             ThreatTracker.reset();
         });
@@ -148,6 +150,8 @@ public final class OneSwapClient implements ClientModInitializer {
         takeoffPress.poll();
         detachPress.poll();
         windChargePress.poll();
+        // 落地补跳的计时在动作结算前推进，到期那一 tick 就能被原版跳跃逻辑读到
+        WindChargeThrow.getInstance().onClientTick(mc);
     }
 
     /** 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。 */
