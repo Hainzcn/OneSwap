@@ -10,24 +10,28 @@ import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
-/** 匹配长矛左键触发名单。配置编辑器与攻击处理共用条目语法。 */
+/**
+ * 长矛左键触发名单。
+ *
+ * <p>条目语法：{@code minecraft:x} / {@code #minecraft:x} / {@code *}；空行可保存但不参与匹配。
+ * 配置编辑器与攻击处理共用同一套解析。</p>
+ */
 public final class TriggerFilter {
     @FunctionalInterface
     private interface Rule {
         boolean matches(ItemStack stack, Identifier item);
     }
 
-    private static final Rule IGNORE_ENTRY = (stack, item) -> false;
-
-    private record CompiledFilter(List<String> entries, List<Rule> rules) {
-        static CompiledFilter of(List<String> entries) {
-            return new CompiledFilter(new ArrayList<>(entries),
-                    entries.stream().map(TriggerFilter::parseEntry).filter(rule -> rule != null && rule != IGNORE_ENTRY).toList());
+    private record Compiled(List<String> entries, List<Rule> rules) {
+        static Compiled of(List<String> entries) {
+            return new Compiled(new ArrayList<>(entries),
+                    entries.stream().map(TriggerFilter::compile).filter(Objects::nonNull).toList());
         }
     }
 
-    private static CompiledFilter activeFilter = CompiledFilter.of(List.of());
+    private static Compiled active = Compiled.of(List.of());
 
     private TriggerFilter() {
     }
@@ -35,23 +39,23 @@ public final class TriggerFilter {
     static boolean allows(ItemStack stack) {
         OneSwapConfig cfg = OneSwapConfig.get();
         List<String> entries = cfg.activeSpearFilter();
-        if (!activeFilter.entries().equals(entries)) {
-            activeFilter = CompiledFilter.of(entries);
+        if (!active.entries().equals(entries)) {
+            active = Compiled.of(entries);
         }
         Identifier item = Registries.ITEM.getId(stack.getItem());
-        boolean listed = activeFilter.rules().stream().anyMatch(rule -> rule.matches(stack, item));
+        boolean listed = active.rules().stream().anyMatch(rule -> rule.matches(stack, item));
         return cfg.spearFilterMode == SpearFilterMode.WHITELIST ? listed : !listed;
     }
 
     public static boolean isValidEntry(String entry) {
-        return parseEntry(entry) != null;
+        String text = entry == null ? "" : entry.trim();
+        return text.isEmpty() || compile(text) != null;
     }
 
-    /** 空行可保存但不参与匹配，非法条目由编辑器标记。 */
-    private static Rule parseEntry(String raw) {
-        String text = raw == null ? "" : raw.trim();
+    /** 空行返回 null（不参与匹配）；语法错误同样返回 null，由编辑器标红。 */
+    private static Rule compile(String text) {
         if (text.isEmpty()) {
-            return IGNORE_ENTRY;
+            return null;
         }
         if ("*".equals(text)) {
             return (stack, item) -> true;

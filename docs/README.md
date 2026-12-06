@@ -14,10 +14,10 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 
 | 层 | 职责 | 入口 |
 |---|---|---|
-| 客户端接入 | 注册按键、tick 与断线事件 | `OneSwapClient` |
+| 客户端接入 | 注册按键、采样按键边沿、tick 与断线事件、提示行 | `OneSwapClient`、`Overlay` |
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑 | `SwapController`、各 mixin |
-| 功能策略 | 搜索武器、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`WindChargeThrow` |
-| 状态与协议 | 同步快捷栏、执行背包槽操作、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`ReturnScheduler`、`CursorGuard` |
+| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`WindChargeThrow` |
+| 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard` |
 | 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen` |
 
 OneSwap 只在客户端运行。秒切会利用原版客户端交互和服务端包顺序；背包物品交换通过原版槽位操作发给服务端。自动风弹模式只改写一次主手交互包的俯角，不改客户端镜头。

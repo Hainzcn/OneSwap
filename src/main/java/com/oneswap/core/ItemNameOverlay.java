@@ -21,20 +21,16 @@ public final class ItemNameOverlay {
 
     /** 显示一次某件物品的名字。空栈直接忽略。 */
     public static void show(MinecraftClient mc, ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
+        if (stack.isEmpty()) {
             return;
         }
         // 拷一份：换下来的那件接下来会被塞进背包格，引用随时可能被就地改写
         shown = stack.copy();
-        shownSlot = mc == null || mc.player == null ? -1 : mc.player.getInventory().getSelectedSlot();
-        double displayTime = 1.0;
-        if (mc != null && mc.options != null) {
-            Double value = mc.options.getNotificationDisplayTime().getValue();
-            if (value != null) {
-                displayTime = value;
-            }
-        }
-        fade = Math.max(10, (int) (BASE_FADE * displayTime));
+        ClientPlayerEntity player = mc.player;
+        shownSlot = player == null ? -1 : player.getInventory().getSelectedSlot();
+        Double displayTime = mc.options == null ? null
+                : mc.options.getNotificationDisplayTime().getValue();
+        fade = Math.max(10, (int) (BASE_FADE * (displayTime == null ? 1.0 : displayTime)));
     }
 
     /** 由 {@code InGameHudMixin} 在 {@code InGameHud#tick} 收尾处调用。 */
@@ -43,7 +39,7 @@ public final class ItemNameOverlay {
             return;
         }
         InGameHudAccessor accessor = (InGameHudAccessor) hud;
-        ClientPlayerEntity player = mc == null ? null : mc.player;
+        ClientPlayerEntity player = mc.player;
         fade--;
         if (fade <= 0 || player == null) {
             // 正常结束：把 currentStack 对齐回选中格，原版下一 tick 就不会把它当成

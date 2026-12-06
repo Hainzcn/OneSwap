@@ -11,9 +11,13 @@ import net.minecraft.screen.slot.SlotActionType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** 执行需要服务端确认的背包槽位交换。 */
+/** 执行需要服务端确认的背包槽位交换；槽位判定见 {@link SlotLookup}。 */
 public final class InventorySwapper {
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+
+    /** 创造模式权威设槽包接受的屏幕槽位范围：玩家自己的 1..45 号槽。 */
+    private static final int CREATIVE_MIN_SLOT = 1;
+    private static final int CREATIVE_MAX_SLOT = 45;
 
     private InventorySwapper() {
     }
@@ -21,15 +25,9 @@ public final class InventorySwapper {
     /** 将光标物品放回主背包；空间不足时保留在光标上。 */
     public static boolean returnCursorToInventory(MinecraftClient mc, ClientPlayerEntity player,
                                                   ScreenHandler handler) {
-        if (handler == null) {
-            return false;
-        }
         ItemStack cursor = handler.getCursorStack();
         if (cursor.isEmpty()) {
             return true;
-        }
-        if (mc == null || player == null || mc.interactionManager == null) {
-            return false;
         }
         PlayerInventory inventory = player.getInventory();
         int target = findEmptyStorageSlot(handler, inventory, cursor);
@@ -38,61 +36,52 @@ public final class InventorySwapper {
                     cursor.getItem(), cursor.getCount());
             return false;
         }
-        LOGGER.info("[OneSwap] Cursor holds {} x{}, returning it to main-inventory slot {}",
-                cursor.getItem(), cursor.getCount(), target);
-
         if (player.isInCreativeMode()) {
-            // 创造模式：光标上那摞往往只是客户端克隆（服务端光标是空的），点击会被理解成
-            // 「从空格取东西」，物品就在这一来一回里没了。改成直接设槽位，服务端照单全收
-            ItemStack moving = cursor.copy();
-            if (!setSlotCreative(mc, player, handler, target, moving)) {
+            // 光标上那摞往往只是客户端克隆（服务端光标是空的），点击会被理解成「从空格取东西」，
+            // 物品就在这一来一回里没了。改成直接设槽位，服务端照单全收
+            if (!setCreativeSlot(mc, player, handler, target, cursor.copy())) {
                 return false;
             }
             handler.setCursorStack(ItemStack.EMPTY);
             return true;
         }
-
-        mc.interactionManager.clickSlot(handler.syncId, target, 0, SlotActionType.PICKUP, player);
-        // 点击之后光标上是一个新实例，必须重新取一次；继续用原来那个引用会「永远非空」，
-        // 于是又对着一个空格补一发空点击，白白多一个包
+        pickUp(mc, player, handler, target);
+        // 点击之后光标上是一个新实例，必须重新取一次
         ItemStack remaining = handler.getCursorStack();
         if (!remaining.isEmpty()) {
             // 只合并进去一部分，剩下的还得找空格（同样只找主背包）
             int rest = findEmptyStorageSlot(handler, inventory, remaining);
             if (rest >= 0) {
-                mc.interactionManager.clickSlot(handler.syncId, rest, 0, SlotActionType.PICKUP, player);
+                pickUp(mc, player, handler, rest);
             }
         }
-        if (!handler.getCursorStack().isEmpty()) {
+        ItemStack left = handler.getCursorStack();
+        if (!left.isEmpty()) {
             LOGGER.warn("[OneSwap] {} x{} left on the cursor (inventory full), handing it over to vanilla",
-                    handler.getCursorStack().getItem(), handler.getCursorStack().getCount());
+                    left.getItem(), left.getCount());
             return false;
         }
         return true;
     }
 
-    /** 创造模式下通过权威设槽包更新玩家背包槽位。 */
-    public static boolean setSlotCreative(MinecraftClient mc, ClientPlayerEntity player,
-                                          ScreenHandler handler, int screenSlot, ItemStack stack) {
-        if (mc == null || mc.interactionManager == null || player == null || handler == null) {
+    /** 创造模式直接设槽：本地先对齐，再发权威设槽包。 */
+    private static boolean setCreativeSlot(MinecraftClient mc, ClientPlayerEntity player,
+                                           ScreenHandler handler, int screenSlot, ItemStack stack) {
+        if (!canSetCreativeSlot(player, handler, screenSlot)) {
             return false;
         }
-        if (!player.isInCreativeMode()) {
-            return false;
-        }
-        // 服务端那份 slot 编号永远是玩家背包界面的编号：开着箱子/工作台时两套编号对不上，
-        // 这时候硬设会把物品写到别的格里去，宁可不做
-        if (handler != player.playerScreenHandler) {
-            return false;
-        }
-        // 服务端只接受 1..45 这批「玩家自己的槽位」
-        if (screenSlot < 1 || screenSlot > 45) {
-            return false;
-        }
-        // 本地先对齐，避免等服务端同步那一两 tick 里读到旧值
         handler.getSlot(screenSlot).setStack(stack.copy());
         mc.interactionManager.clickCreativeStack(stack.copy(), screenSlot);
         return true;
+    }
+
+    /**
+     * 权威设槽只对「玩家自己的背包界面」有意义：服务端那份槽位编号永远是玩家背包界面的编号，
+     * 开着箱子/工作台时两套编号对不上，硬设会写到别的格里。
+     */
+    private static boolean canSetCreativeSlot(ClientPlayerEntity player, ScreenHandler handler, int screenSlot) {
+        return player.isInCreativeMode() && handler == player.playerScreenHandler
+                && screenSlot >= CREATIVE_MIN_SLOT && screenSlot <= CREATIVE_MAX_SLOT;
     }
 
     /** 交换玩家界面的两个槽位，并检查本地交换结果。 */
@@ -100,49 +89,59 @@ public final class InventorySwapper {
                                     PlayerScreenHandler handler, int slotA, int slotB) {
         if (mc.interactionManager == null || player.currentScreenHandler != handler
                 || !handler.getCursorStack().isEmpty() || slotA == slotB
-                || !validSlot(handler, slotA) || !validSlot(handler, slotB)) {
+                || !SlotLookup.validSlot(handler, slotA) || !SlotLookup.validSlot(handler, slotB)) {
             return false;
         }
         Slot first = handler.getSlot(slotA);
         Slot second = handler.getSlot(slotB);
         ItemStack a = first.getStack().copy();
         ItemStack b = second.getStack().copy();
-        if (!canExchange(first, player, a, b) || !canExchange(second, player, b, a)) {
+        if (!SlotLookup.canExchange(first, player, a, b) || !SlotLookup.canExchange(second, player, b, a)) {
             return false;
         }
         if (ItemStack.areEqual(a, b)) {
             return true;
         }
-        if (player.isInCreativeMode()) {
-            if (!setSlotCreative(mc, player, handler, slotA, b)
-                    || !setSlotCreative(mc, player, handler, slotB, a)) {
+        boolean creative = player.isInCreativeMode();
+        if (creative) {
+            if (!canSetCreativeSlot(player, handler, slotA) || !canSetCreativeSlot(player, handler, slotB)) {
                 return false;
             }
-        } else {
-            pickUp(mc, player, handler, slotA);
-            if (!first.getStack().isEmpty() || !ItemStack.areEqual(handler.getCursorStack(), a)) {
-                return false;
-            }
-            pickUp(mc, player, handler, slotB);
-            if (!ItemStack.areEqual(second.getStack(), a) || !ItemStack.areEqual(handler.getCursorStack(), b)) {
-                if (first.getStack().isEmpty() && ItemStack.areEqual(second.getStack(), b)
-                        && ItemStack.areEqual(handler.getCursorStack(), a)) {
-                    pickUp(mc, player, handler, slotA);
-                }
-                return false;
-            }
-            if (!b.isEmpty()) {
-                pickUp(mc, player, handler, slotA);
-            }
+            setCreativeSlot(mc, player, handler, slotA, b);
+            setCreativeSlot(mc, player, handler, slotB, a);
+        } else if (!swapByPickup(mc, player, handler, slotA, slotB, first, second, a, b)) {
+            return false;
         }
         if (!ItemStack.areEqual(first.getStack(), b) || !ItemStack.areEqual(second.getStack(), a)
                 || !handler.getCursorStack().isEmpty()) {
             LOGGER.warn("[OneSwap] Slot swap did not complete locally");
             return false;
         }
-        if (!player.isInCreativeMode()) {
+        if (!creative) {
             keepEmptyHand(player, first, b);
             keepEmptyHand(player, second, a);
+        }
+        return true;
+    }
+
+    /** 两次 PICKUP：先把 A 拿到光标，再与 B 互换，最后把 B 的旧物放回 A。 */
+    private static boolean swapByPickup(MinecraftClient mc, ClientPlayerEntity player, ScreenHandler handler,
+                                        int slotA, int slotB, Slot first, Slot second, ItemStack a, ItemStack b) {
+        pickUp(mc, player, handler, slotA);
+        if (!first.getStack().isEmpty() || !ItemStack.areEqual(handler.getCursorStack(), a)) {
+            return false;
+        }
+        pickUp(mc, player, handler, slotB);
+        if (!ItemStack.areEqual(second.getStack(), a) || !ItemStack.areEqual(handler.getCursorStack(), b)) {
+            // 第二步没成立：把光标上那份放回 A，别让物品悬在光标上
+            if (first.getStack().isEmpty() && ItemStack.areEqual(second.getStack(), b)
+                    && ItemStack.areEqual(handler.getCursorStack(), a)) {
+                pickUp(mc, player, handler, slotA);
+            }
+            return false;
+        }
+        if (!b.isEmpty()) {
+            pickUp(mc, player, handler, slotA);
         }
         return true;
     }
@@ -166,78 +165,39 @@ public final class InventorySwapper {
         }
     }
 
-    private static boolean canExchange(Slot slot, ClientPlayerEntity player, ItemStack before, ItemStack after) {
-        return (before.isEmpty() || slot.canTakeItems(player))
-                && (after.isEmpty() || (slot.canInsert(after) && after.getCount() <= slot.getMaxItemCount(after)));
-    }
-
-    private static boolean validSlot(ScreenHandler handler, int slot) {
-        return slot >= 0 && slot < handler.slots.size();
-    }
-
     /**
      * 主背包里第一个空的、放得下这摞东西的格子（屏幕槽位号）。
      *
-     * <p>只认主背包（索引 9..35），跳过快捷栏与副手——见
-     * {@link #returnCursorToInventory} 里对快捷栏的说明。</p>
+     * <p>只认主背包：快捷栏与副手要留给玩家的主动操作。</p>
      */
     private static int findEmptyStorageSlot(ScreenHandler handler, PlayerInventory inventory, ItemStack moving) {
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
-            if (!isStorageSlot(slot, inventory)) {
-                continue;
-            }
-            if (slot.getStack().isEmpty() && slot.canInsert(moving)) {
+            if (SlotLookup.isStorageSlot(slot, inventory) && slot.getStack().isEmpty() && slot.canInsert(moving)) {
                 return i;
             }
         }
         return -1;
     }
 
-    static boolean canMergeInto(Slot slot, ItemStack moving) {
-        ItemStack stack = slot.getStack();
-        return !stack.isEmpty() && ItemStack.areItemsAndComponentsEqual(stack, moving)
-                && stack.getCount() < slot.getMaxItemCount(moving) && slot.canInsert(moving);
-    }
-
-    static boolean isPlayerMainSlot(Slot slot, PlayerInventory inventory) {
-        return slot.inventory == inventory && slot.getIndex() >= 0
-                && slot.getIndex() < PlayerInventory.MAIN_SIZE;
-    }
-
-    /** 主背包（不含快捷栏）的那一格。 */
-    private static boolean isStorageSlot(Slot slot, PlayerInventory inventory) {
-        return isPlayerMainSlot(slot, inventory) && !PlayerInventory.isValidHotbarIndex(slot.getIndex());
-    }
-
-    /** 将主背包槽与指定快捷栏槽交换，并标记可能被 IPN 补充的空手槽。 */
+    /**
+     * 将主背包槽与指定快捷栏槽交换，并标记可能被 IPN 补充的空手槽。
+     *
+     * <p>换完之后这一格可能空出来。它是当前选中格的话，主手在 IPN 眼里就是「武器用完了」，
+     * 它会在本 tick 末尾从背包里把武器塞回来，正好抵消这次换手——所以交换要通知 IPN。</p>
+     */
     public static boolean swapWithHotbar(MinecraftClient mc, ClientPlayerEntity player,
                                          int inventoryIndex, int hotbarSlot) {
-        if (mc == null || player == null || mc.interactionManager == null) {
+        if (inventoryIndex < PlayerInventory.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE
+                || !PlayerInventory.isValidHotbarIndex(hotbarSlot)) {
             return false;
         }
-        if (inventoryIndex < PlayerInventory.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE) {
-            return false;
-        }
-        if (!PlayerInventory.isValidHotbarIndex(hotbarSlot)) {
-            return false;
-        }
-
-        PlayerInventory inventory = player.getInventory();
-        // 打开了箱子/工作台之类的容器时，槽位编号属于另一个 ScreenHandler，不能按玩家背包算
         PlayerScreenHandler handler = player.playerScreenHandler;
         if (player.currentScreenHandler != handler) {
             return false;
         }
-
-        int screenSlot = findScreenSlot(handler, inventory, inventoryIndex);
-        if (screenSlot < 0) {
-            return false;
-        }
-
-        // 换完之后这一格可能空出来。它是当前选中格的话，主手在 IPN 眼里就是「武器用完了」，
-        // 它会在本 tick 末尾从背包里把武器塞回来，正好抵消这次换手——先打个招呼（见 IpnCompat）
-        return swapWithHand(mc, player, handler, screenSlot, hotbarSlot);
+        int screenSlot = SlotLookup.screenSlot(handler, player.getInventory(), inventoryIndex);
+        return screenSlot >= 0 && swapWithHand(mc, player, handler, screenSlot, hotbarSlot);
     }
 
     /** 将指定屏幕槽与副手交换；必要时通知 IPN 忽略本次变更。 */
@@ -282,7 +242,7 @@ public final class InventorySwapper {
                 return false;
             }
             if (held.isEmpty()) {
-                return true; // 临时武器可能在该次攻击中损坏。
+                return true; // 临时武器可能在该次攻击中损坏
             }
             if (!held.isOf(replacement.getItem())) {
                 return false;
@@ -296,7 +256,8 @@ public final class InventorySwapper {
     /** SWAP 执行后检查客户端两格均已换位。服务端仍可能随后修正。 */
     private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
                                         ScreenHandler handler, int screenSlot, int handIndex) {
-        if (mc.interactionManager == null || player.currentScreenHandler != handler || !validSlot(handler, screenSlot)) {
+        if (mc.interactionManager == null || player.currentScreenHandler != handler
+                || !SlotLookup.validSlot(handler, screenSlot)) {
             return false;
         }
         PlayerInventory inventory = player.getInventory();
@@ -306,7 +267,7 @@ public final class InventorySwapper {
         }
         ItemStack sourceBefore = source.getStack().copy();
         ItemStack handBefore = inventory.getStack(handIndex).copy();
-        if (!canExchange(source, player, sourceBefore, handBefore)) {
+        if (!SlotLookup.canExchange(source, player, sourceBefore, handBefore)) {
             return false;
         }
         if (ItemStack.areEqual(sourceBefore, handBefore)) {
@@ -321,21 +282,5 @@ public final class InventorySwapper {
             keepEmptyHand(inventory, handIndex);
         }
         return true;
-    }
-
-    /**
-     * 在玩家背包的 ScreenHandler 里找出某个物品栏索引对应的槽位编号，找不到返回 -1。
-     *
-     * <p>不写死 9 / 36 这些偏移：直接按「同一个 Inventory 实例 + 同一个 index」匹配，
-     * 这样护甲槽、副手槽不会被误认。{@link ElytraSwapper} 用它定位胸甲槽，故公开。</p>
-     */
-    public static int findScreenSlot(PlayerScreenHandler handler, PlayerInventory inventory, int inventoryIndex) {
-        for (int i = 0; i < handler.slots.size(); i++) {
-            Slot slot = handler.slots.get(i);
-            if (slot.inventory == inventory && slot.getIndex() == inventoryIndex) {
-                return i;
-            }
-        }
-        return -1;
     }
 }

@@ -76,8 +76,9 @@ public final class ThreatTracker {
         int sampleTick = now + 1;
         if (victimId == player.getId()) {
             if (cfg.hostilePlayerTracking) {
-                boolean unambiguous = pendingDamage == null || sampleTick - pendingDamage.tick() > 1;
-                UUID attacker = unambiguous && source instanceof PlayerEntity other && other != player
+                // 同一 tick 内到达多个伤害包时无法归因到单一来源，记为未知攻击者
+                boolean isolated = pendingDamage == null || sampleTick - pendingDamage.tick() > 1;
+                UUID attacker = isolated && source instanceof PlayerEntity other && other != player
                         ? other.getUuid() : null;
                 pendingDamage = new DamageSample(attacker, sampleTick);
             }
@@ -137,16 +138,14 @@ public final class ThreatTracker {
             return false;
         }
         double radius = cfg.crowdRadius;
-        World world = player.getEntityWorld();
-        if (world == null) {
-            return false;
-        }
         Box bounds = player.getBoundingBox();
         double down = downwardReach(player, radius);
         Box box = new Box(
                 bounds.minX - radius, bounds.minY - down, bounds.minZ - radius,
                 bounds.maxX + radius, bounds.maxY + radius, bounds.maxZ + radius);
-        return world.getOtherEntities(player, box, e -> isThreat(e, player, cfg.hostilePlayerTracking)).size() >= cfg.crowdThreshold;
+        return player.getEntityWorld()
+                .getOtherEntities(player, box, e -> isThreat(e, player, cfg.hostilePlayerTracking))
+                .size() >= cfg.crowdThreshold;
     }
 
     /**

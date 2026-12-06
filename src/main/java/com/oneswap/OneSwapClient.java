@@ -3,6 +3,7 @@ package com.oneswap;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
+import com.oneswap.core.Overlay;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
@@ -16,7 +17,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -28,40 +28,63 @@ public final class OneSwapClient implements ClientModInitializer {
     public static final String MOD_ID = "oneswap";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
+    /** 未绑定时 {@code getBoundKeyTranslationKey()} 的取值，原版 {@code InputUtil.UNKNOWN_KEY}。 */
+    private static final String UNBOUND_KEY = "key.keyboard.unknown";
+
+    /**
+     * 一次按键采样：按下边沿与松开边沿各只出现一 tick。
+     *
+     * <p>{@code wasPressed()} 是自减计数器，界面里积压的按下事件必须排空，否则关界面那一 tick
+     * 会一次性补发。</p>
+     */
+    private static final class Press {
+        private final KeyBinding binding;
+        private boolean held;
+        private boolean down;
+        private boolean pressed;
+        private boolean released;
+
+        Press(KeyBinding binding) {
+            this.binding = binding;
+        }
+
+        void poll() {
+            boolean queued = false;
+            while (binding.wasPressed()) {
+                queued = true;
+            }
+            down = binding.isPressed();
+            pressed = !held && (queued || down);
+            released = held && !down;
+            held = down;
+        }
+
+        boolean down() {
+            return down;
+        }
+
+        boolean pressed() {
+            return pressed;
+        }
+
+        boolean released() {
+            return released;
+        }
+    }
+
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
     private static KeyBinding takeoffKey;
     private static KeyBinding detachKey;
-    private static KeyBinding windChargeKey;
-
-    private record KeyPress(boolean down, boolean edge, boolean released) {
-        static KeyPress poll(KeyBinding key, boolean wasHeld) {
-            boolean queued = false;
-            while (key.wasPressed()) {
-                queued = true;
-            }
-            boolean down = key.isPressed();
-            return new KeyPress(down, !wasHeld && (queued || down), wasHeld && !down);
-        }
-    }
-
-    private static boolean takeoffHeld;
-    private static boolean detachHeld;
-    private static boolean windChargeHeld;
-
-    /** 未绑定时 {@code getBoundKeyTranslationKey()} 的取值，原版 {@code InputUtil.UNKNOWN_KEY}。 */
-    private static final String UNBOUND_KEY = "key.keyboard.unknown";
-
-    private static KeyPress takeoffPress = new KeyPress(false, false, false);
-    private static KeyPress detachPress = new KeyPress(false, false, false);
-    private static KeyPress windChargePress = new KeyPress(false, false, false);
+    private static Press takeoffPress;
+    private static Press detachPress;
+    private static Press windChargePress;
 
     /**
      * 这个按键实例是不是已经被本模组接管，不再算「原版换手」。
      *
-     * <p>判据不是「模组开着就吞」，而是<b>撞键才吞</b>：原版换手与模组的胸甲键（F 起飞 / R 脱下）
-     * 落在同一个物理键上时，模组优先；玩家把起飞改绑到别的键，F 下个 tick 就还给原版。
-     * 反过来，玩家把原版换手改绑到 G，G 照常换手——两边都不需要额外设置。</p>
+     * <p>判据不是「模组开着就吞」，而是撞键才吞：原版换手与 F / R 落在同一个物理键上时模组优先；
+     * 玩家把起飞改绑到别的键，原版换手立刻恢复。</p>
      */
     public static boolean claimsSwapHandsKey(KeyBinding binding) {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -85,40 +108,18 @@ public final class OneSwapClient implements ClientModInitializer {
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
 
-        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oneswap.toggle",
-                GLFW.GLFW_KEY_P,
-                category
-        ));
-
-        configKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oneswap.config",
-                GLFW.GLFW_KEY_O,
-                category
-        ));
-
-        // F：点按穿鞘翅，长按直接起飞并接着护航。原版「换副手」被整键接管，
-        // 见 KeyBindingMixin —— 不是抢在原版前面排空事件，而是这个键不再产生「按下过」
-        takeoffKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oneswap.takeoff",
-                GLFW.GLFW_KEY_F,
-                category
-        ));
-
-        // R：只负责脱下来（换回胸甲，没胸甲就脱进背包）。和 F 分居食指上下两格，
-        // 胸甲槽的两个方向各占一个键，不再靠「按一下来回切」猜当前状态
-        detachKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oneswap.elytra",
-                GLFW.GLFW_KEY_R,
-                category
-        ));
-
+        toggleKey = register("key.oneswap.toggle", GLFW.GLFW_KEY_P, category);
+        configKey = register("key.oneswap.config", GLFW.GLFW_KEY_O, category);
+        // F：点按穿鞘翅，长按起飞并接护航。原版「换副手」被整键接管，见 KeyBindingMixin
+        takeoffKey = register("key.oneswap.takeoff", GLFW.GLFW_KEY_F, category);
+        // R：只负责脱下（换回胸甲，没胸甲就脱进背包）
+        detachKey = register("key.oneswap.elytra", GLFW.GLFW_KEY_R, category);
         // 风弹一键投掷。C 在原版里是空键位
-        windChargeKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.oneswap.windCharge",
-                GLFW.GLFW_KEY_C,
-                category
-        ));
+        KeyBinding windChargeKey = register("key.oneswap.windCharge", GLFW.GLFW_KEY_C, category);
+
+        takeoffPress = new Press(takeoffKey);
+        detachPress = new Press(detachKey);
+        windChargePress = new Press(windChargeKey);
 
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -136,98 +137,82 @@ public final class OneSwapClient implements ClientModInitializer {
         LOGGER.info("[OneSwap] Loaded");
     }
 
-    /**
-     * 键位采样放在 tick 头部，而不是末尾。
-     *
-     * <p>采样本身不依赖 tick 位置（{@code wasPressed()} 只是一个自减计数器），放头部是为了
-     * 让「按下边沿」这一 tick 就在本模组里被判掉，不会先被别的系统读走。</p>
-     */
-    private void onStartTick(MinecraftClient mc) {
-        takeoffPress = KeyPress.poll(takeoffKey, takeoffHeld);
-        takeoffHeld = takeoffPress.down();
-
-        detachPress = KeyPress.poll(detachKey, detachHeld);
-        detachHeld = detachPress.down();
-
-        windChargePress = KeyPress.poll(windChargeKey, windChargeHeld);
-        windChargeHeld = windChargePress.down();
+    private static KeyBinding register(String translationKey, int code, KeyBinding.Category category) {
+        return KeyBindingHelper.registerKeyBinding(new KeyBinding(translationKey, code, category));
     }
 
+    /**
+     * 键位采样放在 tick 头部：让「按下边沿」这一 tick 就在本模组里判掉，不会先被别的系统读走。
+     */
+    private void onStartTick(MinecraftClient mc) {
+        takeoffPress.poll();
+        detachPress.poll();
+        windChargePress.poll();
+    }
+
+    /** 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。 */
     private void onEndTick(MinecraftClient mc) {
-        // 松开右键时把原武器换回来（见 SwapController#onClientTick）
         SwapController.getInstance().onClientTick(mc);
-        while (toggleKey.wasPressed()) {
-            OneSwapConfig cfg = OneSwapConfig.get();
-            cfg.enabled = !cfg.enabled;
-            cfg.save();
-            if (cfg.showToggleMessage && mc.inGameHud != null) {
-                Text message = Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
-                        .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED);
-                mc.inGameHud.setOverlayMessage(message, false);
-            }
-        }
-        while (configKey.wasPressed()) {
-            mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));
-        }
-
-        // 先推进起飞流程，再让护航消费这一 tick：起点是硬门槛，收尾才是点按/长按的差别
-        TakeoffSequence takeoff = TakeoffSequence.getInstance();
-        takeoff.onClientTick(mc, takeoffPress.down());
-        if (takeoffPress.edge()) {
-            takeoff.onPress(mc);
-        } else if (takeoffPress.released()) {
-            takeoff.onRelease(mc);
-        }
-
+        pollToggleKeys(mc);
+        pollTakeoffKey(mc);
         pollDetachKey(mc);
         pollWindChargeKey(mc);
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
-        // 威胁账本：收伤害包、补伤害数值、清过期项。放在 tick 末尾，
-        // 这样下一次攻击读到的「身边有没有怪」最多旧一 tick
+        // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         ThreatTracker.onClientTick(mc);
     }
 
+    private void pollToggleKeys(MinecraftClient mc) {
+        while (toggleKey.wasPressed()) {
+            OneSwapConfig cfg = OneSwapConfig.get();
+            cfg.enabled = !cfg.enabled;
+            cfg.save();
+            Overlay.show(mc, Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
+                    .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED));
+        }
+        while (configKey.wasPressed()) {
+            mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));
+        }
+    }
+
+    /** 先推进起飞流程，再分派这一 tick 的按下/松开边沿：起点是硬门槛，收尾才是点按与长按的差别。 */
+    private static void pollTakeoffKey(MinecraftClient mc) {
+        TakeoffSequence takeoff = TakeoffSequence.getInstance();
+        takeoff.onClientTick(mc, takeoffPress.down());
+        if (takeoffPress.pressed()) {
+            takeoff.onPress(mc);
+        } else if (takeoffPress.released()) {
+            takeoff.onRelease(mc);
+        }
+    }
+
     /**
-     * 按下边沿触发鞘翅脱下，忽略界面内积压的按键事件。
+     * 按下边沿触发鞘翅脱下。
      *
-     * <p><b>起飞流程里也必须生效。</b>空中脱鞘翅不是「误操作」，而是这套模组的核心连招：
-     * 滑翔接近后把鞘翅一脱，滑翔立刻结束、人开始下落，正好接重锤的下落伤害。起飞流程
-     * 只是被动收尾——不弹失败提示，也不拦这一下。</p>
+     * <p>起飞流程里也生效：空中脱鞘翅是这套模组的核心连招（停止滑翔、下坠接重锤），
+     * 流程只是被动收尾，不弹失败提示。</p>
      */
     private static void pollDetachKey(MinecraftClient mc) {
-        if (!detachPress.edge()) {
+        if (!detachPress.pressed()) {
             return;
         }
         ElytraSwapper.Result result = ElytraSwapper.unequip(mc);
         if (result == ElytraSwapper.Result.SWAPPED) {
-            // 胸甲槽已经变空：起飞/展翼等待/护航全部失去立足点，静默结束。
-            // 烟花会话和副手由 ElytraSwapper 在动胸甲槽之前就收掉了
             TakeoffSequence.getInstance().onElytraRemoved(mc);
+        } else if (result == ElytraSwapper.Result.NO_SPACE) {
+            Overlay.error(mc, "oneswap.elytra.noSpace");
         }
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.showToggleMessage || mc.inGameHud == null || result != ElytraSwapper.Result.NO_SPACE) {
-            return;
-        }
-        MutableText message = Text.translatable("oneswap.elytra.noSpace");
-        mc.inGameHud.setOverlayMessage(message.formatted(Formatting.RED), false);
     }
 
-    /** 按下边沿触发风弹投掷，忽略界面内积压的按键事件。 */
+    /** 按下边沿触发风弹投掷。 */
     private static void pollWindChargeKey(MinecraftClient mc) {
-        if (!windChargePress.edge()) {
+        if (!windChargePress.pressed()) {
             return;
         }
-        WindChargeThrow.Result result = WindChargeThrow.getInstance().throwOne(mc);
-        if (result != WindChargeThrow.Result.NO_CHARGE) {
-            return;
+        if (WindChargeThrow.getInstance().throwOne(mc) == WindChargeThrow.Result.NO_CHARGE) {
+            Overlay.error(mc, "oneswap.windCharge.noCharge");
         }
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.showToggleMessage || mc.inGameHud == null) {
-            return;
-        }
-        mc.inGameHud.setOverlayMessage(
-                Text.translatable("oneswap.windCharge.noCharge").formatted(Formatting.RED), false);
     }
 }

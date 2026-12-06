@@ -20,19 +20,11 @@ public abstract class ClientPlayerEntityMixin {
     }
 
     /**
-     * 起飞流程的起跳注入点——整条流程只点亮这一 tick。
+     * 把 {@code PlayerInput.jump} 点亮一 tick，之后完全交给原版跳跃逻辑。
      *
-     * <p>插在 {@code Input.tick()} 之后：再早一步会被 {@code KeyboardInput.tick()} 从键盘
-     * 状态重新覆写，再晚一步这一 tick 的运动已经算完。改写的是 {@code PlayerInput.jump}，
-     * 之后完全交给原版：它自己决定要不要起跳、疾跑跳要不要加横向速度。</p>
-     *
-     * <p><b>只点亮、不制造双击。</b>原版展翼虽然也看 jump 上升沿，但创造模式的飞行开关
-     * 看的是同一个东西，而且不限时间——注入「点亮→压灭→点亮」等于在 100ms 内按了两次
-     * 空格，创造模式下玩家会被切成悬停而不是滑翔。展翼改由 {@link TakeoffSequence}
-     * 在跳跃顶点直接按原版路径发 {@code START_FALL_FLYING}，这里就只剩起跳这一下。</p>
-     *
-     * <p>不模拟按键、也不改 {@code jumpKey}，所以玩家真实按住的空格不会被打断，
-     * 也不会留下「按键卡住」的残留状态。</p>
+     * <p>插在 {@code Input.tick()} 之后：更早会被 {@code KeyboardInput.tick()} 覆写，更晚这一
+     * tick 的运动已经算完。只点亮、不制造第二次上升沿——创造模式的飞行开关也看这个信号，
+     * 双击会切成悬停。展翼由 {@link TakeoffSequence} 在顶点直接发包。</p>
      */
     @Inject(method = "tickMovement",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/input/Input;tick()V",

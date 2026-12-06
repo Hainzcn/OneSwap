@@ -20,17 +20,15 @@ import java.util.function.Consumer;
 public final class SpearFilterScreen extends Screen {
     private static final int DIALOG_WIDTH = 400;
     private static final int PADDING = 10;
-    /** 标题一行 + 语法提示一行；提示文字现在不画了，但这两行的位置留着（列表仍从第二行下面开始）。 */
+    /** 标题占位高度；列表从这里往下开始。 */
     private static final int HEADER_HEIGHT = 32;
-    /** 底部「恢复默认 / 取消 / 保存」占的高度。 */
     private static final int FOOTER_HEIGHT = 30;
     private static final int ROW_HEIGHT = 22;
     private static final int BTN_SIZE = 18;
     private static final int BTN_GAP = 2;
     private static final int BUTTONS_WIDTH = (BTN_SIZE + BTN_GAP) * 4;
-    /** 序号列宽，MaLiLib 用 20。 */
+    /** 序号列宽。 */
     private static final int INDEX_WIDTH = 22;
-    private static final int SCROLL_WIDTH = 6;
     private static final int MAX_LENGTH = 128;
     private static final int TEXT_COLOR = 0xFFE0E0E0;
     private static final int ERROR_COLOR = 0xFFFF5555;
@@ -41,6 +39,7 @@ public final class SpearFilterScreen extends Screen {
     private final List<String> entries = new ArrayList<>();
     /** 当前可见行的输入框，按显示顺序，用于重建后恢复焦点。 */
     private final List<TextFieldWidget> visibleFields = new ArrayList<>();
+    private final ScrollBar scrollBar = new ScrollBar();
 
     private int dialogLeft;
     private int dialogTop;
@@ -62,12 +61,9 @@ public final class SpearFilterScreen extends Screen {
                 : "oneswap.gui.filter.title.blacklist"));
         this.parent = parent;
         this.mode = mode;
-        List<String> source = mode == SpearFilterMode.WHITELIST
+        this.entries.addAll(mode == SpearFilterMode.WHITELIST
                 ? OneSwapConfig.get().spearWhitelist
-                : OneSwapConfig.get().spearBlacklist;
-        if (source != null) {
-            this.entries.addAll(source);
-        }
+                : OneSwapConfig.get().spearBlacklist);
     }
 
     @Override
@@ -90,19 +86,18 @@ public final class SpearFilterScreen extends Screen {
     private void rebuild() {
         this.clearChildren();
         this.visibleFields.clear();
-        this.firstRow = clamp(this.firstRow, 0, maxFirstRow());
+        this.scrollBar.layout(this.listX + this.listWidth - ScrollBar.WIDTH, this.listY, this.listHeight,
+                ROW_HEIGHT);
+        this.scrollBar.setRows(this.entries.size());
+        this.firstRow = Math.clamp(this.firstRow, 0, this.scrollBar.maxFirstRow());
 
         if (this.entries.isEmpty()) {
             // 空名单必须留一个新建入口，否则用户没有任何办法添加第一条
             addEmptyRow();
         } else {
-            int visible = visibleRows();
-            for (int i = 0; i < visible; i++) {
-                int index = this.firstRow + i;
-                if (index >= this.entries.size()) {
-                    break;
-                }
-                addRow(index, this.listY + i * ROW_HEIGHT);
+            int visible = this.scrollBar.visibleRows();
+            for (int i = 0; i < visible && this.firstRow + i < this.entries.size(); i++) {
+                addRow(this.firstRow + i, this.listY + i * ROW_HEIGHT);
             }
         }
 
@@ -118,14 +113,13 @@ public final class SpearFilterScreen extends Screen {
     }
 
     /**
-     * 空名单的占位行：整行置灰，只有「+」能点（对应 MaLiLib 的 dummy entry）。
+     * 空名单的占位行：整行置灰，只有「+」能点。
      *
-     * <p>置灰靠「控件不可交互」实现：文本框 {@code active = false} 后原版会换成禁用纹理，
-     * 也顺带吃掉点击；另外三个按钮同样 {@code active = false}，只留「+」。</p>
+     * <p>文本框 {@code active = false} 后原版会换成禁用纹理，也顺带吃掉点击。</p>
      */
     private void addEmptyRow() {
         int y = this.listY;
-        int rowWidth = this.listWidth - SCROLL_WIDTH - 2;
+        int rowWidth = this.listWidth - ScrollBar.WIDTH - 2;
         int fieldWidth = rowWidth - INDEX_WIDTH - BUTTONS_WIDTH - 4;
 
         TextFieldWidget field = new TextFieldWidget(this.textRenderer,
@@ -158,7 +152,7 @@ public final class SpearFilterScreen extends Screen {
     }
 
     private void addRow(int index, int y) {
-        int rowWidth = this.listWidth - SCROLL_WIDTH - 2;
+        int rowWidth = this.listWidth - ScrollBar.WIDTH - 2;
         int fieldWidth = rowWidth - INDEX_WIDTH - BUTTONS_WIDTH - 4;
 
         TextFieldWidget field = new TextFieldWidget(this.textRenderer,
@@ -178,12 +172,10 @@ public final class SpearFilterScreen extends Screen {
         this.visibleFields.add(field);
 
         int bx = this.listX + INDEX_WIDTH + fieldWidth + 4;
-        ButtonWidget add = iconButton(bx, y + 2, "+", "oneswap.gui.filter.add", b -> insertAfter(index));
-        addDrawableChild(add);
+        addDrawableChild(iconButton(bx, y + 2, "+", "oneswap.gui.filter.add", b -> insertAfter(index)));
         bx += BTN_SIZE + BTN_GAP;
 
-        ButtonWidget remove = iconButton(bx, y + 2, "-", "oneswap.gui.filter.remove", b -> remove(index));
-        addDrawableChild(remove);
+        addDrawableChild(iconButton(bx, y + 2, "-", "oneswap.gui.filter.remove", b -> remove(index)));
         bx += BTN_SIZE + BTN_GAP;
 
         ButtonWidget down = iconButton(bx, y + 2, "↓", "oneswap.gui.filter.down", b -> move(index, true));
@@ -238,16 +230,15 @@ public final class SpearFilterScreen extends Screen {
         int at = Math.min(this.entries.size(), index + 1);
         this.entries.add(at, "");
         this.focusRow = at;
-        this.ensureVisible(at);
-        this.pendingRebuild = true;
+        ensureVisible(at);
+        rebuildLater();
     }
 
     private void remove(int index) {
-        if (index < 0 || index >= this.entries.size()) {
-            return;
+        if (index >= 0 && index < this.entries.size()) {
+            this.entries.remove(index);
+            rebuildLater();
         }
-        this.entries.remove(index);
-        this.pendingRebuild = true;
     }
 
     private void move(int index, boolean down) {
@@ -255,10 +246,9 @@ public final class SpearFilterScreen extends Screen {
         if (index < 0 || index >= this.entries.size() || target < 0 || target >= this.entries.size()) {
             return;
         }
-        String moved = this.entries.remove(index);
-        this.entries.add(target, moved);
-        this.ensureVisible(target);
-        this.pendingRebuild = true;
+        this.entries.add(target, this.entries.remove(index));
+        ensureVisible(target);
+        rebuildLater();
     }
 
     /** 把工作副本换成该模式的默认条目；不落盘，仍需「保存」。 */
@@ -267,23 +257,29 @@ public final class SpearFilterScreen extends Screen {
         this.entries.addAll(OneSwapConfig.defaultSpearFilter(this.mode));
         this.firstRow = 0;
         this.focusRow = -1;
-        this.pendingRebuild = true;
+        rebuildLater();
     }
 
     private void ensureVisible(int index) {
+        int visible = this.scrollBar.visibleRows();
         if (index < this.firstRow) {
             this.firstRow = index;
-        } else if (index >= this.firstRow + visibleRows()) {
-            this.firstRow = index - visibleRows() + 1;
+        } else if (index >= this.firstRow + visible) {
+            this.firstRow = index - visible + 1;
         }
-        this.firstRow = clamp(this.firstRow, 0, maxFirstRow());
+        this.firstRow = Math.clamp(this.firstRow, 0, this.scrollBar.maxFirstRow());
+    }
+
+    /** 结构变化延后到下一帧。 */
+    private void rebuildLater() {
+        this.pendingRebuild = true;
     }
 
     // ═══════════════════════════════════════════════════════════════
     // 渲染
     // ═══════════════════════════════════════════════════════════════
 
-    /** 与主配置界面一致：纯深色遮罩，不模糊（也避开「每帧只能模糊一次」的坑）。 */
+    /** 与主设置界面一致：纯深色遮罩，不模糊。 */
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, this.width, this.height, 0xB0000000);
@@ -298,7 +294,7 @@ public final class SpearFilterScreen extends Screen {
         drawDialog(context);
         drawRows(context);
         super.render(context, mouseX, mouseY, delta);
-        drawScrollbar(context);
+        this.scrollBar.draw(context, this.firstRow);
     }
 
     private void drawDialog(DrawContext context) {
@@ -314,11 +310,10 @@ public final class SpearFilterScreen extends Screen {
 
         context.drawTextWithShadow(this.textRenderer, this.title,
                 this.dialogLeft + PADDING, this.dialogTop + 6, 0xFFFFFFFF);
-        // 标题下面那行语法示例不画（用户要求），但位置保留：列表仍从这里往下开始
     }
 
     private void drawRows(DrawContext context) {
-        int rowWidth = this.listWidth - SCROLL_WIDTH - 2;
+        int rowWidth = this.listWidth - ScrollBar.WIDTH - 2;
         if (this.entries.isEmpty()) {
             // 空名单：第一行照常占位，但整体压暗——只留「+」可用
             context.fill(this.listX, this.listY, this.listX + rowWidth, this.listY + ROW_HEIGHT, 0x18FFFFFF);
@@ -327,7 +322,7 @@ public final class SpearFilterScreen extends Screen {
                     this.listX + 2, this.listY + 7, 0xFF606060);
             return;
         }
-        for (int i = 0; i < visibleRows(); i++) {
+        for (int i = 0; i < this.scrollBar.visibleRows(); i++) {
             int index = this.firstRow + i;
             if (index >= this.entries.size()) {
                 break;
@@ -341,85 +336,16 @@ public final class SpearFilterScreen extends Screen {
         }
     }
 
-    private void drawScrollbar(DrawContext context) {
-        if (!needsScrollbar()) {
-            return;
-        }
-        int x = this.listX + this.listWidth - SCROLL_WIDTH;
-        context.fill(x, this.listY, x + SCROLL_WIDTH, this.listY + this.listHeight, 0x40000000);
-        int thumbHeight = thumbHeight();
-        int thumbY = thumbY();
-        context.fill(x, thumbY, x + SCROLL_WIDTH, thumbY + thumbHeight, 0xFF8A8A8A);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // 滚动
-    // ═══════════════════════════════════════════════════════════════
-
-    private int visibleRows() {
-        return Math.max(1, this.listHeight / ROW_HEIGHT);
-    }
-
-    private int maxFirstRow() {
-        return Math.max(0, this.entries.size() - visibleRows());
-    }
-
-    private boolean needsScrollbar() {
-        return this.entries.size() * ROW_HEIGHT > this.listHeight;
-    }
-
-    private int thumbHeight() {
-        int content = this.entries.size() * ROW_HEIGHT;
-        if (content <= this.listHeight) {
-            return this.listHeight;
-        }
-        return Math.max(16, (int) ((long) this.listHeight * this.listHeight / content));
-    }
-
-    private int thumbY() {
-        if (!needsScrollbar()) {
-            return this.listY;
-        }
-        int travel = this.listHeight - thumbHeight();
-        int max = maxFirstRow();
-        if (max <= 0 || travel <= 0) {
-            return this.listY;
-        }
-        return this.listY + (int) ((long) travel * this.firstRow / max);
-    }
-
-    private boolean insideScrollbar(double mouseX, double mouseY) {
-        int x = this.listX + this.listWidth - SCROLL_WIDTH;
-        return mouseX >= x && mouseX < x + SCROLL_WIDTH
-                && mouseY >= this.listY && mouseY < this.listY + this.listHeight;
-    }
-
-    private void scrollToMouse(double mouseY) {
-        int travel = this.listHeight - thumbHeight();
-        if (travel <= 0) {
-            return;
-        }
-        int max = maxFirstRow();
-        if (max <= 0) {
-            return;
-        }
-        int offset = clamp((int) (mouseY - this.listY - thumbHeight() / 2.0), 0, travel);
-        int next = Math.round((float) offset / travel * max);
-        if (next != this.firstRow) {
-            this.firstRow = next;
-            this.pendingRebuild = true;
-        }
-    }
-
     // ═══════════════════════════════════════════════════════════════
     // 输入事件
     // ═══════════════════════════════════════════════════════════════
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        if (click.button() == 0 && needsScrollbar() && insideScrollbar(click.x(), click.y())) {
+        if (click.button() == 0 && this.scrollBar.needsScrollbar()
+                && this.scrollBar.contains(click.x(), click.y())) {
             this.draggingScrollbar = true;
-            scrollToMouse(click.y());
+            setFirstRow(this.scrollBar.firstRowAt(click.y()));
             return true;
         }
         return super.mouseClicked(click, doubled);
@@ -428,7 +354,7 @@ public final class SpearFilterScreen extends Screen {
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
         if (this.draggingScrollbar) {
-            scrollToMouse(click.y());
+            setFirstRow(this.scrollBar.firstRowAt(click.y()));
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -449,12 +375,16 @@ public final class SpearFilterScreen extends Screen {
                 || mouseY < this.listY || mouseY >= this.listY + this.listHeight) {
             return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
         }
-        int next = clamp(this.firstRow - (int) Math.signum(vertical), 0, maxFirstRow());
+        setFirstRow(this.firstRow - (int) Math.signum(vertical));
+        return true;
+    }
+
+    private void setFirstRow(int value) {
+        int next = Math.clamp(value, 0, this.scrollBar.maxFirstRow());
         if (next != this.firstRow) {
             this.firstRow = next;
-            this.pendingRebuild = true;
+            rebuildLater();
         }
-        return true;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -466,16 +396,9 @@ public final class SpearFilterScreen extends Screen {
         List<String> target = this.mode == SpearFilterMode.WHITELIST
                 ? OneSwapConfig.get().spearWhitelist
                 : OneSwapConfig.get().spearBlacklist;
-        if (target == null) {
-            exitToParent();
-            return;
-        }
         target.clear();
         for (String raw : this.entries) {
-            if (raw == null) {
-                continue;
-            }
-            String value = raw.trim();
+            String value = raw == null ? "" : raw.trim();
             if (!value.isEmpty()) {
                 target.add(value);
             }
@@ -494,9 +417,5 @@ public final class SpearFilterScreen extends Screen {
     @Override
     public void close() {
         exitToParent();
-    }
-
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 }

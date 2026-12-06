@@ -26,12 +26,17 @@ public final class CursorGuard {
     private static boolean cursorEmptyBefore;
     private static int clickedSlot = -1;
 
-    private CursorGuard() {
+    /** 归还落点的优先级，数值小的先用。 */
+    private static final int MERGE_STORAGE = 0;
+    private static final int EMPTY_STORAGE = 1;
+    private static final int MERGE_HOTBAR = 2;
+    private static final int EMPTY_HOTBAR = 3;
+
+    private record Choice(int priority, int slot) {
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // 观察点击：光标是从哪一格拿起来的
-    // ═══════════════════════════════════════════════════════════════
+    private CursorGuard() {
+    }
 
     /** {@code ClientPlayerInteractionManager#clickSlot} 的 HEAD：记下点击前的样子。 */
     public static void beforeClick(ScreenHandler handler, int slotId) {
@@ -48,13 +53,12 @@ public final class CursorGuard {
         }
         if (handler.getCursorStack().isEmpty()) {
             // 放下了（或者这一下没拿东西）：来源记到这里为止
-            originSlot = -1;
-            originHandler = null;
+            clearOrigin();
             return;
         }
         // 光标从空变非空 = 这一下是「从 slot 拿起来」。已经在手里又点了别处（只放下了一部分、
-        // 或者往同一摞上又合了一堆）就保留最早的来源——那才是「原位」。
-        if (cursorEmptyBefore && slot >= 0 && slot < handler.slots.size()) {
+        // 或者往同一摞上又合了一堆）就保留最早的来源——那才是「原位」
+        if (cursorEmptyBefore && SlotLookup.validSlot(handler, slot)) {
             originSlot = slot;
             originHandler = handler;
         }
@@ -65,40 +69,36 @@ public final class CursorGuard {
         return handler != null && handler == originHandler ? originSlot : -1;
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // 关界面之前：把光标那摞放回去
-    // ═══════════════════════════════════════════════════════════════
-
     /** 关闭界面前归还光标物品，并清除本次来源记录。 */
     public static void returnBeforeClose(MinecraftClient mc, ClientPlayerEntity player) {
         try {
             handleClose(mc, player);
         } finally {
             // 不管这一轮做了什么都把来源清掉：下一次打开界面是一张新画面
-            originSlot = -1;
-            originHandler = null;
+            clearOrigin();
             clickedSlot = -1;
         }
     }
 
+    private static void clearOrigin() {
+        originSlot = -1;
+        originHandler = null;
+    }
+
     private static void handleClose(MinecraftClient mc, ClientPlayerEntity player) {
-        if (mc == null || player == null || mc.interactionManager == null) {
+        if (mc.interactionManager == null) {
             return;
         }
         ScreenHandler handler = player.currentScreenHandler;
-        if (handler == null || handler.getCursorStack().isEmpty()) {
-            return;
-        }
-        if (!player.isAlive() || player.isSpectator() || player.isInCreativeMode()) {
+        if (handler == null || handler.getCursorStack().isEmpty()
+                || !player.isAlive() || player.isSpectator() || player.isInCreativeMode()) {
             return;
         }
 
         ItemStack before = handler.getCursorStack().copy();
         int origin = originOf(handler);
-        int clicks = 0;
         boolean usedOrigin = false;
-
-        while (!handler.getCursorStack().isEmpty() && clicks < MAX_CLICKS) {
+        for (int clicks = 0; clicks < MAX_CLICKS && !handler.getCursorStack().isEmpty(); clicks++) {
             int target = clicks == 0 ? pickOrigin(handler, player, origin) : -1;
             if (target < 0) {
                 target = pickTarget(handler, player, handler.getCursorStack());
@@ -108,10 +108,7 @@ public final class CursorGuard {
             }
             int countBefore = handler.getCursorStack().getCount();
             mc.interactionManager.clickSlot(handler.syncId, target, 0, SlotActionType.PICKUP, player);
-            clicks++;
-            if (target == origin) {
-                usedOrigin = true;
-            }
+            usedOrigin |= target == origin;
             // 点完没少东西（槽位门禁挡了/服务端没认）：再点也是白点，交回原版
             if (handler.getCursorStack().getCount() >= countBefore) {
                 break;
@@ -130,63 +127,38 @@ public final class CursorGuard {
 
     /** 仅当来源槽仍属于玩家背包且可接收物品时才原位归还。 */
     private static int pickOrigin(ScreenHandler handler, ClientPlayerEntity player, int origin) {
-        if (origin < 0 || origin >= handler.slots.size()) {
+        if (!SlotLookup.validSlot(handler, origin)) {
             return -1;
         }
         Slot slot = handler.slots.get(origin);
         if (slot.inventory != player.getInventory()) {
             return -1;
         }
-        return canPutInto(slot, handler.getCursorStack(), player) ? origin : -1;
+        return SlotLookup.canReceive(slot, handler.getCursorStack(), player) ? origin : -1;
     }
 
     /** 按主背包优先、快捷栏兜底的顺序选择可合并或空槽。 */
     private static int pickTarget(ScreenHandler handler, ClientPlayerEntity player, ItemStack moving) {
         PlayerInventory inventory = player.getInventory();
-        int mergeStorage = -1;
-        int emptyStorage = -1;
-        int mergeHotbar = -1;
-        int emptyHotbar = -1;
+        Choice best = null;
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
-            if (!InventorySwapper.isPlayerMainSlot(slot, inventory)) {
+            if (!SlotLookup.isMainSlot(slot, inventory)) {
                 continue;
             }
-            boolean hotbar = PlayerInventory.isValidHotbarIndex(slot.getIndex());
-            ItemStack stack = slot.getStack();
-            if (stack.isEmpty()) {
-                if (slot.canInsert(moving)) {
-                    if (hotbar && emptyHotbar < 0) {
-                        emptyHotbar = i;
-                    } else if (!hotbar && emptyStorage < 0) {
-                        emptyStorage = i;
-                    }
-                }
-            } else if (InventorySwapper.canMergeInto(slot, moving)) {
-                if (hotbar && mergeHotbar < 0) {
-                    mergeHotbar = i;
-                } else if (!hotbar && mergeStorage < 0) {
-                    mergeStorage = i;
-                }
+            int priority = priorityOf(slot, moving);
+            if (priority >= 0 && (best == null || priority < best.priority())) {
+                best = new Choice(priority, i);
             }
         }
-        if (mergeStorage >= 0) {
-            return mergeStorage;
-        }
-        if (emptyStorage >= 0) {
-            return emptyStorage;
-        }
-        return mergeHotbar >= 0 ? mergeHotbar : emptyHotbar;
+        return best == null ? -1 : best.slot();
     }
 
-    /**
-     * 往这一格点一下 PICKUP 会不会「安放」而不是「互换」。
-     *
-     * <p>空格：{@code insertStack} 直接放进去；同类未满：合并。别的物品就不行了——那一下会把
-     * 那一格的东西换到光标上，等于替玩家重排背包，所以一律不点。</p>
-     */
-    private static boolean canPutInto(Slot slot, ItemStack moving, ClientPlayerEntity player) {
-        return slot.getStack().isEmpty() ? slot.canInsert(moving)
-                : slot.canTakeItems(player) && InventorySwapper.canMergeInto(slot, moving);
+    private static int priorityOf(Slot slot, ItemStack moving) {
+        boolean hotbar = PlayerInventory.isValidHotbarIndex(slot.getIndex());
+        if (slot.getStack().isEmpty()) {
+            return slot.canInsert(moving) ? (hotbar ? EMPTY_HOTBAR : EMPTY_STORAGE) : -1;
+        }
+        return SlotLookup.canMerge(slot, moving) ? (hotbar ? MERGE_HOTBAR : MERGE_STORAGE) : -1;
     }
 }

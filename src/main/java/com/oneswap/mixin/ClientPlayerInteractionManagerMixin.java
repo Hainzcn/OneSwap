@@ -29,11 +29,10 @@ public abstract class ClientPlayerInteractionManagerMixin {
     }
 
     /**
-     * 所有背包点击的唯一漏斗：顺手记下「光标上的东西是从哪一格拿起来的」。
+     * 所有背包点击的唯一漏斗：记下「光标上的东西是从哪一格拿起来的」。
      *
-     * <p>只读观察，不改任何状态——{@link CursorGuard} 靠这对 HEAD/RETURN 比较「点击前后光标
-     * 空不空」来判断来源，关界面时据此把它放回原位。放在这里而不是 {@code ScreenHandler#onSlotClick}，
-     * 是因为那边服务端也会走，而这件事只对客户端有意义。</p>
+     * <p>只读观察，不改状态。放在这里而不是 {@code ScreenHandler#onSlotClick}，是因为那边
+     * 服务端也会走，而这件事只对客户端有意义。</p>
      */
     @Inject(method = "clickSlot", at = @At("HEAD"))
     private void oneswap$beforeClickSlot(int syncId, int slotId, int button, SlotActionType actionType,

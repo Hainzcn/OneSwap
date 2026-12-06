@@ -101,7 +101,6 @@
   "oneswap.gui.cancel": "Cancel",
   "oneswap.gui.resetDefaults": "Defaults",
   "oneswap.gui.resetDefaults.tip": "Restore the default entries\nApplied after Save",
-  "oneswap.gui.bottomStat": "%1$s settings · %2$s enabled",
   "oneswap.gui.reset": "Reset",
   "oneswap.gui.reset.tip": "Reset to default",
   "oneswap.gui.maceSwap": "Enable mace swap",

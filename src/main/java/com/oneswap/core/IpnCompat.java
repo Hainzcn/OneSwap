@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.entity.player.PlayerInventory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,8 +17,7 @@ public final class IpnCompat {
     private static final int OFFHAND_ID = 45;
     /** 玩家背包界面里快捷栏第 0 格的槽位号：主手监视器的 id 就是 36 + 快捷栏序号。 */
     private static final int HOTBAR_SCREEN_OFFSET = 36;
-    private static final int HOTBAR_SIZE = 9;
-    /** 玩家背包界面里四个护甲槽：头 5 / 胸 6 / 腿 7 / 脚 8（IPN 的 WatchIds 就是这么写死的）。 */
+    /** 玩家背包界面里四个护甲槽：头 5 / 胸 6 / 腿 7 / 脚 8（IPN 的 WatchIds 这么写死）。 */
     private static final int ARMOR_MIN_ID = 5;
     private static final int ARMOR_MAX_ID = 8;
 
@@ -38,7 +38,7 @@ public final class IpnCompat {
      * @param hotbarIndex 快捷栏序号 0..8；只在该格是当前选中格、且刚刚被换空时才有意义
      */
     public static void keepMainHand(int hotbarIndex) {
-        if (hotbarIndex >= 0 && hotbarIndex < HOTBAR_SIZE) {
+        if (PlayerInventory.isValidHotbarIndex(hotbarIndex)) {
             keep(HOTBAR_SCREEN_OFFSET + hotbarIndex);
         }
     }

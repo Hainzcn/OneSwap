@@ -101,7 +101,6 @@
   "oneswap.gui.cancel": "取消",
   "oneswap.gui.resetDefaults": "恢复默认",
   "oneswap.gui.resetDefaults.tip": "恢复该名单的默认条目\n点「保存」后生效",
-  "oneswap.gui.bottomStat": "共 %1$s 项 · 启用 %2$s",
   "oneswap.gui.reset": "重置",
   "oneswap.gui.reset.tip": "恢复默认值",
   "oneswap.gui.maceSwap": "启用重锤秒切",

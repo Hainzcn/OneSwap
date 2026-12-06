@@ -8,10 +8,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 /**
  * 读写原版「快捷栏上方的物品名」那两个私有字段。
  *
- * <p>{@code InGameHud#tick} 每 tick 把 {@code currentStack} 对齐到<b>当前选中的快捷栏格</b>，
- * 一旦发现和 {@code currentStack} 不是同一件（按物品+名字比），就把 {@code heldItemTooltipFade}
- * 重置成「通知时长」并在 {@code renderHeldItemTooltip} 里把名字画在快捷栏上方。想让别的东西
- * 借这套渲染露一次名字，只能在这两个字段上做文章——见 {@code ItemNameOverlay}。</p>
+ * <p>{@code InGameHud#tick} 每 tick 把 {@code currentStack} 对齐到当前选中格，发现不同就重置
+ * {@code heldItemTooltipFade} 并画出名字。想借这套渲染露一次别的物品，只能改这两个字段——
+ * 见 {@code ItemNameOverlay}。</p>
  */
 @Mixin(InGameHud.class)
 public interface InGameHudAccessor {

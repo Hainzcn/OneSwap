@@ -93,120 +93,60 @@ public final class OneSwapConfig {
     /**
      * 快捷栏没有长矛时，允许把主背包里的长矛交换上来完成秒切。
      *
-     * <p>与 {@link #inventoryMaceSwap} 同一个思路：会产生真实的物品移动，因此攻击结束
-     * （前刺包发出）后立刻原路换回，<b>不受</b> {@link #spearReturnDelayMs} 与抖动设置影响。
-     * 选中格在换出前是空手时也能正确换回（换回那一步允许空栈）。</p>
+     * <p>会产生真实的物品移动，因此前刺包发出后立刻原路换回，不受回切延迟与抖动影响。</p>
      */
     public boolean inventorySpearSwap = true;
 
     /**
-     * 手持剑/斧时，按住右键进入「预备」状态：主手临时换成空手，松开右键换回原武器。
+     * 手持剑/斧时按住右键进入「预备」：主手临时换成空手，松开换回原武器。
      *
-     * <p>预备期间玩家自己按左键就是一次突进——那时手上真的是空手，{@code ATTACK_SPEED} 已经
-     * 跨 tick 刷成 4.0，原版蓄力门禁自然只要求 5 tick，不需要任何同 tick 偷换手的技巧。
-     * 剑/斧同时在默认黑名单里，所以右键预备是它们唯一的突进入口。</p>
-     *
-     * <p>副手攥着盾牌/弓/食物时会让路（那些物品的右键要用），准星对着方块时也不抢。
-     * 判定细节见 {@link com.oneswap.core.SwapController}。</p>
+     * <p>预备期间左键就是一次突进——手上真的是空手，原版蓄力门禁只要求 5 tick。
+     * 剑/斧在默认黑名单里，所以右键预备是它们唯一的突进入口；副手有右键用途或准星对着
+     * 方块时让路，见 {@link com.oneswap.core.SwapController}。</p>
      */
     public boolean spearRightClick = true;
 
     /**
-     * 滑翔烟花护航：滑翔中手持剑/斧按住右键，副手临时换成烟花火箭并按飞行时间续发。
+     * 滑翔烟花护航：滑翔中手持剑/斧按住右键，副手临时换成烟花并按飞行时间续发。
      *
-     * <p>开启后这个状态下的右键不再走 {@link #spearRightClick} 的「预备换空手」——右手空了
-     * 副手就用不上，烟花一发也发不出去。间隔取烟花自己的飞行时间（1/2/3 秒），松开右键把
-     * 副手原物换回来。细则见 {@link com.oneswap.core.GlideFirework}。</p>
+     * <p>开启后这个状态下的右键不再走 {@link #spearRightClick} 的预备。间隔取烟花自己的
+     * 飞行时间，松开右键把副手原物换回，见 {@link com.oneswap.core.GlideFirework}。</p>
      */
     public boolean glideFirework = true;
 
-    /**
-     * 鞘翅起跳助推：起飞会话开始时附带的烟花护航。
-     *
-     * <p>现在由 F 键起飞流程驱动：长按 F 起跳、展翼后副手换烟花，按住就一直按飞行时间续发。
-     * 关掉它不影响起飞本身，只是不碰副手。</p>
-     */
+    /** 起飞流程附带的烟花护航。关掉不影响起跳与展翼，只是不碰副手。 */
     public boolean glideBoost = true;
 
     /**
-     * F 键一键起飞（默认按键 F）：点按穿上鞘翅，长按直接起跳、展翼并接烟花护航。
+     * F 键一键起飞：点按穿上鞘翅，长按起跳、展翼并接烟花护航。
      *
-     * <p>「点按 / 长按」只决定收尾，不决定起点：按下那一下先把鞘翅穿好，只有起跳要等
-     * {@link #takeoffHoldMs}；起飞之后按 {@link #takeoffMinEscortMs} 决定松手还续发多久
-     * （默认 0，松手即收）。</p>
-     *
-     * <p>起跳那一下往 {@code PlayerInput} 注入一 tick 的 jump，之后不再模拟「双击空格」——
-     * 创造模式的飞行开关也盯着 jump 上升沿，第二次按下会把玩家切成悬停而不是滑翔。展翼改为
-     * 到跳跃顶点时按原版路径发 {@code START_FALL_FLYING}；顶点由竖直速度转负判定，
-     * 细则见 {@link com.oneswap.core.TakeoffSequence}。</p>
+     * <p>点按与长按只决定收尾，起点永远是「先穿好鞘翅」；起跳与展翼由
+     * {@link com.oneswap.core.TakeoffSequence} 按原版跳跃物理推进。</p>
      */
     public boolean takeoff = true;
 
-    /**
-     * 长按判定（毫秒）：按住超过这个时间才起跳，短按只负责穿鞘翅。
-     *
-     * <p>这是起飞链条上唯一的人为等待——后面的展翼时刻由物理决定（跳跃顶点 300ms），
-     * 不能压。所以手感迟钝时优先调这一项：1 tick = 50ms，默认 150ms（3 tick），
-     * 最低 50ms（1 tick，此时点按基本等同于起跳，只穿鞘翅要用 R 之外的时机留神）。</p>
-     */
+    /** 长按判定（毫秒）：按住超过这个时间才起跳，短按只穿鞘翅。1 tick = 50ms。 */
     public int takeoffHoldMs = 150;
 
-    /**
-     * 起跳后到展翼的最短延时（毫秒），默认 300ms。
-     *
-     * <p>原版跳跃初速 0.42 格/tick、重力 0.08、阻力 0.98，第 6 tick 到达顶点
-     * （累计 1.25 格），正好 300ms。在顶点展翼可以吃满这段高度；更早展翼会把上升速度
-     * 直接吃掉，等于把高度砍掉小半。这里只是下限——真正的展翼时机还要等竖直速度转负，
-     * 所以跳跃强化、从高处跳下都会自动顺延到各自的顶点。</p>
-     *
-     * <p>只约束「从地面起跳」那一段。流程从空中接管时（下落中按 F、走下悬崖、脱离载具）
-     * 没有本模组注入的上升段，不等这个下限。</p>
-     */
+    /** 起跳后到展翼的最短延时（毫秒），默认 300ms，即原版跳跃顶点。只约束从地面起跳那一段。 */
     public int takeoffDeployMs = 300;
 
-    /**
-     * 起跳后最短护航（毫秒）：默认 0，松手即收。
-     *
-     * <p>曾经默认 1 秒，用来保证「点按起飞」也能真正飞出去。现在点按只穿鞘翅、起跳本身
-     * 就要按住过门槛，展翼之后有没有这一段只影响手感，不影响能不能飞；而飞行途中按 F
-     * 又完全是按住式护航，两者统一成「松手就还副手」更跟手。需要离地保障的场合再往上调。</p>
-     */
+    /** 起跳后最短护航（毫秒）：默认 0，松手即收。 */
     public int takeoffMinEscortMs = 0;
 
-    /**
-     * 风弹一键投掷（默认按键 C）：按一下把快捷栏里的风弹朝脚下丢出去，把自己弹起来。
-     *
-     * <p>两次使用场景是同一个动作的两头——站在地上弹起来接鞘翅，或者从高处掉下来时补一发
-     * 拉出砸击需要的跌距。投掷前后会自动切槽并切回，细则见
-     * {@link com.oneswap.core.WindChargeThrow}。</p>
-     */
+    /** 风弹一键投掷（默认按键 C）：切到快捷栏风弹、朝配置角度投出，再切回原槽。 */
     public boolean windChargeThrow = true;
 
     /**
-     * 投掷模式：手动 / 自动。
-     *
-     * <p><b>手动</b>只负责切到风弹并按下右键，投掷角度由玩家自己的视角决定；
-     * <b>自动</b>不改视角，把交互包里的俯角改写成 {@link #windChargeAimPitch}——
-     * 效果相当于「玩家低头扔了一发」，但镜头纹丝不动。两者的实现路径见
-     * {@link com.oneswap.config.WindChargeMode} 与 {@link com.oneswap.core.WindChargeThrow}。</p>
+     * 投掷模式：手动用玩家视角，自动只改写本次交互包的俯角为 {@link #windChargeAimPitch}，
+     * 两者都不动镜头。
      */
     public WindChargeMode windChargeMode = WindChargeMode.AUTO;
 
-    /**
-     * 自动模式的投掷俯角，单位度，取值 0–90。
-     *
-     * <p>90 是正下方：风弹从眼高（约 1.62 格）笔直砸到脚边，爆炸中心几乎就在脚下，
-     * 推力全部变成向上的速度，这是弹得最高的一档。往小调会让风弹落在身前一点——
-     * 水平分量变大、垂直分量变小，适合「往前上方顶」而不是「原地拔高」。</p>
-     */
+    /** 自动模式的投掷俯角，单位度。90 是正下方，推力全部向上。 */
     public int windChargeAimPitch = 90;
 
-    /**
-     * 投掷后是否切回原来那一格。
-     *
-     * <p>默认切回：投掷只是手段，弹起来之后玩家要么按空格接滑翔、要么左键砸下去，
-     * 手上该是他自己的剑 / 锤。关掉的话会停在风弹那一格上，方便连投。</p>
-     */
+    /** 投掷后是否切回原来那一格。关掉会停在风弹那一格，方便连投。 */
     public boolean windChargeReturnSlot = true;
 
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
@@ -297,47 +237,38 @@ public final class OneSwapConfig {
                 : DEFAULT_SPEAR_BLACKLIST);
     }
 
-    /** 当前生效的名单（只读视图用）。 */
+    /** 当前生效的名单。{@link #normalize()} 保证两份名单都不为 null。 */
     public List<String> activeSpearFilter() {
-        List<String> list = this.spearFilterMode == SpearFilterMode.WHITELIST ? this.spearWhitelist : this.spearBlacklist;
-        return list != null ? list : List.of();
+        return this.spearFilterMode == SpearFilterMode.WHITELIST ? this.spearWhitelist : this.spearBlacklist;
     }
 
-    /** 判定“正在下落”所需的最小跌落高度，同时用于触发门禁与锤子状态判定。 */
+    /** 判定「正在下落」所需的最小跌落高度。 */
     public double fallThreshold = 1.5;
 
-    /** 高空判定阈值；低空优先风爆连击，达到阈值后按实际伤害选择。 */
+    /** 高空判定阈值：低于它优先风爆连击，达到后按实际伤害选择。 */
     public double highFallThreshold = 3.0;
 
     /** 启用群怪感知后，围攻时优先风爆滞空；关闭时不维护威胁状态。 */
     public boolean crowdAwareness = true;
 
-    /** 群怪判定的半径（格）。以玩家碰撞箱为中心，水平垂直同距。 */
+    /** 群怪判定的半径（格），以玩家碰撞箱为中心。 */
     public double crowdRadius = 8.0;
 
     /** 群怪判定的阈值：半径内敌对生物数达到这个值就算身处怪群。 */
     public int crowdThreshold = 2;
 
     /**
-     * 玩家敌友自动区分，<b>默认关闭</b>。
+     * 玩家敌友自动区分，默认关闭。
      *
-     * <p>打开后靠原版 {@code EntityDamageS2CPacket} 记账：从第一次被某个玩家打开始算一分钟窗口，
-     * 窗口内累计被打掉超过 5 点血就判为敌对，敌对维持一分钟，期间再挨打就续期。</p>
-     *
-     * <p>口径是「实际掉血」，护甲/抗性/保护都会让它小于原始伤害，所以高防御时要多挨几下才够阈值。
-     * 队友误伤无法分辨——客户端拿不到队伍信息，只能靠阈值和自动赦免兜住，所以默认不开。</p>
+     * <p>靠原版伤害包记账：一分钟窗口内被某个玩家打掉超过 5 点血就判为敌对，维持一分钟，
+     * 期间再挨打就续期。客户端拿不到队伍信息，队友误伤无法分辨。</p>
      */
     public boolean hostilePlayerTracking = false;
 
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
     public boolean stopUsingItemOnSwap = true;
 
-    /**
-     * 鞘翅快捷切换（默认按键 R）：按下就把胸甲槽里的东西和背包里的另一半对调。
-     *
-     * <p>穿着鞘翅换胸甲、穿着胸甲换鞘翅、什么都没穿时直接穿鞘翅。只在没有任何界面
-     * （背包、箱子、村民交易……）时才响应，详见 {@link com.oneswap.core.ElytraSwapper}。</p>
-     */
+    /** 鞘翅快捷切换（默认按键 R）：穿着鞘翅换胸甲、穿着胸甲换鞘翅。 */
     public boolean elytraSwap = true;
 
     /** 快捷栏提示。 */
@@ -354,83 +285,29 @@ public final class OneSwapConfig {
     }
 
     /**
-     * 一份全默认值的配置，供界面的「重置」按钮取默认值用。
-     *
-     * <p>新实例、不读盘、不写盘，也不影响 {@link #get()} 的单例。</p>
+     * 一份全默认值的配置，供设置页逐行取默认值用。新实例、不读盘、不写盘。
      */
     public static OneSwapConfig defaults() {
         return new OneSwapConfig();
     }
 
     /**
-     * 把当前配置整份恢复成默认值（配置界面的「恢复默认」按钮）。
+     * 整份恢复默认：替换单例（设置页的「恢复默认」按钮）。
      *
-     * <p>逐字段赋值而不是换单例：界面和其它地方都持有 {@code OneSwapConfig.get()} 的引用，
-     * 换实例会让它们指向旧对象，名单列表的引用也会失联。这里只改内容，引用不动。</p>
+     * <p>调用方都通过 {@link #get()} 取配置，下一帧自然读到新实例；设置页在重置后重建控件，
+     * 不会留下旧引用。</p>
      */
-    public void resetToDefaults() {
-        copyFrom(new OneSwapConfig());
+    public static void resetToDefaults() {
+        instance = new OneSwapConfig();
     }
 
     /**
      * 是否与默认值有出入，用于决定「恢复默认」按钮亮不亮。
      *
-     * <p>直接比对两边的序列化结果，省得以后每加一个字段都要手动补一条比较。</p>
+     * <p>直接比对两边的序列化结果，新增字段不需要补比较。</p>
      */
     public boolean isModified() {
         return !GSON.toJson(this).equals(GSON.toJson(new OneSwapConfig()));
-    }
-
-    private void copyFrom(OneSwapConfig other) {
-        this.enabled = other.enabled;
-        this.maceSwap = other.maceSwap;
-        this.swordToMace = other.swordToMace;
-        this.axeToMace = other.axeToMace;
-        this.maceToSword = other.maceToSword;
-        this.maceToAxe = other.maceToAxe;
-        this.returnDelayMs = other.returnDelayMs;
-        this.randomizeDelay = other.randomizeDelay;
-        this.minDelayMs = other.minDelayMs;
-        this.maxDelayMs = other.maxDelayMs;
-        this.returnDelayTicks = other.returnDelayTicks;
-        this.minDelayTicks = other.minDelayTicks;
-        this.maxDelayTicks = other.maxDelayTicks;
-        this.onlySwapWhenFalling = other.onlySwapWhenFalling;
-        this.inventoryMaceSwap = other.inventoryMaceSwap;
-        this.preferHotbarMace = other.preferHotbarMace;
-        this.spearSwap = other.spearSwap;
-        this.inventorySpearSwap = other.inventorySpearSwap;
-        this.spearRightClick = other.spearRightClick;
-        this.glideFirework = other.glideFirework;
-        this.glideBoost = other.glideBoost;
-        this.takeoff = other.takeoff;
-        this.takeoffHoldMs = other.takeoffHoldMs;
-        this.takeoffMinEscortMs = other.takeoffMinEscortMs;
-        this.takeoffDeployMs = other.takeoffDeployMs;
-        this.windChargeThrow = other.windChargeThrow;
-        this.windChargeMode = other.windChargeMode;
-        this.windChargeAimPitch = other.windChargeAimPitch;
-        this.windChargeReturnSlot = other.windChargeReturnSlot;
-        this.spearReturnDelayMs = other.spearReturnDelayMs;
-        this.spearRandomizeDelay = other.spearRandomizeDelay;
-        this.spearMinDelayMs = other.spearMinDelayMs;
-        this.spearMaxDelayMs = other.spearMaxDelayMs;
-        this.spearResetLungeCooldown = other.spearResetLungeCooldown;
-        this.spearLungeIntervalMs = other.spearLungeIntervalMs;
-        this.spearFilterMode = other.spearFilterMode;
-        this.spearBlacklist = new ArrayList<>(other.spearBlacklist);
-        this.spearWhitelist = new ArrayList<>(other.spearWhitelist);
-        this.filterDefaultsVersion = other.filterDefaultsVersion;
-        this.elytraDefaultsVersion = other.elytraDefaultsVersion;
-        this.fallThreshold = other.fallThreshold;
-        this.highFallThreshold = other.highFallThreshold;
-        this.crowdAwareness = other.crowdAwareness;
-        this.crowdRadius = other.crowdRadius;
-        this.crowdThreshold = other.crowdThreshold;
-        this.hostilePlayerTracking = other.hostilePlayerTracking;
-        this.stopUsingItemOnSwap = other.stopUsingItemOnSwap;
-        this.elytraSwap = other.elytraSwap;
-        this.showToggleMessage = other.showToggleMessage;
     }
 
     public static Path path() {
@@ -459,14 +336,6 @@ public final class OneSwapConfig {
         int lo = Math.min(min, max);
         int hi = Math.max(min, max);
         return lo == hi ? lo : (int) ThreadLocalRandom.current().nextLong(lo, (long) hi + 1);
-    }
-
-    public double effectiveFallThreshold() {
-        return fallThreshold > 0.0 ? fallThreshold : 1.5;
-    }
-
-    public double effectiveHighFallThreshold() {
-        return Math.max(highFallThreshold, effectiveFallThreshold());
     }
 
     /**
@@ -504,7 +373,6 @@ public final class OneSwapConfig {
      *
      * <p>Gson 对「文件里没有的字段」会保留字段初始值，但显式写成 {@code null} 时会被置空，
      * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
-     *
      */
     private void normalize() {
         if (this.spearFilterMode == null) {
@@ -538,6 +406,8 @@ public final class OneSwapConfig {
         if (!Double.isFinite(highFallThreshold) || highFallThreshold < 0.0) {
             highFallThreshold = 3.0;
         }
+        // 高空阈值不得低于下落阈值，否则中间那档永远够不着
+        highFallThreshold = Math.max(highFallThreshold, fallThreshold);
         if (!Double.isFinite(crowdRadius) || crowdRadius <= 0.0) {
             crowdRadius = 8.0;
         }

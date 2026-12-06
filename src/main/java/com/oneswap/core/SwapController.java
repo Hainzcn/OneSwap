@@ -23,13 +23,14 @@ import java.util.function.BooleanSupplier;
 public final class SwapController {
     private static final SwapController INSTANCE = new SwapController();
 
+    /** 右键预备：主手空出的槽由 {@code hold} 占着，{@code stash} 非空表示借用了主背包。 */
     private record SpearPrep(int origin, int heldSlot, HotbarSwap stash) {
     }
 
-    private record MaceCandidate(ClientPlayerEntity player, Entity target, int slot, ItemStack stack) {
+    /** 本次输入内锁定的锤位，避免评分跑两遍。 */
+    private record MaceCandidate(ClientPlayerEntity player, Entity target, int slot) {
         boolean matches(ClientPlayerEntity player, Entity target) {
-            return this.player == player && this.target == target
-                    && ItemStack.areEqual(stack, player.getInventory().getStack(slot));
+            return this.player == player && this.target == target;
         }
     }
 
@@ -50,17 +51,18 @@ public final class SwapController {
         return INSTANCE;
     }
 
+    /** 返回值决定这一下左键是否继续交给原版。 */
     public boolean onAttackInput(MinecraftClient mc, BooleanSupplier vanilla) {
         updateContext(mc);
-        MaceCandidate previous = maceCandidate;
-        maceCandidate = null;
         try {
             return (mc.player == null || !tryLunge(mc, mc.player)) && vanilla.getAsBoolean();
         } finally {
-            maceCandidate = previous;
+            // 候选只在本次输入内有效；vanilla 没走到 attackEntity 时不能留给下一次
+            maceCandidate = null;
         }
     }
 
+    /** 返回值决定这一下右键是否继续交给原版。 */
     public boolean onUseInput(MinecraftClient mc) {
         updateContext(mc);
         ClientPlayerEntity player = mc.player;
@@ -78,9 +80,8 @@ public final class SwapController {
         if (fireworkTakesPrecedence && WeaponScanner.kindOf(player.getMainHandStack()).isSwordOrAxe()) {
             return fireworks.onRightClick(mc, player);
         }
-
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.spearRightClick || !canUseSpear(mc, player, cfg) || fireworkTakesPrecedence) {
+        if (fireworkTakesPrecedence || !cfg.spearRightClick || !canUseSpear(mc, player, cfg)) {
             return false;
         }
         ReturnScheduler.Owner owner = ReturnScheduler.pendingOwner(player);
@@ -130,39 +131,6 @@ public final class SwapController {
         return fireLunge(mc, player, cfg, current, spear, reset);
     }
 
-    private boolean armEmptyHand(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
-        PlayerInventory inventory = player.getInventory();
-        int origin = inventory.getSelectedSlot();
-        if (spearPrep != null) {
-            if (origin == spearPrep.heldSlot()) {
-                return true;
-            }
-            if (!disarm(mc, player)) {
-                return false;
-            }
-        }
-        if (mc.crosshairTarget.getType() == HitResult.Type.BLOCK
-                || player.getOffHandStack().getUseAction() != UseAction.NONE
-                || !WeaponScanner.kindOf(player.getMainHandStack()).isSwordOrAxe()
-                || WeaponScanner.findSpear(inventory, cfg.inventorySpearSwap) < 0) {
-            return false;
-        }
-        // 优先只改选中格，快捷栏无合适物品时才借用主背包。
-        int hold = WeaponScanner.findNeutralHotbarSlot(inventory, origin);
-        if (hold >= 0 && SlotSwitcher.switchTo(mc, player, hold)) {
-            spearPrep = new SpearPrep(origin, hold, null);
-            return true;
-        }
-        int stashSlot = WeaponScanner.findSpearPrepStorageSlot(inventory);
-        HotbarSwap stash = stashSlot < 0 ? null
-                : InventorySwapper.temporarilySwapHotbar(mc, player, stashSlot, origin);
-        if (stash == null) {
-            return false;
-        }
-        spearPrep = new SpearPrep(origin, origin, stash);
-        return true;
-    }
-
     private boolean lungeReady(OneSwapConfig cfg) {
         return lastLungeNanos == null || System.nanoTime() - lastLungeNanos
                 >= TimeUnit.MILLISECONDS.toNanos(cfg.spearLungeIntervalMs);
@@ -172,8 +140,7 @@ public final class SwapController {
                               int origin, int spear, boolean reset) {
         PlayerInventory inventory = player.getInventory();
         HotbarSwap stash = null;
-        boolean fromHotbar = PlayerInventory.isValidHotbarIndex(spear);
-        if (fromHotbar) {
+        if (PlayerInventory.isValidHotbarIndex(spear)) {
             if (!SlotSwitcher.switchTo(mc, player, spear)) {
                 return false;
             }
@@ -187,29 +154,36 @@ public final class SwapController {
             }
         }
 
-        PiercingWeaponComponent piercing = player.getMainHandStack().get(DataComponentTypes.PIERCING_WEAPON);
         boolean fired = false;
         try {
+            PiercingWeaponComponent piercing = player.getMainHandStack().get(DataComponentTypes.PIERCING_WEAPON);
             if (piercing != null) {
                 stabOnce(mc, player, piercing, reset);
                 fired = true;
             }
             return fired;
         } finally {
-            if (stash != null) {
-                finishInventorySwap(mc, player, stash);
-                SlotSwitcher.switchTo(mc, player, origin);
-            } else {
-                int delay = fired && spearPrep == null ? cfg.spearEffectiveDelayMs() : 0;
-                returnSelection(mc, player, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
-            }
+            restoreAfterLunge(mc, player, cfg, stash, spear, origin, fired);
         }
     }
 
+    /** 前刺用的长矛在手上只停留这一次调用；主背包借位必须立刻换回，快捷栏切换按配置延迟。 */
+    private void restoreAfterLunge(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg,
+                                   HotbarSwap stash, int spear, int origin, boolean fired) {
+        if (stash != null) {
+            finishInventorySwap(mc, player, stash);
+            SlotSwitcher.switchTo(mc, player, origin);
+            return;
+        }
+        int delay = fired && spearPrep == null ? cfg.spearEffectiveDelayMs() : 0;
+        returnSelection(mc, player, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
+    }
+
+    /** 突进是长矛的动作，不该占用手上剑/斧的蓄力，所以攻击前后把原版计时还回去。 */
     private void stabOnce(MinecraftClient mc, ClientPlayerEntity player, PiercingWeaponComponent piercing,
                           boolean reset) {
         LivingEntityAccessor accessor = (LivingEntityAccessor) player;
-        int savedTicks = reset ? accessor.oneswap$getTicksSinceLastAttack() : 0;
+        int savedTicks = reset ? accessor.oneswap$getTicksSinceLastAttack() : -1;
         try {
             mc.interactionManager.attackWithPiercingWeapon(piercing);
             lastLungeNanos = System.nanoTime();
@@ -226,12 +200,11 @@ public final class SwapController {
             return false;
         }
         Entity target = hit.getEntity();
-        PlayerInventory inventory = player.getInventory();
-        int slot = WeaponScanner.findMaceForSwap(player, inventory, cfg, target);
+        int slot = MaceEvaluator.findSlot(player, player.getInventory(), cfg, target);
         if (slot < 0) {
             return false;
         }
-        maceCandidate = new MaceCandidate(player, target, slot, inventory.getStack(slot).copy());
+        maceCandidate = new MaceCandidate(player, target, slot);
         return true;
     }
 
@@ -270,7 +243,7 @@ public final class SwapController {
         PlayerInventory inventory = player.getInventory();
         int origin = inventory.getSelectedSlot();
         int slot = candidate != null && candidate.matches(player, target) ? candidate.slot()
-                : WeaponScanner.findMaceForSwap(player, inventory, cfg, target);
+                : MaceEvaluator.findSlot(player, inventory, cfg, target);
         if (slot < 0) {
             return null;
         }
@@ -314,17 +287,20 @@ public final class SwapController {
         if (pendingInventoryReturn != null && pendingInventoryReturn.finish(mc, player)) {
             pendingInventoryReturn = null;
         }
-        if (spearPrep == null) {
+        SpearPrep prep = spearPrep;
+        if (prep == null) {
             return;
         }
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.enabled || !cfg.spearSwap || !cfg.spearRightClick || !player.isAlive()
-                || !mc.options.useKey.isPressed() || GlideFirework.reservesUseKey(player)
-                || player.getInventory().getSelectedSlot() != spearPrep.heldSlot()) {
+        boolean prepStillValid = cfg.enabled && cfg.spearSwap && cfg.spearRightClick && player.isAlive()
+                && mc.options.useKey.isPressed() && !GlideFirework.reservesUseKey(player)
+                && player.getInventory().getSelectedSlot() == prep.heldSlot();
+        if (!prepStillValid) {
             disarm(mc, player);
         }
     }
 
+    /** 收起右键预备。返回 false 表示这一下还不能收（背包换位未结算），调用方应让位给原版。 */
     private boolean disarm(MinecraftClient mc, ClientPlayerEntity player) {
         SpearPrep prep = spearPrep;
         if (prep == null) {
@@ -343,6 +319,44 @@ public final class SwapController {
             }
         }
         spearPrep = null;
+        return true;
+    }
+
+    /** 右键预备的前置：准星不在方块上、副手没有右键用途、主手是剑/斧、背包里有长矛。 */
+    private boolean canArm(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
+        return mc.crosshairTarget.getType() != HitResult.Type.BLOCK
+                && player.getOffHandStack().getUseAction() == UseAction.NONE
+                && WeaponScanner.kindOf(player.getMainHandStack()).isSwordOrAxe()
+                && WeaponScanner.findSpear(player.getInventory(), cfg.inventorySpearSwap) >= 0;
+    }
+
+    private boolean armEmptyHand(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
+        PlayerInventory inventory = player.getInventory();
+        int origin = inventory.getSelectedSlot();
+        if (spearPrep != null) {
+            if (origin == spearPrep.heldSlot()) {
+                return true;
+            }
+            if (!disarm(mc, player)) {
+                return false;
+            }
+        }
+        if (!canArm(mc, player, cfg)) {
+            return false;
+        }
+        // 优先只改选中格，快捷栏无合适物品时才借用主背包
+        int hold = WeaponScanner.findNeutralHotbarSlot(inventory, origin);
+        if (hold >= 0 && SlotSwitcher.switchTo(mc, player, hold)) {
+            spearPrep = new SpearPrep(origin, hold, null);
+            return true;
+        }
+        int stashSlot = WeaponScanner.findSpearPrepStorageSlot(inventory);
+        HotbarSwap stash = stashSlot < 0 ? null
+                : InventorySwapper.temporarilySwapHotbar(mc, player, stashSlot, origin);
+        if (stash == null) {
+            return false;
+        }
+        spearPrep = new SpearPrep(origin, origin, stash);
         return true;
     }
 
