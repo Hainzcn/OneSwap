@@ -5,7 +5,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 ## 功能导航
 
 - [重锤与长矛秒切](combat-swap.md)：攻击分派、武器选择、触发名单和回切。
-- [鞘翅烟花助推与护航](fireworks.md)：右键滑翔护航、长按鞘翅键起跳助推及副手恢复。
+- [鞘翅烟花助推与护航](fireworks.md)：右键滑翔护航、F 键一键起飞及副手恢复。
 - [鞘翅切换与风弹投掷](elytra-wind-charge.md)：胸甲槽交换、自动/手动俯角和发包方式。
 - [设置与触发名单](configuration.md)：按键、设置页、配置文件及名单语法。
 - [背包操作与兼容边界](inventory-compat.md)：槽位协议、光标恢复及 IPN 自动补充兼容。
@@ -16,7 +16,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 |---|---|---|
 | 客户端接入 | 注册按键、tick 与断线事件 | `OneSwapClient` |
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑 | `SwapController`、各 mixin |
-| 功能策略 | 搜索武器、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`WindChargeThrow` |
+| 功能策略 | 搜索武器、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`WindChargeThrow` |
 | 状态与协议 | 同步快捷栏、执行背包槽操作、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`ReturnScheduler`、`CursorGuard` |
 | 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen` |
 

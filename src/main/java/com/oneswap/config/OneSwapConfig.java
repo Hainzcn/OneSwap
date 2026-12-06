@@ -121,16 +121,57 @@ public final class OneSwapConfig {
     public boolean glideFirework = true;
 
     /**
-     * 鞘翅起跳助推：穿着鞘翅站在地面（或正在上升）时长按鞘翅键，副手先换好烟花并持续右键使用，
-     * 一跳起来滑翔就能立刻吃到推力，第一发打出去之后按烟花的飞行时间续发。
+     * 鞘翅起跳助推：起飞会话开始时附带的烟花护航。
      *
-     * <p>为什么要提前：从起跳到滑翔再到打出一发，手动操作总有半秒以上的空档，这段正是高度掉得
-     * 最快的时段。这里把「副手换烟花」和「按住右键」都提前到起跳之前完成，玩家只需要跳、按空格。</p>
-     *
-     * <p>长按判定见 {@link com.oneswap.core.GlideFirework}：要按住约 0.4 秒才进入助推，
-     * 免得每次换鞘翅（同一个键）都顺带动一下副手。松开鞘翅键立刻把副手原物换回来。</p>
+     * <p>现在由 F 键起飞流程驱动：长按 F 起跳、展翼后副手换烟花，按住就一直按飞行时间续发。
+     * 关掉它不影响起飞本身，只是不碰副手。</p>
      */
     public boolean glideBoost = true;
+
+    /**
+     * F 键一键起飞（默认按键 F）：点按穿上鞘翅，长按直接起跳、展翼并接烟花护航。
+     *
+     * <p>「点按 / 长按」只决定收尾，不决定起点：按下那一下先把鞘翅穿好，只有起跳要等
+     * {@link #takeoffHoldMs}；起飞之后按 {@link #takeoffMinEscortMs} 决定松手还续发多久
+     * （默认 0，松手即收）。</p>
+     *
+     * <p>起跳那一下往 {@code PlayerInput} 注入一 tick 的 jump，之后不再模拟「双击空格」——
+     * 创造模式的飞行开关也盯着 jump 上升沿，第二次按下会把玩家切成悬停而不是滑翔。展翼改为
+     * 到跳跃顶点时按原版路径发 {@code START_FALL_FLYING}；顶点由竖直速度转负判定，
+     * 细则见 {@link com.oneswap.core.TakeoffSequence}。</p>
+     */
+    public boolean takeoff = true;
+
+    /**
+     * 长按判定（毫秒）：按住超过这个时间才起跳，短按只负责穿鞘翅。
+     *
+     * <p>这是起飞链条上唯一的人为等待——后面的展翼时刻由物理决定（跳跃顶点 300ms），
+     * 不能压。所以手感迟钝时优先调这一项：1 tick = 50ms，默认 150ms（3 tick），
+     * 最低 50ms（1 tick，此时点按基本等同于起跳，只穿鞘翅要用 R 之外的时机留神）。</p>
+     */
+    public int takeoffHoldMs = 150;
+
+    /**
+     * 起跳后到展翼的最短延时（毫秒），默认 300ms。
+     *
+     * <p>原版跳跃初速 0.42 格/tick、重力 0.08、阻力 0.98，第 6 tick 到达顶点
+     * （累计 1.25 格），正好 300ms。在顶点展翼可以吃满这段高度；更早展翼会把上升速度
+     * 直接吃掉，等于把高度砍掉小半。这里只是下限——真正的展翼时机还要等竖直速度转负，
+     * 所以跳跃强化、从高处跳下都会自动顺延到各自的顶点。</p>
+     *
+     * <p>只约束「从地面起跳」那一段。流程从空中接管时（下落中按 F、走下悬崖、脱离载具）
+     * 没有本模组注入的上升段，不等这个下限。</p>
+     */
+    public int takeoffDeployMs = 300;
+
+    /**
+     * 起跳后最短护航（毫秒）：默认 0，松手即收。
+     *
+     * <p>曾经默认 1 秒，用来保证「点按起飞」也能真正飞出去。现在点按只穿鞘翅、起跳本身
+     * 就要按住过门槛，展翼之后有没有这一段只影响手感，不影响能不能飞；而飞行途中按 F
+     * 又完全是按住式护航，两者统一成「松手就还副手」更跟手。需要离地保障的场合再往上调。</p>
+     */
+    public int takeoffMinEscortMs = 0;
 
     /**
      * 风弹一键投掷（默认按键 C）：按一下把快捷栏里的风弹朝脚下丢出去，把自己弹起来。
@@ -221,6 +262,29 @@ public final class OneSwapConfig {
      * 补完写回 4——之后玩家自己改的条目不会被每次启动又改回去。</p>
      */
     public int filterDefaultsVersion = FILTER_DEFAULTS_VERSION;
+
+    /**
+     * 鞘翅相关默认值的版本。
+     *
+     * <p>1 = 「起跳后最短护航」由 1000 ms 改为 0（松手即收）；
+     * 2 = 「起飞长按判定」由 250 ms 改为 150 ms（3 tick，原来按下到起跳要等 5 tick）。</p>
+     */
+    public static final int ELYTRA_DEFAULTS_VERSION = 2;
+
+    /** 旧版「起跳后最短护航」的默认值，迁移时用来区分「没改过」和「手动设过」。 */
+    private static final int LEGACY_TAKEOFF_ESCORT_MS = 1000;
+
+    /** 旧版「起飞长按判定」的默认值，同上。 */
+    private static final int LEGACY_TAKEOFF_HOLD_MS = 250;
+
+    /**
+     * 鞘翅默认值的版本号，只用来做一次性的迁移。
+     *
+     * <p>旧配置文件里没有这个字段，加载时按「原始 JSON 里有没有它」判断要不要补。补的时候
+     * 只把仍然是旧默认值（1000 ms）的那一份归零——玩家自己调过的数值保留，之后也不会每次
+     * 启动又被改回去。</p>
+     */
+    public int elytraDefaultsVersion = ELYTRA_DEFAULTS_VERSION;
 
     /**
      * 某个模式的默认条目（副本，调用方随便改）。
@@ -339,6 +403,10 @@ public final class OneSwapConfig {
         this.spearRightClick = other.spearRightClick;
         this.glideFirework = other.glideFirework;
         this.glideBoost = other.glideBoost;
+        this.takeoff = other.takeoff;
+        this.takeoffHoldMs = other.takeoffHoldMs;
+        this.takeoffMinEscortMs = other.takeoffMinEscortMs;
+        this.takeoffDeployMs = other.takeoffDeployMs;
         this.windChargeThrow = other.windChargeThrow;
         this.windChargeMode = other.windChargeMode;
         this.windChargeAimPitch = other.windChargeAimPitch;
@@ -353,6 +421,7 @@ public final class OneSwapConfig {
         this.spearBlacklist = new ArrayList<>(other.spearBlacklist);
         this.spearWhitelist = new ArrayList<>(other.spearWhitelist);
         this.filterDefaultsVersion = other.filterDefaultsVersion;
+        this.elytraDefaultsVersion = other.elytraDefaultsVersion;
         this.fallThreshold = other.fallThreshold;
         this.highFallThreshold = other.highFallThreshold;
         this.crowdAwareness = other.crowdAwareness;
@@ -460,6 +529,9 @@ public final class OneSwapConfig {
         spearMinDelayMs = Math.max(0, spearMinDelayMs);
         spearMaxDelayMs = Math.max(0, spearMaxDelayMs);
         spearLungeIntervalMs = Math.max(0, spearLungeIntervalMs);
+        takeoffHoldMs = Math.clamp(takeoffHoldMs, 50, 1000);
+        takeoffMinEscortMs = Math.clamp(takeoffMinEscortMs, 0, 10000);
+        takeoffDeployMs = Math.clamp(takeoffDeployMs, 0, 1000);
         if (!Double.isFinite(fallThreshold) || fallThreshold < 0.0) {
             fallThreshold = 1.5;
         }
@@ -501,6 +573,34 @@ public final class OneSwapConfig {
         return true;
     }
 
+    /**
+     * 鞘翅默认值的一次性迁移。
+     *
+     * <p>v1：把旧默认的「最短护航 1000 ms」改成 0（松手即收）。
+     * v2：把旧默认的「长按判定 250 ms」改成 150 ms——按下到起跳原本要等 5 tick，
+     * 而它后面的展翼时刻由跳跃顶点决定、压不动，所以这一项是唯一能靠调参改善的等待。</p>
+     *
+     * <p>只动仍然停在旧默认值的那一份。玩家自己调过（比如 500 ms 想要离地保障，
+     * 或 300 ms 想让「点按只穿鞘翅」更稳）就原样保留，迁移后写回版本号，以后不再重复判断。</p>
+     */
+    private boolean migrateElytraDefaults(int fromVersion) {
+        if (fromVersion >= ELYTRA_DEFAULTS_VERSION) {
+            elytraDefaultsVersion = fromVersion;
+            return false;
+        }
+        if (takeoffMinEscortMs == LEGACY_TAKEOFF_ESCORT_MS) {
+            takeoffMinEscortMs = 0;
+            LOGGER.info("[OneSwap] Takeoff minimum escort now defaults to 0 ms (release restores the offhand)");
+        }
+        if (takeoffHoldMs == LEGACY_TAKEOFF_HOLD_MS) {
+            takeoffHoldMs = 150;
+            LOGGER.info("[OneSwap] Takeoff hold threshold now defaults to 150 ms (3 ticks)");
+        }
+        elytraDefaultsVersion = ELYTRA_DEFAULTS_VERSION;
+        // 版本号本身变了就要写回，哪怕数值没有改动，否则下次启动还会再走一遍判断
+        return true;
+    }
+
     public static void load() {
         Path file = path();
         if (Files.notExists(file)) {
@@ -510,6 +610,7 @@ public final class OneSwapConfig {
 
         OneSwapConfig loaded;
         int filterVersion;
+        int elytraVersion;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonElement root = JsonParser.parseReader(reader);
             if (!root.isJsonObject()) {
@@ -517,6 +618,8 @@ public final class OneSwapConfig {
             }
             JsonElement version = root.getAsJsonObject().get("filterDefaultsVersion");
             filterVersion = version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
+            JsonElement elytra = root.getAsJsonObject().get("elytraDefaultsVersion");
+            elytraVersion = elytra != null && elytra.isJsonPrimitive() ? elytra.getAsInt() : 0;
             loaded = GSON.fromJson(root, OneSwapConfig.class);
         } catch (IOException | JsonParseException | NumberFormatException e) {
             LOGGER.warn("[OneSwap] Failed to read {}; using defaults for this session", file, e);
@@ -528,7 +631,8 @@ public final class OneSwapConfig {
         loaded.normalize();
         boolean timingMigrated = loaded.migrateTicksToMillis();
         boolean filterMigrated = loaded.migrateFilterDefaults(filterVersion);
-        if (timingMigrated || filterMigrated) {
+        boolean elytraMigrated = loaded.migrateElytraDefaults(elytraVersion);
+        if (timingMigrated || filterMigrated || elytraMigrated) {
             loaded.save();
         }
     }

@@ -6,3 +6,6 @@ run/
 build/
 .gradle/
 build.log
+
+# 本机协作说明，含本机绝对路径，不纳入版本控制
+AGENTS.md

@@ -44,9 +44,11 @@ public final class OneSwapConfigScreen extends Screen {
     private static final int SCROLL_GAP = 2;
 
     private enum Tab {
-        GENERAL("oneswap.gui.tab.general", 4),
+        GENERAL("oneswap.gui.tab.general", 3),
+        /** 胸甲槽与飞行相关的全部开关：穿脱、右键护航、F 起飞及其三个参数。 */
+        ELYTRA("oneswap.gui.tab.elytra", 7),
         MACE("oneswap.gui.tab.mace", 18),
-        SPEAR("oneswap.gui.tab.spear", 14),
+        SPEAR("oneswap.gui.tab.spear", 12),
         WIND_CHARGE("oneswap.gui.tab.windCharge", 4);
 
         private final String labelKey;
@@ -421,13 +423,44 @@ public final class OneSwapConfigScreen extends Screen {
         switch (this.tab) {
             case GENERAL -> {
                 toggleRow("oneswap.gui.enabled", cfg.enabled, defaults.enabled, v -> cfg.enabled = v);
-                // 按键与「有没有开着界面」的判定都在 ElytraSwapper 里，这一行只管开关
-                toggleRow("oneswap.gui.elytraSwap", "oneswap.gui.elytraSwap.tip",
-                        cfg.elytraSwap, defaults.elytraSwap, v -> cfg.elytraSwap = v);
                 toggleRow("oneswap.gui.stopUsingItem", cfg.stopUsingItemOnSwap, defaults.stopUsingItemOnSwap,
                         v -> cfg.stopUsingItemOnSwap = v);
                 toggleRow("oneswap.gui.showMessage", cfg.showToggleMessage, defaults.showToggleMessage,
                         v -> cfg.showToggleMessage = v);
+            }
+            case ELYTRA -> {
+                // R：只负责脱下。按键判定与「有没有开着界面」的检查都在 ElytraSwapper 里
+                toggleRow("oneswap.gui.elytraSwap", "oneswap.gui.elytraSwap.tip",
+                        cfg.elytraSwap, defaults.elytraSwap, v -> cfg.elytraSwap = v);
+                // 滑翔 + 剑/斧时右键让给烟花护航，这一项管的就是右键那条路
+                toggleRow("oneswap.gui.glideFirework", "oneswap.gui.glideFirework.tip",
+                        cfg.glideFirework, defaults.glideFirework, v -> cfg.glideFirework = v);
+                // F 起飞：按下先穿鞘翅，长按才起跳。三段流程的开关集中在这里
+                toggleRow("oneswap.gui.takeoff", "oneswap.gui.takeoff.tip",
+                        cfg.takeoff, defaults.takeoff, v -> {
+                            cfg.takeoff = v;
+                            // 三个滑条的可用状态跟着总开关走
+                            rebuildLater();
+                        });
+                // 起飞附带的烟花护航：关掉只影响副手，不影响起跳与展翼
+                toggleRow("oneswap.gui.glideBoost", "oneswap.gui.glideBoost.tip",
+                        cfg.glideBoost, defaults.glideBoost, v -> {
+                            cfg.glideBoost = v;
+                            // 最短护航滑条的可用状态跟着变
+                            rebuildLater();
+                        });
+                // 滑条按 tick 走（50ms 一格）：判定本来就是整 tick，25ms 的档位会显示成
+                // 不同的数字却是同一个手感，反而容易误以为没生效
+                intSliderRow("oneswap.gui.takeoffHold", "oneswap.gui.takeoffHold.tip",
+                        cfg.takeoffHoldMs, defaults.takeoffHoldMs, 50, 600, 50,
+                        cfg.takeoff, v -> cfg.takeoffHoldMs = v);
+                intSliderRow("oneswap.gui.takeoffEscort", "oneswap.gui.takeoffEscort.tip",
+                        cfg.takeoffMinEscortMs, defaults.takeoffMinEscortMs, 0, 3000, 100,
+                        cfg.takeoff && cfg.glideBoost, v -> cfg.takeoffMinEscortMs = v);
+                // 展翼时机：默认 300ms 正好是原版跳跃的顶点，再早展翼会吃掉上升速度
+                intSliderRow("oneswap.gui.takeoffDeploy", "oneswap.gui.takeoffDeploy.tip",
+                        cfg.takeoffDeployMs, defaults.takeoffDeployMs, 100, 800, 50,
+                        cfg.takeoff, v -> cfg.takeoffDeployMs = v);
             }
             case MACE -> {
                 // 本页的总开关放最上面，关掉后下面各项保持原样但不生效
@@ -485,12 +518,6 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.spearRightClick", "oneswap.gui.spearRightClick.tip",
                         cfg.spearRightClick, defaults.spearRightClick,
                         v -> cfg.spearRightClick = v);
-                // 滑翔 + 剑/斧时右键让给烟花护航：这一项就是把上面那条右键预备在这状态下关掉
-                toggleRow("oneswap.gui.glideFirework", "oneswap.gui.glideFirework.tip",
-                        cfg.glideFirework, defaults.glideFirework, v -> cfg.glideFirework = v);
-                // 起跳助推：同一个鞘翅键长按，副手提前备好烟花并按住使用，滑翔后第一发打进护航
-                toggleRow("oneswap.gui.glideBoost", "oneswap.gui.glideBoost.tip",
-                        cfg.glideBoost, defaults.glideBoost, v -> cfg.glideBoost = v);
                 // 开关只管左键：右键这条路的起点必然是剑/斧，原版门禁读到的永远是它们的攻速，
                 // 「切空手」也换不来空手快照，所以右键恒定按下面的「突进冷却」走。
                 toggleRow("oneswap.gui.spearResetCooldown", "oneswap.gui.spearResetCooldown.tip",
@@ -750,14 +777,14 @@ public final class OneSwapConfigScreen extends Screen {
     /** 右上角一行灰字统计，与标题同一行、贴右边缘。 */
     private void drawTopStat(DrawContext context) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        // 与配置项一一对应：开关类共 24 项（枚举与滑条不计）
+        // 与配置项一一对应：开关类共 25 项（枚举与滑条不计）
         boolean[] toggles = {
                 cfg.enabled, cfg.elytraSwap, cfg.maceSwap, cfg.stopUsingItemOnSwap, cfg.showToggleMessage,
                 cfg.swordToMace, cfg.axeToMace, cfg.maceToSword, cfg.maceToAxe,
                 cfg.onlySwapWhenFalling, cfg.inventoryMaceSwap, cfg.preferHotbarMace, cfg.randomizeDelay,
                 cfg.crowdAwareness, cfg.hostilePlayerTracking,
                 cfg.spearSwap, cfg.inventorySpearSwap, cfg.spearRightClick, cfg.glideFirework,
-                cfg.glideBoost, cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay,
+                cfg.takeoff, cfg.glideBoost, cfg.spearResetLungeCooldown, cfg.spearRandomizeDelay,
                 cfg.windChargeThrow, cfg.windChargeReturnSlot};
         int enabled = 0;
         for (boolean value : toggles) {

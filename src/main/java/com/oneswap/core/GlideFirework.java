@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 public final class GlideFirework {
     private static final GlideFirework INSTANCE = new GlideFirework();
     private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
-    private static final int BOOST_HOLD_TICKS = 8;
     private static final int USE_INTERVAL_TICKS = 4;
     private static final int BOOST_TIMEOUT_TICKS = 200;
     private static final int RESTORE_MAX_ATTEMPTS = 40;
@@ -32,7 +31,13 @@ public final class GlideFirework {
     private static final int RESTORE_SETTLE_TICKS = 4;
 
     private enum Trigger {
-        USE_KEY, ELYTRA_KEY
+        /** 手持剑/斧按住右键：滑翔中续发。 */
+        USE_KEY,
+        /**
+         * F 长按：从地面起跳时带一段离地保障，空中点火时松手即收。
+         * 两者的差别全部由 {@link #minEscortTicks} 表达，这里不再区分。
+         */
+        TAKEOFF
     }
 
     private enum Phase {
@@ -72,8 +77,16 @@ public final class GlideFirework {
     private Session session;
     private OffhandReturn offhandReturn;
     private boolean firing;
-    private boolean boostConsumed;
-    private int elytraHeldTicks;
+    /** 起飞键是否仍按住；松开后由 {@link #minEscortTicks} 保住最后一段护航。 */
+    private boolean takeoffHeld;
+    /**
+     * 松开起飞键后还要续发的 tick 数。
+     *
+     * <p>从地面起跳时用配置值（默认 0，松手即收；调高则留一段离地推力）；
+     * 已经在滑翔时按 F 只算空中点火，值只有两三 tick，够打出按下那一下的一发，
+     * 松手就把副手还回去。</p>
+     */
+    private int minEscortTicks;
 
     private GlideFirework() {
     }
@@ -82,14 +95,24 @@ public final class GlideFirework {
         return INSTANCE;
     }
 
-    public void setElytraHeld(MinecraftClient mc, boolean held) {
-        updateContext(mc);
-        if (held) {
-            elytraHeldTicks = Math.min(elytraHeldTicks + 1, BOOST_HOLD_TICKS);
-        } else {
-            elytraHeldTicks = 0;
-            boostConsumed = false;
-        }
+    /** 起飞流程专用：按键状态由 {@link TakeoffSequence} 每 tick 喂进来。 */
+    void setTakeoffHeld(boolean held) {
+        this.takeoffHeld = held;
+    }
+
+    /** 起飞流程专用：松手后仍然续发的时长，按 tick 计。 */
+    void setMinEscortTicks(int ticks) {
+        this.minEscortTicks = Math.max(0, ticks);
+    }
+
+    /** 起飞流程专用：滑翔已经成立时才开始会话，直接进入续发阶段。 */
+    boolean startTakeoff(MinecraftClient mc, ClientPlayerEntity player) {        updateContext(mc);
+        return session == null && start(mc, player, Trigger.TAKEOFF);
+    }
+
+    /** 是否已经有会话在跑（起飞流程据此判断收尾）。 */
+    boolean isActive() {
+        return session != null;
     }
 
     /** 右键烟花优先权也用于判断长矛预备是否需要归还主手。 */
@@ -107,6 +130,27 @@ public final class GlideFirework {
         return session != null || start(mc, player, Trigger.USE_KEY);
     }
 
+    /**
+     * 立刻结束会话并把借用的副手还回去，不等下一次 tick 自己发现。
+     *
+     * <p>脱鞘翅前必须先把副手还清，顺序不能反：烟花是从主背包某一格换进副手的，副手原本为空时
+     * 那一格此刻也空着，而胸甲槽的落点正是「主背包第一个空格」——先脱再还，鞘翅会占掉那一格，
+     * 烟花只能退到别的格子，满背包时甚至要一直等到有空格。先还再脱，两个操作落在同一批槽位
+     * 动作里，玩家看到的就是「一按就还清」。</p>
+     *
+     * <p>归还失败（背包已满、服务端未确认）时不强行处理，保留待还状态交给
+     * {@link #onClientTick} 重试。</p>
+     */
+    void returnOffhandNow(MinecraftClient mc) {
+        updateContext(mc);
+        session = null;
+        ClientPlayerEntity player = mc.player;
+        if (player == null || offhandReturn == null) {
+            return;
+        }
+        restore(mc, player, offhandReturn);
+    }
+
     public void onClientTick(MinecraftClient mc) {
         ClientPlayerEntity player = mc.world == null ? null : mc.player;
         updateContext(mc);
@@ -115,10 +159,9 @@ public final class GlideFirework {
         }
 
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (session == null && cfg.enabled && cfg.glideBoost && !boostConsumed
-                && elytraHeldTicks >= BOOST_HOLD_TICKS && wearsElytra(player)
-                && start(mc, player, Trigger.ELYTRA_KEY)) {
-            boostConsumed = true;
+        // 点按起飞：松开后还得把承诺的那一段飞完。按住时不计时，由按键本身说了算
+        if (session != null && session.trigger == Trigger.TAKEOFF && !takeoffHeld && minEscortTicks > 0) {
+            minEscortTicks--;
         }
 
         if (session != null) {
@@ -145,8 +188,8 @@ public final class GlideFirework {
         session = null;
         offhandReturn = null;
         firing = false;
-        boostConsumed = false;
-        elytraHeldTicks = 0;
+        takeoffHeld = false;
+        minEscortTicks = 0;
     }
 
     private void updateContext(MinecraftClient mc) {
@@ -186,7 +229,11 @@ public final class GlideFirework {
         return switch (active.trigger) {
             case USE_KEY -> cfg.glideFirework && mc.options.useKey.isPressed()
                     && WeaponScanner.kindOf(player.getMainHandStack()).isSwordOrAxe();
-            case ELYTRA_KEY -> cfg.glideBoost && elytraHeldTicks > 0
+            // 起飞会话由 TakeoffSequence 启动，发起时必然已经在滑翔。按住就一直续发；
+            // 松开后只再多飞 minEscortTicks 个 tick——地面起跳是配置的最短护航，
+            // 空中点火只有两三 tick（够打出按下那一下的一发），随后立刻还副手
+            case TAKEOFF -> cfg.glideBoost && wearsElytra(player)
+                    && (takeoffHeld || minEscortTicks > 0)
                     && (active.phase != Phase.BOOST || active.boostTicks < BOOST_TIMEOUT_TICKS);
         };
     }
@@ -227,7 +274,7 @@ public final class GlideFirework {
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
-        if (active.trigger == Trigger.ELYTRA_KEY) {
+        if (active.trigger == Trigger.TAKEOFF) {
             if (!useOffhand(mc, player)) {
                 active.nextFireNanos = now + TimeUnit.MILLISECONDS.toNanos(200);
                 return;

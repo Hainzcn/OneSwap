@@ -12,6 +12,7 @@
     "PlayerInteractItemC2SPacketAccessor",
     "MinecraftClientMixin",
     "MinecraftClientAccessor",
+    "KeyBindingMixin",
     "InGameHudMixin",
     "InGameHudAccessor",
     "LivingEntityAccessor"
