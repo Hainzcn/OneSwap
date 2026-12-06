@@ -478,6 +478,9 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.spearRightClick", "oneswap.gui.spearRightClick.tip",
                         cfg.spearRightClick, defaults.spearRightClick,
                         v -> cfg.spearRightClick = v);
+                toggleRow("oneswap.gui.spearDirectionalLunge", "oneswap.gui.spearDirectionalLunge.tip",
+                        cfg.spearDirectionalLunge, defaults.spearDirectionalLunge,
+                        v -> cfg.spearDirectionalLunge = v);
                 // 开关只管左键：右键那条路的起点必然是剑/斧，原版门禁读到的永远是它们的攻速
                 toggleRow("oneswap.gui.spearResetCooldown", "oneswap.gui.spearResetCooldown.tip",
                         cfg.spearResetLungeCooldown, defaults.spearResetLungeCooldown, v -> {

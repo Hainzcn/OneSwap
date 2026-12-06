@@ -107,6 +107,17 @@ public final class OneSwapConfig {
     public boolean spearRightClick = true;
 
     /**
+     * 八向突进：按 WASD 决定突进方向，而不只看视角。
+     *
+     * <p>W / S / A / D 各对应视角的前、后、左、右（0 / 180 / -90 / 90 度），相邻两键取中间的
+     * 45 度（前左、前右、后左、后右），相反两键互相抵消后回到视角朝向。服务端朝向在 STAB
+     * 包前临时加上这个偏移、包后立刻改回，所以这一 tick 的移动结算仍按原朝向。冲量方向取
+     * {@code yaw}（同 tick 就生效），突刺射线取 {@code headYaw}（晚一 tick），因此判定仍留在
+     * 原视角方向，见 {@code docs/combat-swap.md}。</p>
+     */
+    public boolean spearDirectionalLunge = true;
+
+    /**
      * 滑翔烟花护航：滑翔中手持剑/斧按住右键，副手临时换成烟花并按飞行时间续发。
      *
      * <p>开启后这个状态下的右键不再走 {@link #spearRightClick} 的预备。间隔取烟花自己的
@@ -507,6 +518,7 @@ public final class OneSwapConfig {
         OneSwapConfig loaded;
         int filterVersion;
         int elytraVersion;
+        boolean legacyLunge = false;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonElement root = JsonParser.parseReader(reader);
             if (!root.isJsonObject()) {
@@ -517,6 +529,14 @@ public final class OneSwapConfig {
             JsonElement elytra = root.getAsJsonObject().get("elytraDefaultsVersion");
             elytraVersion = elytra != null && elytra.isJsonPrimitive() ? elytra.getAsInt() : 0;
             loaded = GSON.fromJson(root, OneSwapConfig.class);
+            // 「后退突进」在八向突进里改名成 spearDirectionalLunge；老文件里只有旧键，
+            // 且默认值同为 true，所以把玩家实际设过的值搬过来，别让他重新打开一遍
+            JsonElement oldLunge = root.getAsJsonObject().get("spearBackLunge");
+            if (oldLunge != null && oldLunge.isJsonPrimitive() && oldLunge.getAsJsonPrimitive().isBoolean()
+                    && !root.getAsJsonObject().has("spearDirectionalLunge")) {
+                loaded.spearDirectionalLunge = oldLunge.getAsBoolean();
+                legacyLunge = true;
+            }
         } catch (IOException | JsonParseException | NumberFormatException e) {
             LOGGER.warn("[OneSwap] Failed to read {}; using defaults for this session", file, e);
             instance = new OneSwapConfig();
@@ -528,7 +548,7 @@ public final class OneSwapConfig {
         boolean timingMigrated = loaded.migrateTicksToMillis();
         boolean filterMigrated = loaded.migrateFilterDefaults(filterVersion);
         boolean elytraMigrated = loaded.migrateElytraDefaults(elytraVersion);
-        if (timingMigrated || filterMigrated || elytraMigrated) {
+        if (timingMigrated || filterMigrated || elytraMigrated || legacyLunge) {
             loaded.save();
         }
     }

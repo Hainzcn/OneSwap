@@ -35,6 +35,8 @@
   "oneswap.gui.spearSwap": "启用秒切突进",
   "oneswap.gui.inventorySpear": "支持从背包内切出长矛",
   "oneswap.gui.spearRightClick": "右键预备突进（剑/斧）",
+  "oneswap.gui.spearDirectionalLunge": "八向突进（WASD）",
+  "oneswap.gui.spearDirectionalLunge.tip": "按 WASD 决定突进方向，不再只跟视角\n单键为前/后/左/右，相邻两键取中间的 45 度\n相反两键互相抵消，回到视角朝向\n冲量方向改变，突刺判定仍留在原视角\n地面约 0.2 秒、空中约 1.2 秒的滑行",
   "oneswap.gui.glideFirework": "鞘翅烟花护航（右键/疾跑）",
   "oneswap.gui.glideFirework.tip": "手持剑或斧按住右键，副手换成烟花\n滑翔中按住疾跑键同样触发\n滑翔时按飞行时间续发\n尚未滑翔时等待起飞后再发\n松开按键还原副手\n穿戴鞘翅期间不会触发右键预备突进",
   "oneswap.gui.glideBoost": "起飞时用烟花护航",

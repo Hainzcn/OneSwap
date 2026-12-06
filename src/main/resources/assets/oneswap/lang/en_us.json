@@ -35,6 +35,8 @@
   "oneswap.gui.spearSwap": "Lunge swap",
   "oneswap.gui.inventorySpear": "Spear in inventory",
   "oneswap.gui.spearRightClick": "Right-click to ready lunge (sword/axe)",
+  "oneswap.gui.spearDirectionalLunge": "Eight-way lunge (WASD)",
+  "oneswap.gui.spearDirectionalLunge.tip": "WASD picks the lunge direction, not just your view\nOne key is forward/back/left/right, two adjacent keys give 45 degrees\nOpposite keys cancel out back to your view\nImpulse turns; the stab still aims at your crosshair\nAbout 0.2 s of slide on ground, 1.2 s in air",
   "oneswap.gui.glideFirework": "Elytra firework escort (right-click/sprint)",
   "oneswap.gui.glideFirework.tip": "Right-click: rockets offhand\nSprint key also works while gliding\nFollows the rocket duration\nWaits for the launch first\nRelease restores the offhand\nNo lunge with an elytra on",
   "oneswap.gui.glideBoost": "Firework escort on takeoff",
