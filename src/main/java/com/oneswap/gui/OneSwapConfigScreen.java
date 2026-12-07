@@ -296,7 +296,7 @@ public final class OneSwapConfigScreen extends Screen {
         intSliderRow(labelKey, tipKey, "oneswap.unit.ms", value, defaultValue, min, max, step, setter);
     }
 
-    /** 带单位的整数滑条。单位是翻译键，画在数字后面（{@code 150 ms} / {@code 90 度}）。 */
+    /** 带单位的整数滑条。单位是翻译键，画在数字后面（{@code 150 毫秒} / {@code 90 度}）。 */
     private void intSliderRow(String labelKey, String tipKey, String unitKey, int value, int defaultValue,
                               int min, int max, int step, IntConsumer setter) {
         sliderRow(labelKey, tipKey, unitKey, value, defaultValue, min, max, Math.max(1, step), true,
@@ -424,6 +424,12 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.maceToAxe", cfg.maceToAxe, defaults.maceToAxe, v -> cfg.maceToAxe = v);
                 toggleRow("oneswap.gui.onlyWhenFalling", cfg.onlySwapWhenFalling, defaults.onlySwapWhenFalling,
                         v -> cfg.onlySwapWhenFalling = v);
+                // 举盾目标：斧破盾 + 补锤，与上面的「斧切重锤」是两条路
+                toggleRow("oneswap.gui.shieldSlam", "oneswap.gui.shieldSlam.tip",
+                        cfg.shieldSlam, defaults.shieldSlam, v -> cfg.shieldSlam = v);
+                intSliderRow("oneswap.gui.stunSlamDelay", "oneswap.gui.stunSlamDelay.tip", "oneswap.unit.ticks",
+                        cfg.stunSlamDelayTicks, defaults.stunSlamDelayTicks, 0, 5, 1,
+                        v -> cfg.stunSlamDelayTicks = v);
                 toggleRow("oneswap.gui.inventoryMace", cfg.inventoryMaceSwap, defaults.inventoryMaceSwap,
                         v -> cfg.inventoryMaceSwap = v);
                 toggleRow("oneswap.gui.preferHotbarMace", "oneswap.gui.preferHotbarMace.tip",

@@ -69,6 +69,16 @@ public final class WeaponScanner {
         return nearestPrepSlot(inventory, selected, false);
     }
 
+    /** 快捷栏里离选中格最近的斧；破盾用，不做背包换位。没有返回 -1。 */
+    static int findAxe(PlayerInventory inventory, int selected) {
+        return nearest(inventory, selected, stack -> stack.isIn(ItemTags.AXES));
+    }
+
+    /** 快捷栏里离选中格最近的重锤；破盾后的补锤用。没有返回 -1。 */
+    static int findMace(PlayerInventory inventory, int selected) {
+        return nearest(inventory, selected, stack -> stack.isOf(Items.MACE));
+    }
+
     static int findNeutralHotbarSlot(PlayerInventory inventory, int selected) {
         return nearestPrepSlot(inventory, selected, true);
     }

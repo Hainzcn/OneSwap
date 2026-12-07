@@ -44,6 +44,23 @@ public final class OneSwapConfig {
     /** 锤 -> 斧，攻击后自动切回。 */
     public boolean maceToAxe = true;
 
+    /**
+     * 目标在举盾时接管这一下：先用斧破盾，再按滞空条件补一记重锤。
+     *
+     * <p>盾牌对可格挡的近战攻击是 100% 减伤，重锤没有破盾属性，所以对举盾目标换锤只会打在
+     * 盾上。斧击同样被挡下，它的作用是禁用盾牌 5 秒，全部输出来自随后那一记 smash。</p>
+     */
+    public boolean shieldSlam = true;
+
+    /**
+     * 斧击与补锤之间隔几个 tick，0 表示同一 tick 发出两个攻击包。
+     *
+     * <p>盾牌挡下攻击的一方会立刻获得受击后伤害免疫，伤害为 0 也计算在内，因此两次攻击
+     * 隔得越久越容易被吃掉。原版换槽再点击的实际间隔是 1 tick；同一 tick 的两个攻击包
+     * 在严格反作弊上会被判成客户端不可能做出。</p>
+     */
+    public int stunSlamDelayTicks = 1;
+
     /** 固定回切延迟，单位毫秒。0 表示攻击方法返回时立即切回。 */
     public int returnDelayMs = 0;
 
@@ -456,6 +473,8 @@ public final class OneSwapConfig {
         windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
         // 0 tick 等于同一 tick 发出两发，风弹会抢在珍珠离手前结算，按 1 tick 兜底
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
+        // 补锤隔得再久也不会命中：被挡下的那一击已经给目标上了受击免疫，超过几个 tick 只是白等
+        stunSlamDelayTicks = Math.clamp(stunSlamDelayTicks, 0, 5);
         returnDelayMs = Math.max(0, returnDelayMs);
         minDelayMs = Math.max(0, minDelayMs);
         maxDelayMs = Math.max(0, maxDelayMs);

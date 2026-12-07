@@ -81,13 +81,18 @@ final class MaceEvaluator {
                 state.smash() && ThreatTracker.isCrowded(player, cfg));
     }
 
+    /** 这一下能不能砸出 smash。破盾后的补锤与换锤共用同一份状态判断。 */
+    static boolean canSmash(PlayerEntity player, OneSwapConfig cfg) {
+        return stateOf(player, cfg).smash();
+    }
+
     /**
      * 判断玩家处于哪一档重锤状态。
      *
      * <p>只读原版字段：{@code fallDistance} 由原版在移动时维护，落地、骑乘、传送时归零，
      * 客户端这一份就是本地预测值，足够在发攻击包之前做决定。</p>
      */
-    private static State stateOf(PlayerEntity player, OneSwapConfig cfg) {
+    static State stateOf(PlayerEntity player, OneSwapConfig cfg) {
         // 滑翔中跌距照样在涨，但原版砸击要求玩家不是滑翔状态
         if (player.isGliding()) {
             return State.GLIDING;

@@ -9,6 +9,7 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.consume.UseAction;
@@ -37,11 +38,24 @@ public final class SwapController {
     private record MaceSwap(int origin, int selected, WeaponKind weapon, HotbarSwap stash) {
     }
 
+    /**
+     * 斧击已出手，锤在 {@code delay} 个客户端 tick 后补上。
+     *
+     * <p>{@code elapsed} 在 tick 末尾累加，因此 {@code delay} 为 1 时补锤落在下一个 tick，
+     * 为 0 时与斧击同属一个 tick。{@code maceSlot} 是补锤时必须仍选中的槽位。</p>
+     */
+    private record PendingSlam(ClientPlayerEntity player, Entity target, int maceSlot, int origin,
+                               int delay, int elapsed) {
+    }
+
     private ClientPlayerEntity activePlayer;
     private ClientWorld activeWorld;
     private SpearPrep spearPrep;
     private HotbarSwap pendingInventoryReturn;
     private MaceCandidate maceCandidate;
+    private PendingSlam pendingSlam;
+    /** 补锤是从 tick 里发出的，会再次进入 {@link #onEntityAttack}；用它放行成原版攻击。 */
+    private boolean slamRunning;
     private Long lastLungeNanos;
     /** 下一次 STAB 包要追加的 yaw 偏移；非 null 表示要改朝向，只活到这一下出网。 */
     private Float lungeYawOffset;
@@ -249,6 +263,16 @@ public final class SwapController {
     public void onEntityAttack(MinecraftClient mc, ClientPlayerEntity player, Entity target, Runnable vanilla) {
         updateContext(mc);
         OneSwapConfig cfg = OneSwapConfig.get();
+        if (slamRunning) {
+            vanilla.run();
+            return;
+        }
+        // 举盾目标走破盾流程：换锤打在盾上没有任何收益，这一下的分派只能由这里决定
+        if (isShielding(target) && isCombatHand(player) && cfg.enabled && cfg.shieldSlam
+                && pendingSlam == null) {
+            shieldSlam(mc, player, target, cfg, vanilla);
+            return;
+        }
         MaceSwap swap = beginMaceSwap(mc, player, target, cfg);
         try {
             vanilla.run();
@@ -262,6 +286,111 @@ public final class SwapController {
                 }
             }
         }
+    }
+
+    /**
+     * 目标举盾时的一整段攻击：先以斧命中破盾，再按滞空条件补一记重锤。
+     *
+     * <p>契约：调用返回时，这一下点击已经恰好发出过一次攻击。斧击一定被盾挡下，它的唯一
+     * 作用是禁用盾牌 5 秒；盾一旦被挡下，目标就进入受击后伤害免疫，补锤必须在同一个或紧接着
+     * 的 tick 内把 smash 打进去，晚一点就会被免疫吃掉。</p>
+     *
+     * <p>斧与锤都只从快捷栏取：背包换位要动两格物品，一次攻击承担不起。没有斧时不做换锤——
+     * 重锤没有破盾属性，换过去只会打在盾上。</p>
+     */
+    private void shieldSlam(MinecraftClient mc, ClientPlayerEntity player, Entity target,
+                            OneSwapConfig cfg, Runnable vanilla) {
+        PlayerInventory inventory = player.getInventory();
+        int origin = inventory.getSelectedSlot();
+        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
+        int axe = kind == WeaponKind.AXE ? origin : WeaponScanner.findAxe(inventory, origin);
+        if (axe < 0) {
+            vanilla.run();
+            return;
+        }
+        // 补锤只在能砸出 smash 时做：斧击已经吃掉蓄力，平地那一下只剩零冷却的普攻
+        int mace = -1;
+        if (MaceEvaluator.canSmash(player, cfg)) {
+            mace = kind == WeaponKind.MACE ? origin : WeaponScanner.findMace(inventory, origin);
+        }
+        if (axe != origin && !SlotSwitcher.switchTo(mc, player, axe)) {
+            vanilla.run();
+            return;
+        }
+        vanilla.run();
+        if (mace < 0) {
+            restoreAfterAxe(mc, player, origin, axe);
+            return;
+        }
+        // 已经是锤时为空操作：手上那一把就是要补的锤
+        SlotSwitcher.switchTo(mc, player, mace);
+        if (cfg.stunSlamDelayTicks <= 0) {
+            vanilla.run();
+            returnSelection(mc, player, ReturnScheduler.Owner.MACE, mace, origin, cfg.effectiveDelayMs());
+            return;
+        }
+        pendingSlam = new PendingSlam(player, target, mace, origin, cfg.stunSlamDelayTicks, 0);
+    }
+
+    /** 斧击之后回到原槽；原本就拿着斧时不动。 */
+    private static void restoreAfterAxe(MinecraftClient mc, ClientPlayerEntity player, int origin, int axe) {
+        if (axe != origin && player.getInventory().getSelectedSlot() == axe) {
+            SlotSwitcher.switchTo(mc, player, origin);
+        }
+    }
+
+    /**
+     * 推进待补的那一锤。目标已消失、已够不着，或玩家自己换了槽，这一锤就作废。
+     *
+     * <p>{@code elapsed} 先加后比：{@code delay} 为 1 时，攻击那一 tick 末尾只累加一次，
+     * 补锤落在下一个 tick 末尾；为 0 时当场出手。</p>
+     */
+    private void tickSlam(MinecraftClient mc, ClientPlayerEntity player) {
+        PendingSlam slam = pendingSlam;
+        if (slam.player() != player) {
+            pendingSlam = null;
+            return;
+        }
+        // 玩家自己换了槽就不再插手，槽位归他
+        if (player.getInventory().getSelectedSlot() != slam.maceSlot()) {
+            pendingSlam = null;
+            return;
+        }
+        Entity target = slam.target();
+        OneSwapConfig cfg = OneSwapConfig.get();
+        if (mc.interactionManager == null || !target.isAlive() || target.isRemoved()
+                || !player.canInteractWithEntity(target, 0.0)) {
+            pendingSlam = null;
+            returnSelection(mc, player, ReturnScheduler.Owner.MACE, slam.maceSlot(), slam.origin(),
+                    cfg.effectiveDelayMs());
+            return;
+        }
+        int elapsed = slam.elapsed() + 1;
+        if (elapsed <= slam.delay()) {
+            pendingSlam = new PendingSlam(slam.player(), target, slam.maceSlot(), slam.origin(),
+                    slam.delay(), elapsed);
+            return;
+        }
+        pendingSlam = null;
+        slamRunning = true;
+        try {
+            mc.interactionManager.attackEntity(player, target);
+        } finally {
+            slamRunning = false;
+        }
+        returnSelection(mc, player, ReturnScheduler.Owner.MACE, slam.maceSlot(), slam.origin(),
+                cfg.effectiveDelayMs());
+    }
+
+    /** 举盾判定只看原版状态：挡下攻击的未必是盾牌，但只有格挡中的目标才会禁用盾牌。 */
+    private static boolean isShielding(Entity target) {
+        return target instanceof LivingEntity living && living.isBlocking();
+    }
+
+    /** 只有手里拿着武器才接管这一下：空手、工具与长矛的左键不该被换成斧。 */
+    private static boolean isCombatHand(ClientPlayerEntity player) {
+        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
+        return kind.isSwordOrAxe() || kind == WeaponKind.MACE;
     }
 
     private MaceSwap beginMaceSwap(MinecraftClient mc, ClientPlayerEntity player, Entity target, OneSwapConfig cfg) {
@@ -315,6 +444,9 @@ public final class SwapController {
         ClientPlayerEntity player = mc.player;
         if (player == null || mc.world == null) {
             return;
+        }
+        if (pendingSlam != null) {
+            tickSlam(mc, player);
         }
         if (pendingInventoryReturn != null && pendingInventoryReturn.finish(mc, player)) {
             pendingInventoryReturn = null;
@@ -406,6 +538,8 @@ public final class SwapController {
         spearPrep = null;
         pendingInventoryReturn = null;
         maceCandidate = null;
+        pendingSlam = null;
+        slamRunning = false;
         lastLungeNanos = null;
         lungeYawOffset = null;
         lungePlayer = null;
