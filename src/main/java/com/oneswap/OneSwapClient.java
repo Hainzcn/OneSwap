@@ -5,6 +5,9 @@ import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
+import com.oneswap.core.PearlCatch;
+import com.oneswap.core.PearlThrow;
+import com.oneswap.core.QuickThrow;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
@@ -80,6 +83,8 @@ public final class OneSwapClient implements ClientModInitializer {
     private static Press takeoffPress;
     private static Press detachPress;
     private static Press windChargePress;
+    private static Press pearlPress;
+    private static Press pearlCatchPress;
 
     /**
      * 这个按键实例是不是已经被本模组接管，不再算「原版换手」。
@@ -117,10 +122,16 @@ public final class OneSwapClient implements ClientModInitializer {
         detachKey = register("key.oneswap.elytra", GLFW.GLFW_KEY_R, category);
         // 风弹一键投掷。C 在原版里是空键位
         KeyBinding windChargeKey = register("key.oneswap.windCharge", GLFW.GLFW_KEY_C, category);
+        // 末影珍珠一键投掷。X 在原版里同样是空键位
+        KeyBinding pearlKey = register("key.oneswap.pearl", GLFW.GLFW_KEY_X, category);
+        // 珍珠风弹：上抛珍珠接风弹。Z 在原版里同样是空键位
+        KeyBinding pearlCatchKey = register("key.oneswap.pearlCatch", GLFW.GLFW_KEY_Z, category);
 
         takeoffPress = new Press(takeoffKey);
         detachPress = new Press(detachKey);
         windChargePress = new Press(windChargeKey);
+        pearlPress = new Press(pearlKey);
+        pearlCatchPress = new Press(pearlCatchKey);
 
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -130,6 +141,9 @@ public final class OneSwapClient implements ClientModInitializer {
             SwapController.getInstance().reset();
             GlideFirework.getInstance().reset();
             WindChargeThrow.getInstance().reset();
+            PearlCatch.getInstance().reset();
+            // 共用投掷层的朝向与重发计时归它自己清，不挂在某个策略入口底下
+            QuickThrow.reset();
             TakeoffSequence.getInstance().reset();
             JumpInjection.clear();
             // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
@@ -144,23 +158,31 @@ public final class OneSwapClient implements ClientModInitializer {
     }
 
     /**
-     * 键位采样放在 tick 头部：让「按下边沿」这一 tick 就在本模组里判掉，不会先被别的系统读走。
+     * 键位采样放在 tick 头部：让按下边沿这一 tick 就在本模组里判掉，不会先被别的系统读走。
      */
     private void onStartTick(MinecraftClient mc) {
         takeoffPress.poll();
         detachPress.poll();
         windChargePress.poll();
+        pearlPress.poll();
+        pearlCatchPress.poll();
         // 落地补跳的计时在动作结算前推进，到期那一 tick 就能被原版跳跃逻辑读到
         WindChargeThrow.getInstance().onClientTick(mc);
+        // 珍珠风弹排队的风弹同样在动作结算前出手
+        PearlCatch.getInstance().onClientTick(mc);
     }
 
-    /** 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。 */
+    /**
+     * 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。
+     */
     private void onEndTick(MinecraftClient mc) {
         SwapController.getInstance().onClientTick(mc);
         pollToggleKeys(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
         pollWindChargeKey(mc);
+        pollPearlKey(mc);
+        pollPearlCatchKey(mc);
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
@@ -215,8 +237,26 @@ public final class OneSwapClient implements ClientModInitializer {
         if (!windChargePress.pressed()) {
             return;
         }
-        if (WindChargeThrow.getInstance().throwOne(mc) == WindChargeThrow.Result.NO_CHARGE) {
+        if (WindChargeThrow.getInstance().throwOne(mc) == QuickThrow.Result.NO_ITEM) {
             Overlay.error(mc, "oneswap.windCharge.noCharge");
         }
+    }
+
+    /** 按下边沿触发末影珍珠投掷。 */
+    private static void pollPearlKey(MinecraftClient mc) {
+        if (!pearlPress.pressed()) {
+            return;
+        }
+        if (PearlThrow.throwOne(mc) == QuickThrow.Result.NO_ITEM) {
+            Overlay.error(mc, "oneswap.pearl.noPearl");
+        }
+    }
+
+    /** 按下边沿触发珍珠风弹：珍珠先出手，风弹按间隔随后跟上。 */
+    private static void pollPearlCatchKey(MinecraftClient mc) {
+        if (!pearlCatchPress.pressed()) {
+            return;
+        }
+        PearlCatch.getInstance().launch(mc);
     }
 }

@@ -2,8 +2,8 @@ package com.oneswap.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.oneswap.core.QuickThrow;
 import com.oneswap.core.SwapController;
-import com.oneswap.core.WindChargeThrow;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientCommonNetworkHandler;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -30,7 +30,7 @@ public class ClientCommonNetworkHandlerMixin {
             return;
         }
         if (packet instanceof PlayerInteractItemC2SPacket interact) {
-            oneswap$aimWindCharge(player, interact, original);
+            oneswap$aimThrow(player, interact, original);
             return;
         }
         if (packet instanceof PlayerActionC2SPacket action
@@ -45,21 +45,35 @@ public class ClientCommonNetworkHandlerMixin {
     }
 
     /**
-     * 风弹：把这一次交互包的俯角换成配置值。
+     * 一键投掷：把这一次交互包的朝向换成待消费的角度。
      *
-     * <p>原版使用物品时会更新服务端朝向。交互结束后立即恢复，静止视角也能正确突进。</p>
+     * <p>原版使用物品时会更新服务端朝向。交互结束后立即恢复，静止视角也能正确出手。
+     * yaw 与 pitch 都可能在 {@link QuickThrow.Aim} 里给出：珍珠风弹要按珍珠的实际漂移
+     * 微调水平朝向，只改俯角做不到。</p>
      */
-    private static void oneswap$aimWindCharge(ClientPlayerEntity player, PlayerInteractItemC2SPacket interact,
-                                              Operation<Void> original) {
-        Float pitch = WindChargeThrow.consumeAimPitch(interact.getHand());
-        if (pitch == null || pitch == interact.getPitch()) {
+    private static void oneswap$aimThrow(ClientPlayerEntity player, PlayerInteractItemC2SPacket interact,
+                                         Operation<Void> original) {
+        QuickThrow.Aim aim = QuickThrow.consumeAim(interact.getHand());
+        if (aim == null) {
             original.call(interact);
             return;
         }
 
-        var restoreLook = new PlayerMoveC2SPacket.LookAndOnGround(interact.getYaw(), interact.getPitch(),
-                player.isOnGround(), player.horizontalCollision);
-        ((PlayerInteractItemC2SPacketAccessor) (Object) interact).oneswap$setPitch(pitch);
+        float yaw = interact.getYaw();
+        float pitch = interact.getPitch();
+        float aimedYaw = aim.yaw() != null ? aim.yaw() : yaw;
+        float aimedPitch = aim.pitch() != null ? aim.pitch() : pitch;
+        if (aimedYaw == yaw && aimedPitch == pitch) {
+            original.call(interact);
+            return;
+        }
+
+        // 恢复包必须用原值构造：交互包本身马上就被改成别家的角度了
+        var restoreLook = new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, player.isOnGround(),
+                player.horizontalCollision);
+        var accessor = (PlayerInteractItemC2SPacketAccessor) (Object) interact;
+        accessor.oneswap$setYaw(aimedYaw);
+        accessor.oneswap$setPitch(aimedPitch);
         original.call(interact);
         original.call(restoreLook);
     }

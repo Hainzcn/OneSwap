@@ -173,6 +173,38 @@ public final class OneSwapConfig {
     /** 投掷后是否切回原来那一格。关掉会停在风弹那一格，方便连投。 */
     public boolean windChargeReturnSlot = true;
 
+    /** 末影珍珠一键投掷（默认按键 X）：切到快捷栏珍珠、按玩家视角投出，再切回原槽。 */
+    public boolean pearlThrow = true;
+
+    /**
+     * 珍珠风弹（默认按键 Z）：向正上方抛出珍珠，延迟若干 tick 再抛出风弹。
+     *
+     * <p>两发都只改写本次主手交互包的朝向（珍珠只改俯角，风弹在两轴都可能改写），与风弹的
+     * 投掷模式无关；也不受 {@link #windChargeThrow} 影响，这条路径自己决定角度与顺序。</p>
+     */
+    public boolean pearlCatch = true;
+
+    /**
+     * 珍珠风弹是否在玩家站地面上时先起跳。
+     *
+     * <p>原版投掷会把射手这一 tick 的位移整份加进初速度，所以起跳那一 tick 的向上位移会变成
+     * 珍珠的竖直初速（约 1.5 → 1.83），顶点从 28 格抬到 39 格。空中按下时不跳，只补一次
+     * 腾空中的投掷。</p>
+     */
+    public boolean pearlCatchAutoJump = true;
+
+    /** 珍珠与风弹之间的间隔（tick）：决定爆风落在珍珠上升段的哪一段。 */
+    public int pearlCatchDelayTicks = 2;
+
+    /**
+     * 珍珠风弹是否按珍珠的实际漂移瞄准。
+     *
+     * <p>珍珠出手时原版会给它三个轴各一份随机初动量，水平分量在服务端生成实体时就写死了，
+     * 客户端改不掉。打开时读客户端那颗珍珠的速度、外推相遇点，再把风弹瞄过去，把漂移
+     * 抵消在朝向里；关掉就是纯竖直向上。</p>
+     */
+    public boolean pearlCatchAimTrack = true;
+
     // ── 长矛秒切的触发名单 ───────────────────────────────────────
     /** 空手的物品 id。空栈的 getItem() 就是 AIR，所以名单里可以直接用这个 id 表示「空手」。 */
     public static final String EMPTY_HAND_ID = "minecraft:air";
@@ -422,6 +454,8 @@ public final class OneSwapConfig {
             this.takeoffMode = TakeoffMode.TOGGLE;
         }
         windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
+        // 0 tick 等于同一 tick 发出两发，风弹会抢在珍珠离手前结算，按 1 tick 兜底
+        pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
         returnDelayMs = Math.max(0, returnDelayMs);
         minDelayMs = Math.max(0, minDelayMs);
         maxDelayMs = Math.max(0, maxDelayMs);

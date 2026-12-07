@@ -2,8 +2,6 @@ package com.oneswap.gui;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.config.SpearFilterMode;
-import com.oneswap.config.TakeoffMode;
-import com.oneswap.config.WindChargeMode;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -50,7 +48,8 @@ public final class OneSwapConfigScreen extends Screen {
         ELYTRA("oneswap.gui.tab.elytra"),
         MACE("oneswap.gui.tab.mace"),
         SPEAR("oneswap.gui.tab.spear"),
-        WIND_CHARGE("oneswap.gui.tab.windCharge");
+        /** 一键投掷：风弹的角度与回槽、珍珠投掷。 */
+        THROW("oneswap.gui.tab.throw");
 
         private final String labelKey;
 
@@ -288,22 +287,19 @@ public final class OneSwapConfigScreen extends Screen {
 
     private void intSliderRow(String labelKey, int value, int defaultValue, int min, int max, int step,
                               IntConsumer setter) {
-        intSliderRow(labelKey, null, "oneswap.unit.ms", value, defaultValue, min, max, step, true, setter);
+        intSliderRow(labelKey, null, "oneswap.unit.ms", value, defaultValue, min, max, step, setter);
     }
 
-    /**
-     * @param tipKey  悬停在滑块上的提示，null 表示这条不需要
-     * @param enabled false 时滑块置灰不响应拖动，值仍然保留（对应「被另一项开关接管」的配置）
-     */
+    /** @param tipKey 悬停在滑块上的提示，null 表示这条不需要 */
     private void intSliderRow(String labelKey, String tipKey, int value, int defaultValue,
-                              int min, int max, int step, boolean enabled, IntConsumer setter) {
-        intSliderRow(labelKey, tipKey, "oneswap.unit.ms", value, defaultValue, min, max, step, enabled, setter);
+                              int min, int max, int step, IntConsumer setter) {
+        intSliderRow(labelKey, tipKey, "oneswap.unit.ms", value, defaultValue, min, max, step, setter);
     }
 
     /** 带单位的整数滑条。单位是翻译键，画在数字后面（{@code 150 ms} / {@code 90 度}）。 */
     private void intSliderRow(String labelKey, String tipKey, String unitKey, int value, int defaultValue,
-                              int min, int max, int step, boolean enabled, IntConsumer setter) {
-        sliderRow(labelKey, tipKey, unitKey, value, defaultValue, min, max, Math.max(1, step), enabled, true,
+                              int min, int max, int step, IntConsumer setter) {
+        sliderRow(labelKey, tipKey, unitKey, value, defaultValue, min, max, Math.max(1, step), true,
                 v -> setter.accept((int) v));
     }
 
@@ -316,11 +312,11 @@ public final class OneSwapConfigScreen extends Screen {
     private void doubleSliderRow(String labelKey, String tipKey, String unitKey, double value,
                                  double defaultValue, double min, double max, double step,
                                  DoubleConsumer setter) {
-        sliderRow(labelKey, tipKey, unitKey, value, defaultValue, min, max, step, true, false, setter);
+        sliderRow(labelKey, tipKey, unitKey, value, defaultValue, min, max, step, false, setter);
     }
 
     private void sliderRow(String labelKey, String tipKey, String unitKey, double value, double defaultValue,
-                           double min, double max, double step, boolean enabled, boolean integral,
+                           double min, double max, double step, boolean integral,
                            DoubleConsumer setter) {
         if (!beginRow()) {
             return;
@@ -334,7 +330,6 @@ public final class OneSwapConfigScreen extends Screen {
                 resetRef[0].active = Math.abs(v - defaultValue) > EPSILON;
             }
         });
-        slider.active = enabled;
         if (tipKey != null) {
             slider.setTooltip(Tooltip.of(Text.translatable(tipKey)));
         }
@@ -390,10 +385,7 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.glideFirework, defaults.glideFirework, v -> cfg.glideFirework = v);
                 // F 起飞：按下先穿鞘翅，长按才起跳
                 toggleRow("oneswap.gui.takeoff", "oneswap.gui.takeoff.tip",
-                        cfg.takeoff, defaults.takeoff, v -> {
-                            cfg.takeoff = v;
-                            rebuildLater();
-                        });
+                        cfg.takeoff, defaults.takeoff, v -> cfg.takeoff = v);
                 // 起飞之后的按键语义：切换（现状）/ 长按（松手切回）
                 if (beginRow()) {
                     addLabel("oneswap.gui.takeoffMode");
@@ -410,22 +402,18 @@ public final class OneSwapConfigScreen extends Screen {
                     });
                 }
                 toggleRow("oneswap.gui.glideBoost", "oneswap.gui.glideBoost.tip",
-                        cfg.glideBoost, defaults.glideBoost, v -> {
-                            cfg.glideBoost = v;
-                            rebuildLater();
-                        });
+                        cfg.glideBoost, defaults.glideBoost, v -> cfg.glideBoost = v);
                 // 滑条按 tick 走（50ms 一格）：判定本来就是整 tick，25ms 的档位只是显示不同
                 intSliderRow("oneswap.gui.takeoffHold", "oneswap.gui.takeoffHold.tip",
                         cfg.takeoffHoldMs, defaults.takeoffHoldMs, 50, 600, 50,
-                        cfg.takeoff, v -> cfg.takeoffHoldMs = v);
+                        v -> cfg.takeoffHoldMs = v);
                 // 长按模式松手就切回，没有「松开还续发」这回事
                 intSliderRow("oneswap.gui.takeoffEscort", "oneswap.gui.takeoffEscort.tip",
                         cfg.takeoffMinEscortMs, defaults.takeoffMinEscortMs, 0, 3000, 100,
-                        cfg.takeoff && cfg.glideBoost && cfg.takeoffMode == TakeoffMode.TOGGLE,
                         v -> cfg.takeoffMinEscortMs = v);
                 intSliderRow("oneswap.gui.takeoffDeploy", "oneswap.gui.takeoffDeploy.tip",
                         cfg.takeoffDeployMs, defaults.takeoffDeployMs, 100, 800, 50,
-                        cfg.takeoff, v -> cfg.takeoffDeployMs = v);
+                        v -> cfg.takeoffDeployMs = v);
             }
             case MACE -> {
                 toggleRow("oneswap.gui.maceSwap", cfg.maceSwap, defaults.maceSwap, v -> cfg.maceSwap = v);
@@ -465,7 +453,7 @@ public final class OneSwapConfigScreen extends Screen {
                         "oneswap.unit.blocks",
                         cfg.crowdRadius, defaults.crowdRadius, 2.0, 16.0, 1.0, v -> cfg.crowdRadius = v);
                 intSliderRow("oneswap.gui.crowdThreshold", "oneswap.gui.crowdThreshold.tip",
-                        cfg.crowdThreshold, defaults.crowdThreshold, 1, 8, 1, true,
+                        cfg.crowdThreshold, defaults.crowdThreshold, 1, 8, 1,
                         v -> cfg.crowdThreshold = v);
                 toggleRow("oneswap.gui.hostilePlayer", "oneswap.gui.hostilePlayer.tip",
                         cfg.hostilePlayerTracking, defaults.hostilePlayerTracking,
@@ -483,13 +471,11 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.spearDirectionalLunge = v);
                 // 开关只管左键：右键那条路的起点必然是剑/斧，原版门禁读到的永远是它们的攻速
                 toggleRow("oneswap.gui.spearResetCooldown", "oneswap.gui.spearResetCooldown.tip",
-                        cfg.spearResetLungeCooldown, defaults.spearResetLungeCooldown, v -> {
-                            cfg.spearResetLungeCooldown = v;
-                            rebuildLater();
-                        });
+                        cfg.spearResetLungeCooldown, defaults.spearResetLungeCooldown,
+                        v -> cfg.spearResetLungeCooldown = v);
                 intSliderRow("oneswap.gui.spearLungeInterval", "oneswap.gui.spearLungeInterval.tip",
                         cfg.spearLungeIntervalMs, defaults.spearLungeIntervalMs, 0, 1000, 10,
-                        cfg.spearResetLungeCooldown, v -> cfg.spearLungeIntervalMs = v);
+                        v -> cfg.spearLungeIntervalMs = v);
 
                 // 名单模式挂在「配置触发名单」这一行的右端按钮上：点一下就在黑名单 / 白名单之间切换
                 if (beginRow()) {
@@ -520,10 +506,10 @@ public final class OneSwapConfigScreen extends Screen {
                 intSliderRow("oneswap.gui.maxDelay", cfg.spearMaxDelayMs, defaults.spearMaxDelayMs, 0, 500, 5,
                         v -> cfg.spearMaxDelayMs = v);
             }
-            case WIND_CHARGE -> {
+            case THROW -> {
                 toggleRow("oneswap.gui.windChargeThrow", "oneswap.gui.windChargeThrow.tip",
                         cfg.windChargeThrow, defaults.windChargeThrow, v -> cfg.windChargeThrow = v);
-                // 模式本身是个两态枚举，点一下切换；俯角滑条的可用状态跟着变
+                // 模式本身是个两态枚举，点一下切换
                 if (beginRow()) {
                     addLabel("oneswap.gui.windChargeMode");
                     addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.windChargeMode.labelKey()), b -> {
@@ -542,11 +528,27 @@ public final class OneSwapConfigScreen extends Screen {
                 intSliderRow("oneswap.gui.windChargeAimPitch", "oneswap.gui.windChargeAimPitch.tip",
                         "oneswap.unit.degrees",
                         cfg.windChargeAimPitch, defaults.windChargeAimPitch, 45, 90, 5,
-                        cfg.windChargeMode == WindChargeMode.AUTO,
                         v -> cfg.windChargeAimPitch = v);
                 toggleRow("oneswap.gui.windChargeReturnSlot", "oneswap.gui.windChargeReturnSlot.tip",
                         cfg.windChargeReturnSlot, defaults.windChargeReturnSlot,
                         v -> cfg.windChargeReturnSlot = v);
+                toggleRow("oneswap.gui.pearlThrow", "oneswap.gui.pearlThrow.tip",
+                        cfg.pearlThrow, defaults.pearlThrow, v -> cfg.pearlThrow = v);
+                toggleRow("oneswap.gui.pearlCatch", "oneswap.gui.pearlCatch.tip",
+                        cfg.pearlCatch, defaults.pearlCatch, v -> cfg.pearlCatch = v);
+                // 站地面上先起跳：珍珠会继承起跳那一 tick 的位移，顶点从 28 格抬到 39 格
+                toggleRow("oneswap.gui.pearlCatchAutoJump", "oneswap.gui.pearlCatchAutoJump.tip",
+                        cfg.pearlCatchAutoJump, defaults.pearlCatchAutoJump,
+                        v -> cfg.pearlCatchAutoJump = v);
+                // 间隔只影响珍珠风弹：珍珠与风弹各占一 tick，调小更贴，调大让珍珠先升一段
+                intSliderRow("oneswap.gui.pearlCatchDelay", "oneswap.gui.pearlCatchDelay.tip",
+                        "oneswap.unit.ticks",
+                        cfg.pearlCatchDelayTicks, defaults.pearlCatchDelayTicks, 1, 10, 1,
+                        v -> cfg.pearlCatchDelayTicks = v);
+                // 漂移补偿也只服务珍珠风弹：关掉就是纯竖直向上
+                toggleRow("oneswap.gui.pearlCatchAimTrack", "oneswap.gui.pearlCatchAimTrack.tip",
+                        cfg.pearlCatchAimTrack, defaults.pearlCatchAimTrack,
+                        v -> cfg.pearlCatchAimTrack = v);
             }
         }
     }
