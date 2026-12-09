@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
@@ -8,11 +9,10 @@ import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** 记录光标物品的来源，并在关闭界面前尝试安全归还。 */
 public final class CursorGuard {
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
 
     /** 一次关闭最多试这么多次点击，防止某个格子反复「放进去一点又放不进去」时卡成死循环。 */
     private static final int MAX_CLICKS = 8;

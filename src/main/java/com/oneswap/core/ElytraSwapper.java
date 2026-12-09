@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -11,8 +12,8 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.screen.slot.Slot;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.function.Predicate;
 
@@ -23,7 +24,7 @@ import java.util.function.Predicate;
  * 瞬间定下「穿还是脱」。</p>
  */
 public final class ElytraSwapper {
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
 
     /** 一次切换的结果，调用方据此决定要不要给提示。 */
     public enum Result {
@@ -149,13 +150,17 @@ public final class ElytraSwapper {
 
     /** 第一个空的背包格（返回屏幕槽位号），快捷栏优先；找不到返回 -1。 */
     private static int findEmptySlot(PlayerScreenHandler handler, PlayerInventory inventory, int excludedSlot) {
-        for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
-            int slotId = SlotLookup.screenSlot(handler, inventory, index);
-            if (slotId >= 0 && slotId != excludedSlot && handler.getSlot(slotId).getStack().isEmpty()) {
-                return slotId;
+        int best = -1;
+        int bestIndex = Integer.MAX_VALUE;
+        for (int screenSlot = 0; screenSlot < handler.slots.size(); screenSlot++) {
+            Slot slot = handler.getSlot(screenSlot);
+            if (screenSlot != excludedSlot && slot.getIndex() < bestIndex
+                    && SlotLookup.isMainSlot(slot, inventory) && slot.getStack().isEmpty()) {
+                best = screenSlot;
+                bestIndex = slot.getIndex();
             }
         }
-        return -1;
+        return best;
     }
 
     private static boolean isElytra(ItemStack stack) {

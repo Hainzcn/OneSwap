@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
@@ -9,11 +10,10 @@ import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** 执行需要服务端确认的背包槽位交换；槽位判定见 {@link SlotLookup}。 */
 public final class InventorySwapper {
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
 
     /** 创造模式权威设槽包接受的屏幕槽位范围：玩家自己的 1..45 号槽。 */
     private static final int CREATIVE_MIN_SLOT = 1;
@@ -37,11 +37,13 @@ public final class InventorySwapper {
             return false;
         }
         if (player.isInCreativeMode()) {
-            // 光标上那摞往往只是客户端克隆（服务端光标是空的），点击会被理解成「从空格取东西」，
-            // 物品就在这一来一回里没了。改成直接设槽位，服务端照单全收
-            if (!setCreativeSlot(mc, player, handler, target, cursor.copy())) {
+            // 权威设槽包的编号只对应玩家背包界面；换了容器就一格都别动
+            if (handler != player.playerScreenHandler) {
                 return false;
             }
+            // 光标上那摞往往只是客户端克隆（服务端光标是空的），点击会被理解成「从空格取东西」，
+            // 物品就在这一来一回里没了。改成直接设槽位，服务端照单全收
+            setCreativeSlot(mc, handler, target, cursor.copy());
             handler.setCursorStack(ItemStack.EMPTY);
             return true;
         }
@@ -64,21 +66,18 @@ public final class InventorySwapper {
         return true;
     }
 
-    /** 创造模式直接设槽：本地先对齐，再发权威设槽包。 */
-    private static boolean setCreativeSlot(MinecraftClient mc, ClientPlayerEntity player,
-                                           ScreenHandler handler, int screenSlot, ItemStack stack) {
-        if (!canSetCreativeSlot(player, handler, screenSlot)) {
-            return false;
-        }
+    /**
+     * 创造模式直接设槽：本地先对齐，再发权威设槽包。
+     *
+     * <p>只对「玩家自己的背包界面」有意义：服务端那份槽位编号永远是玩家背包界面的编号，
+     * 开着箱子/工作台时两套编号对不上，硬设会写到别的格里。门禁统一放在调用点。</p>
+     */
+    private static void setCreativeSlot(MinecraftClient mc, ScreenHandler handler, int screenSlot, ItemStack stack) {
         handler.getSlot(screenSlot).setStack(stack.copy());
         mc.interactionManager.clickCreativeStack(stack.copy(), screenSlot);
-        return true;
     }
 
-    /**
-     * 权威设槽只对「玩家自己的背包界面」有意义：服务端那份槽位编号永远是玩家背包界面的编号，
-     * 开着箱子/工作台时两套编号对不上，硬设会写到别的格里。
-     */
+    /** 权威设槽包接受的槽位范围：玩家自己的 1..45 号屏幕槽，且必须开着玩家背包界面。 */
     private static boolean canSetCreativeSlot(ClientPlayerEntity player, ScreenHandler handler, int screenSlot) {
         return player.isInCreativeMode() && handler == player.playerScreenHandler
                 && screenSlot >= CREATIVE_MIN_SLOT && screenSlot <= CREATIVE_MAX_SLOT;
@@ -107,8 +106,8 @@ public final class InventorySwapper {
             if (!canSetCreativeSlot(player, handler, slotA) || !canSetCreativeSlot(player, handler, slotB)) {
                 return false;
             }
-            setCreativeSlot(mc, player, handler, slotA, b);
-            setCreativeSlot(mc, player, handler, slotB, a);
+            setCreativeSlot(mc, handler, slotA, b);
+            setCreativeSlot(mc, handler, slotB, a);
         } else if (!swapByPickup(mc, player, handler, slotA, slotB, first, second, a, b)) {
             return false;
         }

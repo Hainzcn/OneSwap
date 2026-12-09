@@ -118,9 +118,8 @@ final class PearlCatchAim {
     }
 
     private static List<Vec3d> spreadSamples() {
-        // 三角分布的五个等概率区间中点，三个坐标轴独立采样。
-        double[] quantiles = {Math.sqrt(0.2) - 1.0, Math.sqrt(0.6) - 1.0, 0.0,
-                1.0 - Math.sqrt(0.6), 1.0 - Math.sqrt(0.2)};
+        // 三角分布的三个等概率区间中点，三个坐标轴独立采样（27 个样本，够用且便宜）。
+        double[] quantiles = {Math.sqrt(1.0 / 3.0) - 1.0, 0.0, 1.0 - Math.sqrt(1.0 / 3.0)};
         List<Vec3d> samples = new ArrayList<>();
         for (double x : quantiles) {
             for (double y : quantiles) {

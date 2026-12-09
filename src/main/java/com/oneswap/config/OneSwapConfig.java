@@ -5,9 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
+import com.oneswap.OneSwapClient;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -25,7 +25,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * 文件位置：&lt;游戏目录&gt;/config/oneswap.json
  */
 public final class OneSwapConfig {
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static OneSwapConfig instance;
 
@@ -381,11 +381,14 @@ public final class OneSwapConfig {
     /**
      * 是否与默认值有出入，用于决定「恢复默认」按钮亮不亮。
      *
-     * <p>直接比对两边的序列化结果，新增字段不需要补比较。</p>
+     * <p>直接比对两边的序列化结果，新增字段不需要补比较。默认那一份恒定，只在类初始化时算一次。</p>
      */
     public boolean isModified() {
-        return !GSON.toJson(this).equals(GSON.toJson(new OneSwapConfig()));
+        return !GSON.toJson(this).equals(DEFAULTS_JSON);
     }
+
+    /** 默认配置的序列化结果；声明位置必须在两个默认名单之后，实例初始化要读它们。 */
+    private static final String DEFAULTS_JSON = GSON.toJson(new OneSwapConfig());
 
     public static Path path() {
         return FabricLoader.getInstance().getConfigDir().resolve("oneswap.json");

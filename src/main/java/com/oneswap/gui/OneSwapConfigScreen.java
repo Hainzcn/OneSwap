@@ -79,7 +79,8 @@ public final class OneSwapConfigScreen extends Screen {
 
     private final List<Row> rows = new ArrayList<>();
     private final List<Bounds> rowBounds = new ArrayList<>();
-    private final ScrollBar scrollBar = new ScrollBar();
+    private final ScrollBar scrollBar = new ScrollBar(this::setFirstRow);
+    private ButtonWidget resetDefaultsButton;
 
     private int listLeft;
     private int listRight;
@@ -99,8 +100,6 @@ public final class OneSwapConfigScreen extends Screen {
     /** 构建过程中的行游标与当前行顶点。 */
     private int rowCursor;
     private int currentRowY = -1;
-
-    private boolean draggingScrollbar;
 
     public OneSwapConfigScreen(Screen parent) {
         super(Text.translatable("oneswap.gui.title", modVersion()));
@@ -132,6 +131,8 @@ public final class OneSwapConfigScreen extends Screen {
 
         this.scrollBar.layout(this.width - MARGIN - ScrollBar.WIDTH, this.listTop,
                 this.listBottom - this.listTop, ROW_HEIGHT);
+        this.scrollBar.wheelArea(this.listLeft, this.listTop, this.width - MARGIN - this.listLeft,
+                this.listBottom - this.listTop);
         this.scrollBar.setRows(this.pageRows);
         this.firstRow = Math.min(this.firstRow, this.scrollBar.maxFirstRow());
         this.rowCursor = 0;
@@ -160,6 +161,7 @@ public final class OneSwapConfigScreen extends Screen {
                 .tooltip(Tooltip.of(Text.translatable("oneswap.gui.resetAll.tip")))
                 .build();
         reset.active = OneSwapConfig.get().isModified();
+        this.resetDefaultsButton = reset;
         addDrawableChild(reset);
 
         // 「完成」与「恢复默认」同宽，靠右贴边
@@ -271,6 +273,7 @@ public final class OneSwapConfigScreen extends Screen {
             if (resetRef[0] != null) {
                 resetRef[0].active = state[0] != defaultValue;
             }
+            refreshResetDefaults();
         }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT);
         if (tipKey != null) {
             builder.tooltip(Tooltip.of(Text.translatable(tipKey)));
@@ -282,6 +285,7 @@ public final class OneSwapConfigScreen extends Screen {
             setter.accept(defaultValue);
             button.setMessage(valueLabel(defaultValue));
             resetRef[0].active = false;
+            refreshResetDefaults();
         });
     }
 
@@ -329,6 +333,7 @@ public final class OneSwapConfigScreen extends Screen {
             if (resetRef[0] != null) {
                 resetRef[0].active = Math.abs(v - defaultValue) > EPSILON;
             }
+            refreshResetDefaults();
         });
         if (tipKey != null) {
             slider.setTooltip(Tooltip.of(Text.translatable(tipKey)));
@@ -338,7 +343,15 @@ public final class OneSwapConfigScreen extends Screen {
             slider.setCurrent(defaultValue);
             setter.accept(defaultValue);
             resetRef[0].active = false;
+            refreshResetDefaults();
         });
+    }
+
+    /** 行内控件只改内存里的配置，底部总「恢复默认」的可用状态要跟着变，否则一直是 init 时那一份。 */
+    private void refreshResetDefaults() {
+        if (this.resetDefaultsButton != null) {
+            this.resetDefaultsButton.active = OneSwapConfig.get().isModified();
+        }
     }
 
     /**
@@ -597,40 +610,24 @@ public final class OneSwapConfigScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        if (click.button() == 0 && this.scrollBar.needsScrollbar()
-                && this.scrollBar.contains(click.x(), click.y())) {
-            this.draggingScrollbar = true;
-            setFirstRow(this.scrollBar.firstRowAt(click.y()));
-            return true;
-        }
-        return super.mouseClicked(click, doubled);
+        return this.scrollBar.mouseClicked(click.x(), click.y(), click.button())
+                || super.mouseClicked(click, doubled);
     }
 
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
-        if (this.draggingScrollbar) {
-            setFirstRow(this.scrollBar.firstRowAt(click.y()));
-            return true;
-        }
-        return super.mouseDragged(click, offsetX, offsetY);
+        return this.scrollBar.mouseDragged(click.y()) || super.mouseDragged(click, offsetX, offsetY);
     }
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (this.draggingScrollbar) {
-            this.draggingScrollbar = false;
-            return true;
-        }
-        return super.mouseReleased(click);
+        return this.scrollBar.mouseReleased() || super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (vertical == 0 || !this.scrollBar.needsScrollbar()) {
-            return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
-        }
-        setFirstRow(this.firstRow - (int) Math.signum(vertical));
-        return true;
+        return this.scrollBar.mouseScrolled(mouseX, mouseY, vertical, this.firstRow)
+                || super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     // ═══════════════════════════════════════════════════════════════

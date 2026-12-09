@@ -19,7 +19,7 @@ public abstract class MinecraftClientMixin {
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void oneswap$beforeDoItemUse(CallbackInfo ci) {
-        if (SwapController.getInstance().onUseInput((MinecraftClient) (Object) this)) {
+        if (SwapController.getInstance().claimsUseInput((MinecraftClient) (Object) this)) {
             ci.cancel();
         }
     }

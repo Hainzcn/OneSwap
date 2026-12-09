@@ -120,10 +120,9 @@ public final class QuickThrow {
 
         // 消耗会改写这个栈本身，物品要在交互之前记下
         Item item = player.getInventory().getStack(slot).getItem();
-        boolean fired;
         try {
             pendingAim = aim;
-            fired = fire(mc, player, target);
+            fire(mc, player);
         } finally {
             // 无论这一发有没有发出去，标记都必须落地：留着它会让下一次普通右键也改了角度
             pendingAim = null;
@@ -131,9 +130,6 @@ public final class QuickThrow {
 
         if (returnSlot && slot != current) {
             SlotSwitcher.switchTo(mc, player, current);
-        }
-        if (!fired) {
-            return Result.BLOCKED;
         }
         lastItem = item;
         lastThrowNanos = System.nanoTime();
@@ -216,15 +212,10 @@ public final class QuickThrow {
     }
 
     /** 直接执行主手物品交互；投掷物实体由服务端生成。 */
-    private static boolean fire(MinecraftClient mc, ClientPlayerEntity player, Predicate<ItemStack> target) {
-        // 朝向改写只对目标物品成立；手上不是它，出网的角度就无从谈起
-        if (!target.test(player.getMainHandStack())) {
-            return false;
-        }
+    private static void fire(MinecraftClient mc, ClientPlayerEntity player) {
         if (mc.interactionManager.interactItem(player, Hand.MAIN_HAND).isAccepted()) {
             player.swingHand(Hand.MAIN_HAND);
         }
-        return true;
     }
 
     /** 优先当前手持格，否则按槽位顺序查找目标物品。 */

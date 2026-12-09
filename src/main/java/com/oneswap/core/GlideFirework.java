@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
@@ -15,14 +16,13 @@ import net.minecraft.screen.slot.Slot;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.TimeUnit;
 
 /** 烟花助推、滑翔护航与临时副手换位。 */
 public final class GlideFirework {
     private static final GlideFirework INSTANCE = new GlideFirework();
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
     private static final int USE_INTERVAL_TICKS = 4;
     private static final int BOOST_TIMEOUT_TICKS = 200;
     private static final int RESTORE_MAX_ATTEMPTS = 40;

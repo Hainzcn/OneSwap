@@ -39,7 +39,7 @@ public final class SpearFilterScreen extends Screen {
     private final List<String> entries = new ArrayList<>();
     /** 当前可见行的输入框，按显示顺序，用于重建后恢复焦点。 */
     private final List<TextFieldWidget> visibleFields = new ArrayList<>();
-    private final ScrollBar scrollBar = new ScrollBar();
+    private final ScrollBar scrollBar = new ScrollBar(this::setFirstRow);
 
     private int dialogLeft;
     private int dialogTop;
@@ -50,7 +50,6 @@ public final class SpearFilterScreen extends Screen {
     private int listHeight;
     /** 列表顶部显示的第一行在 entries 里的下标。 */
     private int firstRow;
-    private boolean draggingScrollbar;
     private boolean pendingRebuild;
     /** 重建后要聚焦的行下标，-1 表示不聚焦。 */
     private int focusRow = -1;
@@ -88,6 +87,7 @@ public final class SpearFilterScreen extends Screen {
         this.visibleFields.clear();
         this.scrollBar.layout(this.listX + this.listWidth - ScrollBar.WIDTH, this.listY, this.listHeight,
                 ROW_HEIGHT);
+        this.scrollBar.wheelArea(this.listX, this.listY, this.listWidth, this.listHeight);
         this.scrollBar.setRows(this.entries.size());
         this.firstRow = Math.clamp(this.firstRow, 0, this.scrollBar.maxFirstRow());
 
@@ -342,41 +342,24 @@ public final class SpearFilterScreen extends Screen {
 
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
-        if (click.button() == 0 && this.scrollBar.needsScrollbar()
-                && this.scrollBar.contains(click.x(), click.y())) {
-            this.draggingScrollbar = true;
-            setFirstRow(this.scrollBar.firstRowAt(click.y()));
-            return true;
-        }
-        return super.mouseClicked(click, doubled);
+        return this.scrollBar.mouseClicked(click.x(), click.y(), click.button())
+                || super.mouseClicked(click, doubled);
     }
 
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
-        if (this.draggingScrollbar) {
-            setFirstRow(this.scrollBar.firstRowAt(click.y()));
-            return true;
-        }
-        return super.mouseDragged(click, offsetX, offsetY);
+        return this.scrollBar.mouseDragged(click.y()) || super.mouseDragged(click, offsetX, offsetY);
     }
 
     @Override
     public boolean mouseReleased(Click click) {
-        if (this.draggingScrollbar) {
-            this.draggingScrollbar = false;
-            return true;
-        }
-        return super.mouseReleased(click);
+        return this.scrollBar.mouseReleased() || super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (vertical == 0 || mouseX < this.listX || mouseX >= this.listX + this.listWidth
-                || mouseY < this.listY || mouseY >= this.listY + this.listHeight) {
-            return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
-        }
-        setFirstRow(this.firstRow - (int) Math.signum(vertical));
-        return true;
+        return this.scrollBar.mouseScrolled(mouseX, mouseY, vertical, this.firstRow)
+                || super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
     }
 
     private void setFirstRow(int value) {

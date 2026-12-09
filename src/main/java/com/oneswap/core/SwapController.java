@@ -28,13 +28,6 @@ public final class SwapController {
     private record SpearPrep(int origin, int heldSlot, HotbarSwap stash) {
     }
 
-    /** 本次输入内锁定的锤位，避免评分跑两遍。 */
-    private record MaceCandidate(ClientPlayerEntity player, Entity target, int slot) {
-        boolean matches(ClientPlayerEntity player, Entity target) {
-            return this.player == player && this.target == target;
-        }
-    }
-
     private record MaceSwap(int origin, int selected, WeaponKind weapon, HotbarSwap stash) {
     }
 
@@ -52,7 +45,6 @@ public final class SwapController {
     private ClientWorld activeWorld;
     private SpearPrep spearPrep;
     private HotbarSwap pendingInventoryReturn;
-    private MaceCandidate maceCandidate;
     private PendingSlam pendingSlam;
     /** 补锤是从 tick 里发出的，会再次进入 {@link #onEntityAttack}；用它放行成原版攻击。 */
     private boolean slamRunning;
@@ -68,19 +60,14 @@ public final class SwapController {
         return INSTANCE;
     }
 
-    /** 返回值决定这一下左键是否继续交给原版。 */
+    /** 突进已出手时返回 false（原版挥击不再执行）；否则返回原版 {@code doAttack} 的结果。 */
     public boolean onAttackInput(MinecraftClient mc, BooleanSupplier vanilla) {
         updateContext(mc);
-        try {
-            return (mc.player == null || !tryLunge(mc, mc.player)) && vanilla.getAsBoolean();
-        } finally {
-            // 候选只在本次输入内有效；vanilla 没走到 attackEntity 时不能留给下一次
-            maceCandidate = null;
-        }
+        return (mc.player == null || !tryLunge(mc, mc.player)) && vanilla.getAsBoolean();
     }
 
-    /** 返回值决定这一下右键是否继续交给原版。 */
-    public boolean onUseInput(MinecraftClient mc) {
+    /** 返回 true 表示本模组已接管这一下右键，调用方应取消原版 {@code doItemUse}。 */
+    public boolean claimsUseInput(MinecraftClient mc) {
         updateContext(mc);
         ClientPlayerEntity player = mc.player;
         if (player == null || mc.world == null) {
@@ -133,7 +120,7 @@ public final class SwapController {
         if (crosshair.getType() == HitResult.Type.BLOCK || kind == WeaponKind.SPEAR) {
             return false;
         }
-        if (spearPrep == null && (!TriggerFilter.allows(held) || macePreempts(player, kind, crosshair, cfg))) {
+        if (spearPrep == null && (!TriggerFilter.allows(held) || preemptsMace(player, kind, crosshair, cfg))) {
             return false;
         }
 
@@ -241,17 +228,10 @@ public final class SwapController {
         return pending;
     }
 
-    private boolean macePreempts(ClientPlayerEntity player, WeaponKind kind, HitResult crosshair, OneSwapConfig cfg) {
-        if (!(crosshair instanceof EntityHitResult hit) || !canUseMace(kind, cfg)) {
-            return false;
-        }
-        Entity target = hit.getEntity();
-        int slot = MaceEvaluator.findSlot(player, player.getInventory(), cfg, target);
-        if (slot < 0) {
-            return false;
-        }
-        maceCandidate = new MaceCandidate(player, target, slot);
-        return true;
+    /** 这一下该换锤而不是突进：能换锤，且评分给出了可用的槽位。 */
+    private boolean preemptsMace(ClientPlayerEntity player, WeaponKind kind, HitResult crosshair, OneSwapConfig cfg) {
+        return crosshair instanceof EntityHitResult hit && canUseMace(kind, cfg)
+                && MaceEvaluator.findSlot(player, player.getInventory(), cfg, hit.getEntity()) >= 0;
     }
 
     private boolean canUseMace(WeaponKind kind, OneSwapConfig cfg) {
@@ -394,8 +374,6 @@ public final class SwapController {
     }
 
     private MaceSwap beginMaceSwap(MinecraftClient mc, ClientPlayerEntity player, Entity target, OneSwapConfig cfg) {
-        MaceCandidate candidate = maceCandidate;
-        maceCandidate = null;
         WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
         if (mc.world == null || mc.interactionManager == null || !canUseMace(kind, cfg)
                 || ReturnScheduler.pendingOwner(player) != null) {
@@ -403,8 +381,7 @@ public final class SwapController {
         }
         PlayerInventory inventory = player.getInventory();
         int origin = inventory.getSelectedSlot();
-        int slot = candidate != null && candidate.matches(player, target) ? candidate.slot()
-                : MaceEvaluator.findSlot(player, inventory, cfg, target);
+        int slot = MaceEvaluator.findSlot(player, inventory, cfg, target);
         if (slot < 0) {
             return null;
         }
@@ -537,7 +514,6 @@ public final class SwapController {
         activeWorld = null;
         spearPrep = null;
         pendingInventoryReturn = null;
-        maceCandidate = null;
         pendingSlam = null;
         slamRunning = false;
         lastLungeNanos = null;

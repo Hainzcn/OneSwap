@@ -1,9 +1,9 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.player.PlayerInventory;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -11,7 +11,7 @@ import java.util.Collection;
 
 /** 标记本模组主动清空的槽位，避免 IPN 自动补充立即还原物品。 */
 public final class IpnCompat {
-    private static final Logger LOGGER = LoggerFactory.getLogger("oneswap");
+    private static final Logger LOGGER = OneSwapClient.LOGGER;
 
     /** 玩家背包界面里副手槽的槽位号，也是 IPN 副手监视器用的 id。 */
     private static final int OFFHAND_ID = 45;
