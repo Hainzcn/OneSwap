@@ -62,6 +62,51 @@ final class PearlBallistics {
     record Launch(Vec3d direction, int delay, Intercept intercept) {
     }
 
+    record Charge(int waitTicks, Shot shooter, Intercept intercept) {
+    }
+
+    /** 实际散度可能使斜角交点提前。按距预定出手刻的差值选解，同差值优先较早者。 */
+    record Window(int earliest, int preferred, int latest) {
+        static Window diagonal(int remaining) {
+            return new Window(Math.max(0, remaining - 2), Math.max(0, remaining), remaining + 6);
+        }
+
+        static Window vertical(int remaining) {
+            return new Window(Math.max(0, remaining), Math.max(0, remaining), remaining + 6);
+        }
+
+        static Window manual() {
+            return new Window(0, 0, 3);
+        }
+
+        Charge find(Shot shooter, boolean airborne, Pearl pearl, Target target, boolean track) {
+            Charge best = null;
+            int difference = Integer.MAX_VALUE;
+            for (int wait = 0; wait <= latest && pearl.age() < MAX_AGE; wait++) {
+                int gap = Math.abs(wait - preferred);
+                if (wait >= earliest && gap < difference) {
+                    Intercept hit = track ? intercept(shooter, pearl, target, wait) : straightUp(shooter, pearl);
+                    if (hit != null) {
+                        best = new Charge(wait, shooter, hit);
+                        difference = gap;
+                    }
+                }
+                if (wait >= preferred && wait - preferred + 1 >= difference) {
+                    break;
+                }
+                shooter = shooter.next(airborne);
+                pearl = pearl.next();
+            }
+            return best;
+        }
+    }
+
+    private static Intercept straightUp(Shot shot, Pearl pearl) {
+        Vec3d up = new Vec3d(0, 1, 0);
+        int ticks = firstHit(pearl, shot, up, Math.min(MAX_FLIGHT, MAX_AGE - pearl.age()));
+        return ticks <= 0 ? null : new Intercept(up, pearl.advance(ticks).position(), ticks, 1);
+    }
+
     /** 反解珍珠的水平初速，枚举整数相遇刻和出手间隔。偏差超过目标上方窗口则无解。 */
     static Launch plan(Shot shooter, boolean airborne, Target target) {
         Shot[] future = new Shot[MAX_DELAY + 1];
@@ -123,7 +168,7 @@ final class PearlBallistics {
     }
 
     /** 根据同步到的实际珍珠反解此刻出手的风弹，不能命中时返回 null。 */
-    static Intercept intercept(Shot shot, Pearl pearl, Target target) {
+    static Intercept intercept(Shot shot, Pearl pearl, Target target, int wait) {
         Pearl state = pearl;
         Intercept best = null;
         double bestCost = Double.POSITIVE_INFINITY;
@@ -134,7 +179,7 @@ final class PearlBallistics {
             }
             double cost = flight * 0.025;
             if (target != null) {
-                Vec3d offset = state.position().subtract(target.after(flight));
+                Vec3d offset = state.position().subtract(target.after(wait + flight));
                 if (offset.y < 3 || offset.y > 30 || offset.horizontalLengthSquared() > 9) {
                     continue;
                 }

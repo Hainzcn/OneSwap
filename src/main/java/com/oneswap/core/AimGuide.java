@@ -78,9 +78,17 @@ public final class AimGuide {
 
     private static Marker pearlMarker(MinecraftClient mc, OneSwapConfig cfg) {
         PearlTracker.Flight flight = PearlTracker.current();
-        if (pinned != null && (cfg.cheatsActive() || !cfg.diagonalPearl || !Targeting.visible(mc, pinned, 70)
-                || (tracked != null && tracked != flight))) {
+        if (pinned != null && (cfg.cheatsActive() || !cfg.diagonalPearl || tracked != null && tracked != flight)) {
             clearPreview();
+        }
+        if (pinned != null) {
+            tracked = flight;
+            if (!Targeting.visible(mc, pinned, 70)) {
+                if (flight == null) {
+                    clearPreview();
+                }
+                return null;
+            }
         }
         if (flight == null) {
             if (pinned == null) {
@@ -99,15 +107,13 @@ public final class AimGuide {
             delay = plan.delay();
             return new Marker(Kind.PEARL, plan.direction(), delay);
         }
-        if (pinned != null) {
-            tracked = flight;
-        }
-        int wait = pinned == null ? 0 : Math.max(0, delay - flight.elapsed());
-        PearlBallistics.Intercept aim = PearlAim.solve(mc, flight, pinned, wait, true);
-        if (aim == null) {
+        var window = pinned == null ? PearlBallistics.Window.manual() : PearlBallistics.Window.diagonal(delay - flight.elapsed());
+        var charge = PearlAim.solve(mc, flight, pinned, window, true);
+        if (charge == null) {
             return null;
         }
-        return new Marker(wait == 0 ? Kind.CHARGE : Kind.COUNTDOWN, aim.direction(), wait);
+        return new Marker(charge.waitTicks() == 0 ? Kind.CHARGE : Kind.COUNTDOWN,
+                charge.intercept().direction(), charge.waitTicks());
     }
 
     private static void clearPreview() {

@@ -1,11 +1,13 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.PearlBallistics.Charge;
 import com.oneswap.core.PearlBallistics.Intercept;
 import com.oneswap.core.PearlBallistics.Launch;
 import com.oneswap.core.PearlBallistics.Pearl;
 import com.oneswap.core.PearlBallistics.Shot;
 import com.oneswap.core.PearlBallistics.Target;
+import com.oneswap.core.PearlBallistics.Window;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -18,7 +20,7 @@ final class PearlAim {
 
     static Launch plan(MinecraftClient mc, PlayerEntity target) {
         Shot shot = shot(mc.player, 0);
-        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), targetAt(target, 0));
+        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), targetOf(target));
         if (launch == null) {
             return null;
         }
@@ -31,26 +33,22 @@ final class PearlAim {
         return ProjectilePath.clear(mc, wind.eye(), end, null) ? launch : null;
     }
 
-    static Intercept solve(MinecraftClient mc, PearlTracker.Flight flight, PlayerEntity target, int wait, boolean track) {
+    static Charge solve(MinecraftClient mc, PearlTracker.Flight flight, PlayerEntity target, Window window, boolean track) {
         Pearl estimate = flight.estimate();
         if (estimate == null) {
             return null;
         }
-        Pearl pearl = estimate.advance(wait);
-        Shot shot = shot(mc.player, wait);
-        Intercept solution;
-        if (track) {
-            solution = PearlBallistics.intercept(shot, pearl, target == null ? null : targetAt(target, wait));
-        } else {
-            Vec3d up = new Vec3d(0, 1, 0);
-            int ticks = PearlBallistics.firstHit(pearl, shot, up, 40);
-            solution = ticks <= 0 ? null : new Intercept(up, pearl.advance(ticks).position(), ticks, 1);
-        }
-        if (solution == null || !ProjectilePath.pearlClear(mc, estimate, wait + solution.flightTicks(), flight.entity())) {
+        Charge charge = window.find(shot(mc.player, 0), !mc.player.isOnGround(), estimate,
+                target == null ? null : targetOf(target), track);
+        if (charge == null) {
             return null;
         }
-        Vec3d end = shot.windPosition(solution.direction(), solution.flightTicks());
-        return ProjectilePath.clear(mc, shot.eye(), end, flight.entity()) ? solution : null;
+        Intercept solution = charge.intercept();
+        if (!ProjectilePath.pearlClear(mc, estimate, charge.waitTicks() + solution.flightTicks(), flight.entity())) {
+            return null;
+        }
+        Vec3d end = charge.shooter().windPosition(solution.direction(), solution.flightTicks());
+        return ProjectilePath.clear(mc, charge.shooter().eye(), end, flight.entity()) ? charge : null;
     }
 
     private static Shot shot(ClientPlayerEntity player, int wait) {
@@ -61,8 +59,7 @@ final class PearlAim {
         return shot;
     }
 
-    private static Target targetAt(PlayerEntity player, int wait) {
-        Target target = new Target(player.getEntityPos(), Targeting.lead(player), OneSwapConfig.get().diagonalHeight);
-        return new Target(target.after(wait), target.velocity(), target.height());
+    private static Target targetOf(PlayerEntity player) {
+        return new Target(player.getEntityPos(), Targeting.lead(player), OneSwapConfig.get().diagonalHeight);
     }
 }

@@ -21,6 +21,19 @@ class MaceWindowTest {
     }
 
     @Test
+    void waitingWithoutReachOrAnOldOpportunityDoesNotCountAsMissed() {
+        for (var cue : new MaceWindow.Cue[] {WAIT, DETACH, SHIELD}) {
+            assertEquals(cue, timeline.update(false, true, cue));
+            assertNull(timeline.update(true, false, null));
+        }
+        timeline.update(false, true, READY);
+        for (int i = 0; i < 4; i++) {
+            timeline.update(false, true, WAIT);
+        }
+        assertNull(timeline.update(true, false, null));
+    }
+
+    @Test
     void attackAndResetSuppressAStaleMiss() {
         timeline.update(false, true, READY);
         timeline.strike();

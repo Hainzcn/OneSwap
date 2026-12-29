@@ -39,7 +39,7 @@ public final class MaceWindow {
             if (attacked) {
                 return null;
             }
-            recent = visible != null && visible != Cue.DETACH ? 4 : Math.max(0, recent - 1);
+            recent = visible == Cue.READY ? 4 : Math.max(0, recent - 1);
             return visible;
         }
 

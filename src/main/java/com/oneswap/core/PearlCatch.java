@@ -1,7 +1,8 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.core.PearlBallistics.Intercept;
+import com.oneswap.core.PearlBallistics.Charge;
+import com.oneswap.core.PearlBallistics.Window;
 import com.oneswap.core.PearlBallistics.Launch;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.Items;
@@ -15,7 +16,6 @@ final class PearlCatch {
     private static final PearlCatch INSTANCE = new PearlCatch();
     private static final HotbarUse.Aim UP = HotbarUse.Aim.pitch(-90);
     private static final int MAX_WAIT = 10;
-    private static final int SYNC_WAIT = 6;
 
     private enum Phase { IDLE, READY, JUMP, CHARGE }
 
@@ -127,22 +127,24 @@ final class PearlCatch {
             reset();
             return;
         }
-        if (flight.elapsed() < delay) {
+        int remaining = delay - flight.elapsed();
+        Window window = opponent == null ? Window.vertical(remaining) : Window.diagonal(remaining);
+        if (window.earliest() > 0) {
             return;
         }
-        if (flight.elapsed() > delay + SYNC_WAIT) {
+        if (window.latest() < 0) {
             stop(mc, "oneswap.pearl.noPath");
             return;
         }
         if (cooldown > 0 || flight.entity() == null || !HotbarUse.canUse(mc, Items.WIND_CHARGE)) {
             return;
         }
-        Intercept solution = PearlAim.solve(mc, flight, opponent, 0, opponent != null || cfg.pearlCatchAimTrack);
-        if (solution == null) {
+        Charge charge = PearlAim.solve(mc, flight, opponent, window, opponent != null || cfg.pearlCatchAimTrack);
+        if (charge == null || charge.waitTicks() > 0) {
             return;
         }
         reset();
-        HotbarUse.perform(mc, Items.WIND_CHARGE, HotbarUse.Aim.toward(solution.direction()), HotbarUse.Return.TIMED);
+        HotbarUse.perform(mc, Items.WIND_CHARGE, HotbarUse.Aim.toward(charge.intercept().direction()), HotbarUse.Return.TIMED);
     }
 
     private void stop(MinecraftClient mc, String message) {
