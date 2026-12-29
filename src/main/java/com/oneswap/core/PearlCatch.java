@@ -112,10 +112,16 @@ public final class PearlCatch {
         if (player == null) {
             return;
         }
+        if (QuickThrow.cooldownTicks(mc, QuickThrow.WIND_CHARGE) < 0) {
+            Overlay.error(mc, "oneswap.pearl.noCharge");
+            cancel();
+            return;
+        }
         Ready ready = ready(mc, player);
         if (ready.waitTicks() > 0) {
             target = player;
             phase = Phase.WAIT_CHARGE;
+            chargeWait = MAX_CHARGE_WAIT;
             Overlay.show(mc, Text.translatable("oneswap.pearl.chargeQueued", ready.waitTicks())
                     .formatted(Formatting.YELLOW));
             return;
@@ -170,7 +176,9 @@ public final class PearlCatch {
      */
     private boolean stillPending(MinecraftClient mc, ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        return player == target && mc.world != null && player.isAlive() && cfg.enabled && cfg.pearlCatch;
+        return player == target && mc.world != null && player.isAlive() && cfg.enabled && cfg.pearlCatch
+                && mc.currentScreen == null && !player.isUsingItem()
+                && QuickThrow.cooldownTicks(mc, QuickThrow.WIND_CHARGE) >= 0;
     }
 
     /**
@@ -205,7 +213,7 @@ public final class PearlCatch {
             throwPearl(mc);
             return;
         }
-        JumpInjection.request(player, 1);
+        JumpInjection.request(player, JumpInjection.Source.PEARL);
         phase = Phase.JUMP;
         countdown = JUMP_TO_PEARL_TICKS;
     }
@@ -214,6 +222,9 @@ public final class PearlCatch {
     private void advanceWaitCharge(MinecraftClient mc, ClientPlayerEntity player) {
         Ready ready = ready(mc, player);
         if (ready.waitTicks() > 0) {
+            if (--chargeWait <= 0) {
+                cancel();
+            }
             return;
         }
         start(mc, player, ready.jump());
@@ -288,6 +299,7 @@ public final class PearlCatch {
     }
 
     private void cancel() {
+        JumpInjection.cancel(JumpInjection.Source.PEARL);
         phase = Phase.IDLE;
         target = null;
         countdown = 0;

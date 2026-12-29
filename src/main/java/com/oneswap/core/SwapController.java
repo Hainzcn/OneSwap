@@ -5,11 +5,9 @@ import com.oneswap.core.InventorySwapper.HotbarSwap;
 import com.oneswap.mixin.LivingEntityAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.consume.UseAction;
@@ -18,7 +16,6 @@ import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 
 /** 分派攻击与右键，管理长矛预备期间借用的主手槽位。 */
 public final class SwapController {
@@ -28,26 +25,9 @@ public final class SwapController {
     private record SpearPrep(int origin, int heldSlot, HotbarSwap stash) {
     }
 
-    private record MaceSwap(int origin, int selected, WeaponKind weapon, HotbarSwap stash) {
-    }
-
-    /**
-     * 斧击已出手，锤在 {@code delay} 个客户端 tick 后补上。
-     *
-     * <p>{@code elapsed} 在 tick 末尾累加，因此 {@code delay} 为 1 时补锤落在下一个 tick，
-     * 为 0 时与斧击同属一个 tick。{@code maceSlot} 是补锤时必须仍选中的槽位。</p>
-     */
-    private record PendingSlam(ClientPlayerEntity player, Entity target, int maceSlot, int origin,
-                               int delay, int elapsed) {
-    }
-
-    private ClientPlayerEntity activePlayer;
-    private ClientWorld activeWorld;
+    private final ShieldSlam slam = new ShieldSlam();
     private SpearPrep spearPrep;
     private HotbarSwap pendingInventoryReturn;
-    private PendingSlam pendingSlam;
-    /** 补锤是从 tick 里发出的，会再次进入 {@link #onEntityAttack}；用它放行成原版攻击。 */
-    private boolean slamRunning;
     private Long lastLungeNanos;
     /** 下一次 STAB 包要追加的 yaw 偏移；非 null 表示要改朝向，只活到这一下出网。 */
     private Float lungeYawOffset;
@@ -60,15 +40,31 @@ public final class SwapController {
         return INSTANCE;
     }
 
-    /** 突进已出手时返回 false（原版挥击不再执行）；否则返回原版 {@code doAttack} 的结果。 */
-    public boolean onAttackInput(MinecraftClient mc, BooleanSupplier vanilla) {
-        updateContext(mc);
-        return (mc.player == null || !tryLunge(mc, mc.player)) && vanilla.getAsBoolean();
+    public MeleePlan prepareAttack(MinecraftClient mc) {
+        ClientPlayerEntity player = mc.player;
+        OneSwapConfig cfg = OneSwapConfig.get();
+        if (!cfg.enabled || player == null || !player.isAlive() || player.isSpectator() || mc.world == null
+                || mc.interactionManager == null || mc.currentScreen != null || pendingInventoryReturn != null) {
+            return MeleePlan.VANILLA;
+        }
+        if (slam.pending()) {
+            return MeleePlan.VANILLA;
+        }
+        ReturnScheduler.Owner owner = ReturnScheduler.pendingOwner(player);
+        if (owner != null) {
+            return owner == ReturnScheduler.Owner.SPEAR ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
+        }
+        if (mc.crosshairTarget instanceof EntityHitResult hit) {
+            MeleePlan melee = MeleePlan.choose(player, hit.getEntity(), cfg);
+            if (melee != null) {
+                return melee;
+            }
+        }
+        return tryLunge(mc, player) ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
     }
 
     /** 返回 true 表示本模组已接管这一下右键，调用方应取消原版 {@code doItemUse}。 */
     public boolean claimsUseInput(MinecraftClient mc) {
-        updateContext(mc);
         ClientPlayerEntity player = mc.player;
         if (player == null || mc.world == null) {
             return false;
@@ -96,7 +92,7 @@ public final class SwapController {
         return cfg.enabled && cfg.spearSwap && mc.world != null && mc.interactionManager != null
                 && mc.crosshairTarget != null && player.isAlive() && !player.isRiding()
                 && !player.isSpectator() && !player.isUsingItem() && !mc.interactionManager.isFlyingLocked()
-                && pendingInventoryReturn == null;
+                && pendingInventoryReturn == null && !slam.pending();
     }
 
     private boolean tryLunge(MinecraftClient mc, ClientPlayerEntity player) {
@@ -104,11 +100,6 @@ public final class SwapController {
         if (!canUseSpear(mc, player, cfg) || mc.interactionManager.isBreakingBlock()) {
             return false;
         }
-        ReturnScheduler.Owner owner = ReturnScheduler.pendingOwner(player);
-        if (owner != null) {
-            return owner == ReturnScheduler.Owner.SPEAR;
-        }
-
         PlayerInventory inventory = player.getInventory();
         int current = inventory.getSelectedSlot();
         if (spearPrep != null && current != spearPrep.heldSlot() && !disarm(mc, player)) {
@@ -116,11 +107,10 @@ public final class SwapController {
         }
         HitResult crosshair = mc.crosshairTarget;
         ItemStack held = player.getMainHandStack();
-        WeaponKind kind = WeaponScanner.kindOf(held);
-        if (crosshair.getType() == HitResult.Type.BLOCK || kind == WeaponKind.SPEAR) {
+        if (crosshair.getType() == HitResult.Type.BLOCK || WeaponScanner.kindOf(held) == WeaponKind.SPEAR) {
             return false;
         }
-        if (spearPrep == null && (!TriggerFilter.allows(held) || preemptsMace(player, kind, crosshair, cfg))) {
+        if (spearPrep == null && !TriggerFilter.allows(held)) {
             return false;
         }
 
@@ -189,7 +179,7 @@ public final class SwapController {
             return;
         }
         int delay = fired && spearPrep == null ? cfg.spearEffectiveDelayMs() : 0;
-        returnSelection(mc, player, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
+        ReturnScheduler.restore(mc, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
     }
 
     /** 突进是长矛的动作，不该占用手上剑/斧的蓄力，所以攻击前后把原版计时还回去。 */
@@ -228,180 +218,48 @@ public final class SwapController {
         return pending;
     }
 
-    /** 这一下该换锤而不是突进：能换锤，且评分给出了可用的槽位。 */
-    private boolean preemptsMace(ClientPlayerEntity player, WeaponKind kind, HitResult crosshair, OneSwapConfig cfg) {
-        return crosshair instanceof EntityHitResult hit && canUseMace(kind, cfg)
-                && MaceEvaluator.findSlot(player, player.getInventory(), cfg, hit.getEntity()) >= 0;
-    }
-
-    private boolean canUseMace(WeaponKind kind, OneSwapConfig cfg) {
-        return cfg.enabled && cfg.maceSwap && pendingInventoryReturn == null
-                && ((kind == WeaponKind.SWORD && cfg.swordToMace) || (kind == WeaponKind.AXE && cfg.axeToMace));
-    }
-
-    /** 换位记录随本次 attackEntity 调用存活，攻击结束后立即或按配置回切。 */
-    public void onEntityAttack(MinecraftClient mc, ClientPlayerEntity player, Entity target, Runnable vanilla) {
-        updateContext(mc);
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (slamRunning) {
+    public void onEntityAttack(MinecraftClient mc, Entity target, MeleePlan plan, Runnable vanilla) {
+        ClientPlayerEntity player = mc.player;
+        if (plan == null || plan.target() != target || player == null
+                || player.getInventory().getSelectedSlot() != plan.origin()
+                || WeaponScanner.kindOf(player.getMainHandStack()) != plan.source()) {
             vanilla.run();
             return;
         }
-        // 举盾目标走破盾流程：换锤打在盾上没有任何收益，这一下的分派只能由这里决定
-        if (isShielding(target) && isCombatHand(player) && cfg.enabled && cfg.shieldSlam
-                && pendingSlam == null) {
-            shieldSlam(mc, player, target, cfg, vanilla);
-            return;
-        }
-        MaceSwap swap = beginMaceSwap(mc, player, target, cfg);
-        try {
-            vanilla.run();
-        } finally {
-            if (swap != null) {
-                if (swap.stash() != null) {
-                    finishInventorySwap(mc, player, swap.stash());
-                } else if (swap.weapon() == WeaponKind.SWORD ? cfg.maceToSword : cfg.maceToAxe) {
-                    returnSelection(mc, player, ReturnScheduler.Owner.MACE,
-                            swap.selected(), swap.origin(), cfg.effectiveDelayMs());
+        if (!PlayerInventory.isValidHotbarIndex(plan.slot())) {
+            HotbarSwap stash = InventorySwapper.temporarilySwapHotbar(mc, player, plan.slot(), plan.origin());
+            try {
+                vanilla.run();
+            } finally {
+                if (stash != null) {
+                    finishInventorySwap(mc, player, stash);
                 }
             }
+            return;
         }
-    }
-
-    /**
-     * 目标举盾时的一整段攻击：先以斧命中破盾，再按滞空条件补一记重锤。
-     *
-     * <p>契约：调用返回时，这一下点击已经恰好发出过一次攻击。斧击一定被盾挡下，它的唯一
-     * 作用是禁用盾牌 5 秒；盾一旦被挡下，目标就进入受击后伤害免疫，补锤必须在同一个或紧接着
-     * 的 tick 内把 smash 打进去，晚一点就会被免疫吃掉。</p>
-     *
-     * <p>斧与锤都只从快捷栏取：背包换位要动两格物品，一次攻击承担不起。没有斧时不做换锤——
-     * 重锤没有破盾属性，换过去只会打在盾上。</p>
-     */
-    private void shieldSlam(MinecraftClient mc, ClientPlayerEntity player, Entity target,
-                            OneSwapConfig cfg, Runnable vanilla) {
-        PlayerInventory inventory = player.getInventory();
-        int origin = inventory.getSelectedSlot();
-        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
-        int axe = kind == WeaponKind.AXE ? origin : WeaponScanner.findAxe(inventory, origin);
-        if (axe < 0) {
+        if (plan.slot() != plan.origin() && !SlotSwitcher.switchTo(mc, player, plan.slot())) {
             vanilla.run();
             return;
         }
-        // 补锤只在能砸出 smash 时做：斧击已经吃掉蓄力，平地那一下只剩零冷却的普攻
-        int mace = -1;
-        if (MaceEvaluator.canSmash(player, cfg)) {
-            mace = kind == WeaponKind.MACE ? origin : WeaponScanner.findMace(inventory, origin);
-        }
-        if (axe != origin && !SlotSwitcher.switchTo(mc, player, axe)) {
-            vanilla.run();
-            return;
-        }
-        vanilla.run();
-        if (mace < 0) {
-            restoreAfterAxe(mc, player, origin, axe);
-            return;
-        }
-        // 已经是锤时为空操作：手上那一把就是要补的锤
-        SlotSwitcher.switchTo(mc, player, mace);
-        if (cfg.stunSlamDelayTicks <= 0) {
-            vanilla.run();
-            returnSelection(mc, player, ReturnScheduler.Owner.MACE, mace, origin, cfg.effectiveDelayMs());
-            return;
-        }
-        pendingSlam = new PendingSlam(player, target, mace, origin, cfg.stunSlamDelayTicks, 0);
-    }
-
-    /** 斧击之后回到原槽；原本就拿着斧时不动。 */
-    private static void restoreAfterAxe(MinecraftClient mc, ClientPlayerEntity player, int origin, int axe) {
-        if (axe != origin && player.getInventory().getSelectedSlot() == axe) {
-            SlotSwitcher.switchTo(mc, player, origin);
-        }
-    }
-
-    /**
-     * 推进待补的那一锤。目标已消失、已够不着，或玩家自己换了槽，这一锤就作废。
-     *
-     * <p>{@code elapsed} 先加后比：{@code delay} 为 1 时，攻击那一 tick 末尾只累加一次，
-     * 补锤落在下一个 tick 末尾；为 0 时当场出手。</p>
-     */
-    private void tickSlam(MinecraftClient mc, ClientPlayerEntity player) {
-        PendingSlam slam = pendingSlam;
-        if (slam.player() != player) {
-            pendingSlam = null;
-            return;
-        }
-        // 玩家自己换了槽就不再插手，槽位归他
-        if (player.getInventory().getSelectedSlot() != slam.maceSlot()) {
-            pendingSlam = null;
-            return;
-        }
-        Entity target = slam.target();
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (mc.interactionManager == null || !target.isAlive() || target.isRemoved()
-                || !player.canInteractWithEntity(target, 0.0)) {
-            pendingSlam = null;
-            returnSelection(mc, player, ReturnScheduler.Owner.MACE, slam.maceSlot(), slam.origin(),
-                    cfg.effectiveDelayMs());
-            return;
-        }
-        int elapsed = slam.elapsed() + 1;
-        if (elapsed <= slam.delay()) {
-            pendingSlam = new PendingSlam(slam.player(), target, slam.maceSlot(), slam.origin(),
-                    slam.delay(), elapsed);
-            return;
-        }
-        pendingSlam = null;
-        slamRunning = true;
         try {
-            mc.interactionManager.attackEntity(player, target);
-        } finally {
-            slamRunning = false;
+            vanilla.run();
+        } catch (RuntimeException | Error failure) {
+            ReturnScheduler.restore(mc, ReturnScheduler.Owner.MACE, plan.slot(), plan.origin(), 0);
+            throw failure;
         }
-        returnSelection(mc, player, ReturnScheduler.Owner.MACE, slam.maceSlot(), slam.origin(),
-                cfg.effectiveDelayMs());
-    }
-
-    /** 举盾判定只看原版状态：挡下攻击的未必是盾牌，但只有格挡中的目标才会禁用盾牌。 */
-    private static boolean isShielding(Entity target) {
-        return target instanceof LivingEntity living && living.isBlocking();
-    }
-
-    /** 只有手里拿着武器才接管这一下：空手、工具与长矛的左键不该被换成斧。 */
-    private static boolean isCombatHand(ClientPlayerEntity player) {
-        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
-        return kind.isSwordOrAxe() || kind == WeaponKind.MACE;
-    }
-
-    private MaceSwap beginMaceSwap(MinecraftClient mc, ClientPlayerEntity player, Entity target, OneSwapConfig cfg) {
-        WeaponKind kind = WeaponScanner.kindOf(player.getMainHandStack());
-        if (mc.world == null || mc.interactionManager == null || !canUseMace(kind, cfg)
-                || ReturnScheduler.pendingOwner(player) != null) {
-            return null;
-        }
-        PlayerInventory inventory = player.getInventory();
-        int origin = inventory.getSelectedSlot();
-        int slot = MaceEvaluator.findSlot(player, inventory, cfg, target);
-        if (slot < 0) {
-            return null;
-        }
-        if (PlayerInventory.isValidHotbarIndex(slot)) {
-            return SlotSwitcher.switchTo(mc, player, slot) ? new MaceSwap(origin, slot, kind, null) : null;
-        }
-        HotbarSwap stash = InventorySwapper.temporarilySwapHotbar(mc, player, slot, origin);
-        return stash == null ? null : new MaceSwap(origin, origin, kind, stash);
-    }
-
-    private static void returnSelection(MinecraftClient mc, ClientPlayerEntity player, ReturnScheduler.Owner owner,
-                                        int expected, int target, int delay) {
-        if (player.getInventory().getSelectedSlot() != expected) {
+        if (player.getInventory().getSelectedSlot() != plan.slot()) {
             return;
         }
-        if (delay == 0) {
-            SlotSwitcher.switchTo(mc, player, target);
-        } else {
-            ReturnScheduler.schedule(player, owner, expected, target, delay);
+        if (plan.followUp() >= 0 && SlotSwitcher.switchTo(mc, player, plan.followUp())) {
+            slam.start(mc, plan, cfg.stunSlamDelayTicks);
+        } else if (plan.returnsToSource(cfg)) {
+            ReturnScheduler.restore(mc, ReturnScheduler.Owner.MACE, plan.slot(), plan.origin(), cfg.effectiveDelayMs());
         }
+    }
+
+    public void onStartTick(MinecraftClient mc) {
+        slam.tick(mc);
     }
 
     private void finishInventorySwap(MinecraftClient mc, ClientPlayerEntity player, HotbarSwap swap) {
@@ -417,13 +275,9 @@ public final class SwapController {
     }
 
     public void onClientTick(MinecraftClient mc) {
-        updateContext(mc);
         ClientPlayerEntity player = mc.player;
         if (player == null || mc.world == null) {
             return;
-        }
-        if (pendingSlam != null) {
-            tickSlam(mc, player);
         }
         if (pendingInventoryReturn != null && pendingInventoryReturn.finish(mc, player)) {
             pendingInventoryReturn = null;
@@ -501,21 +355,10 @@ public final class SwapController {
         return true;
     }
 
-    private void updateContext(MinecraftClient mc) {
-        if (mc.player != activePlayer || mc.world != activeWorld) {
-            reset();
-            activePlayer = mc.player;
-            activeWorld = mc.world;
-        }
-    }
-
     public void reset() {
-        activePlayer = null;
-        activeWorld = null;
         spearPrep = null;
         pendingInventoryReturn = null;
-        pendingSlam = null;
-        slamRunning = false;
+        slam.clear();
         lastLungeNanos = null;
         lungeYawOffset = null;
         lungePlayer = null;

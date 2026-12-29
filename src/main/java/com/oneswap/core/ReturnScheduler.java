@@ -21,7 +21,16 @@ public final class ReturnScheduler {
     private ReturnScheduler() {
     }
 
-    static void schedule(ClientPlayerEntity player, Owner owner, int expectedSlot, int targetSlot, int delayMs) {
+    static void restore(MinecraftClient mc, Owner owner, int expectedSlot, int targetSlot, int delayMs) {
+        ClientPlayerEntity player = mc.player;
+        if (player == null || !player.isAlive() || expectedSlot == targetSlot
+                || player.getInventory().getSelectedSlot() != expectedSlot) {
+            return;
+        }
+        if (delayMs <= 0) {
+            SlotSwitcher.switchTo(mc, player, targetSlot);
+            return;
+        }
         pending = new Pending(player, player.getEntityWorld(), owner, expectedSlot, targetSlot,
                 System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delayMs));
     }

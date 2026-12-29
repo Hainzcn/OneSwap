@@ -20,7 +20,9 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -76,6 +78,8 @@ public final class OneSwapClient implements ClientModInitializer {
         }
     }
 
+    private ClientPlayerEntity player;
+    private ClientWorld world;
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
     private static KeyBinding takeoffKey;
@@ -137,18 +141,7 @@ public final class OneSwapClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
         WorldRenderEvents.START_MAIN.register(ctx -> ReturnScheduler.poll(MinecraftClient.getInstance()));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            SwapController.getInstance().reset();
-            GlideFirework.getInstance().reset();
-            WindChargeThrow.getInstance().reset();
-            PearlCatch.getInstance().reset();
-            // 共用投掷层的朝向与重发计时归它自己清，不挂在某个策略入口底下
-            QuickThrow.reset();
-            TakeoffSequence.getInstance().reset();
-            JumpInjection.clear();
-            // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
-            ThreatTracker.reset();
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetSession());
 
         LOGGER.info("[OneSwap] Loaded");
     }
@@ -157,27 +150,41 @@ public final class OneSwapClient implements ClientModInitializer {
         return KeyBindingHelper.registerKeyBinding(new KeyBinding(translationKey, code, category));
     }
 
-    /**
-     * 键位采样放在 tick 头部：让按下边沿这一 tick 就在本模组里判掉，不会先被别的系统读走。
-     */
+    private void resetSession() {
+        player = null;
+        world = null;
+        SwapController.getInstance().reset();
+        GlideFirework.getInstance().reset();
+        PearlCatch.getInstance().reset();
+        QuickThrow.reset();
+        TakeoffSequence.getInstance().reset();
+        JumpInjection.clear();
+        ThreatTracker.reset();
+    }
+
+    private void syncSession(MinecraftClient mc) {
+        if (player != mc.player || world != mc.world || player != null && !player.isAlive()) {
+            resetSession();
+            player = mc.player;
+            world = mc.world;
+        }
+    }
+
     private void onStartTick(MinecraftClient mc) {
+        syncSession(mc);
+        pollToggleKeys(mc);
         takeoffPress.poll();
         detachPress.poll();
         windChargePress.poll();
         pearlPress.poll();
         pearlCatchPress.poll();
-        // 落地补跳的计时在动作结算前推进，到期那一 tick 就能被原版跳跃逻辑读到
-        WindChargeThrow.getInstance().onClientTick(mc);
-        // 珍珠风弹排队的风弹同样在动作结算前出手
+        SwapController.getInstance().onStartTick(mc);
         PearlCatch.getInstance().onClientTick(mc);
     }
 
-    /**
-     * 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。
-     */
     private void onEndTick(MinecraftClient mc) {
+        syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
-        pollToggleKeys(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
         pollWindChargeKey(mc);
@@ -237,7 +244,7 @@ public final class OneSwapClient implements ClientModInitializer {
         if (!windChargePress.pressed()) {
             return;
         }
-        if (WindChargeThrow.getInstance().throwOne(mc) == QuickThrow.Result.NO_ITEM) {
+        if (WindChargeThrow.throwOne(mc) == QuickThrow.Result.NO_ITEM) {
             Overlay.error(mc, "oneswap.windCharge.noCharge");
         }
     }

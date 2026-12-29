@@ -16,7 +16,7 @@
   "oneswap.takeoff.latched": "滑翔已锁定",
   "oneswap.windCharge.noCharge": "未持有风弹",
   "oneswap.pearl.noPearl": "未持有末影珍珠",
-  "oneswap.pearl.noCharge": "未持有风弹，珍珠已抛出",
+  "oneswap.pearl.noCharge": "快捷栏没有风弹",
   "oneswap.pearl.chargeQueued": "风弹冷却中，%s 刻后执行",
   "oneswap.value.on": "是",
   "oneswap.value.off": "否",

@@ -1,52 +1,58 @@
 package com.oneswap.core;
 
+import com.oneswap.config.OneSwapConfig;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 
-/**
- * 排队的 {@code PlayerInput.jump} 注入。
- *
- * <p>契约：同一时刻最多一个目标与一次待注入的 jump；{@link #request} 覆盖未消费的旧请求。
- * 每个客户端 tick 由 {@code ClientPlayerEntityMixin} 在 {@code Input.tick()} 之后消费一次，
- * 命中后交还控制权给原版跳跃逻辑，不在这里写速度。</p>
- *
- * <p>使命中与否由原版判定：玩家不在上升沿该在的位置（滑翔、已离地）时请求直接作废，
- * 不补发、不重试。</p>
- */
+import java.util.EnumSet;
+
+/** 同一玩家同一 tick 的起跳请求合并为一次输入。取消仅影响发起方。 */
 public final class JumpInjection {
+    enum Source { TAKEOFF, WIND, PEARL }
+
     private static ClientPlayerEntity target;
-    private static int remainingTicks;
+    private static final EnumSet<Source> pending = EnumSet.noneOf(Source.class);
 
     private JumpInjection() {
     }
 
-    /** 请求 {@code count} tick 的 jump；与目标不符的旧请求在此刻作废。 */
-    public static void request(ClientPlayerEntity player, int count) {
-        target = count > 0 ? player : null;
-        remainingTicks = Math.max(0, count);
-    }
-
-    public static boolean isPending(ClientPlayerEntity player) {
-        return remainingTicks > 0 && target == player;
-    }
-
-    /** 本 tick 是否点亮 jump；每次只消费一 tick。 */
-    public static boolean consume(ClientPlayerEntity player) {
-        if (!isPending(player)) {
-            return false;
-        }
-        // 滑翔中注入 jump 只会被原版忽略，留在队列里还会顶掉下一次正常请求
-        if (player.isGliding()) {
+    static void request(ClientPlayerEntity player, Source source) {
+        if (player != target) {
             clear();
-            return false;
+            target = player;
         }
-        if (--remainingTicks == 0) {
+        pending.add(source);
+    }
+
+    static boolean isPending(ClientPlayerEntity player, Source source) {
+        return target == player && pending.contains(source);
+    }
+
+    static void cancel(Source source) {
+        pending.remove(source);
+        if (pending.isEmpty()) {
             target = null;
         }
-        return true;
+    }
+
+    public static boolean consume(ClientPlayerEntity player) {
+        if (player != target) {
+            return false;
+        }
+        OneSwapConfig cfg = OneSwapConfig.get();
+        boolean jump = cfg.enabled && player.isAlive() && player.isOnGround() && !player.isGliding()
+                && !player.hasVehicle() && MinecraftClient.getInstance().currentScreen == null
+                && pending.stream().anyMatch(source -> switch (source) {
+                    case TAKEOFF -> cfg.takeoff;
+                    case WIND -> cfg.windChargeThrow;
+                    case PEARL -> cfg.pearlCatch;
+                });
+        clear();
+        return jump;
     }
 
     public static void clear() {
         target = null;
-        remainingTicks = 0;
+        pending.clear();
     }
 }

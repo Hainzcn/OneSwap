@@ -4,7 +4,6 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.config.TakeoffMode;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -36,8 +35,6 @@ public final class TakeoffSequence {
         IDLE, CHARGING, JUMPING, ASCENT, ESCORT
     }
 
-    private ClientPlayerEntity activePlayer;
-    private ClientWorld activeWorld;
     private Phase phase = Phase.IDLE;
     private int chargeTicks;
     /** 起跳后的第几 tick（起跳那一下记 1），用于判「还不该展翼」与「已经到顶点」。 */
@@ -66,7 +63,6 @@ public final class TakeoffSequence {
 
     /** 按下边沿：先穿装备，再进入长按等待。 */
     public void onPress(MinecraftClient mc) {
-        updateContext(mc);
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || mc.player == null || mc.world == null
                 || mc.interactionManager == null || mc.currentScreen != null) {
@@ -142,13 +138,12 @@ public final class TakeoffSequence {
 
     /** 每 tick 推进。{@code keyDown} 是起飞键当前是否按住。 */
     public void onClientTick(MinecraftClient mc, boolean keyDown) {
-        updateContext(mc);
         if (phase == Phase.IDLE) {
             return;
         }
         ClientPlayerEntity player = mc.player;
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (player == null || mc.world == null || !player.isAlive() || !cfg.enabled || !cfg.takeoff) {
+        if (player == null || mc.world == null || !player.isAlive() || mc.currentScreen != null || !cfg.enabled || !cfg.takeoff) {
             reset();
             return;
         }
@@ -168,11 +163,11 @@ public final class TakeoffSequence {
             case JUMPING -> {
                 // 已经进入滑翔（按键时人本来就在空中）：不必再跳，按空中点火处理
                 if (player.isGliding()) {
-                    JumpInjection.clear();
+                    JumpInjection.cancel(JumpInjection.Source.TAKEOFF);
                     startEscort(mc, player, keyDown, AIR_ESCORT_TICKS);
                     return;
                 }
-                if (JumpInjection.isPending(player)) {
+                if (JumpInjection.isPending(player, JumpInjection.Source.TAKEOFF)) {
                     // 注入由 mixin 消费；这里只管兜底，别永远停在起跳段
                     if (++waitTicks > JUMP_GUARD_TICKS) {
                         fail(mc);
@@ -221,8 +216,6 @@ public final class TakeoffSequence {
     }
 
     public void reset() {
-        activePlayer = null;
-        activeWorld = null;
         clearFlow();
     }
 
@@ -237,7 +230,7 @@ public final class TakeoffSequence {
         latched = false;
         sprintHeld = false;
         // 流程自己排的 jump 不能留在队列里，否则失败后还会补跳一次
-        JumpInjection.clear();
+        JumpInjection.cancel(JumpInjection.Source.TAKEOFF);
         GlideFirework.getInstance().setTakeoffHeld(false);
     }
 
@@ -260,7 +253,7 @@ public final class TakeoffSequence {
         takeoffFlow = true;
         if (player.isOnGround()) {
             jumped = true;
-            JumpInjection.request(player, 1);
+            JumpInjection.request(player, JumpInjection.Source.TAKEOFF);
             phase = Phase.JUMPING;
             return;
         }
@@ -356,14 +349,6 @@ public final class TakeoffSequence {
     private void fail(MinecraftClient mc) {
         Overlay.error(mc, "oneswap.takeoff.failed");
         clearFlow();
-    }
-
-    private void updateContext(MinecraftClient mc) {
-        if (mc.player != activePlayer || mc.world != activeWorld) {
-            reset();
-            activePlayer = mc.player;
-            activeWorld = mc.world;
-        }
     }
 
     /**

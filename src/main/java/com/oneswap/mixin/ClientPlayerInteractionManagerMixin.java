@@ -1,13 +1,7 @@
 package com.oneswap.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.oneswap.core.CursorGuard;
-import com.oneswap.core.SwapController;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.screen.slot.SlotActionType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,16 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPlayerInteractionManager.class)
 public abstract class ClientPlayerInteractionManagerMixin {
-
-    @WrapMethod(method = "attackEntity")
-    private void oneswap$attackEntity(PlayerEntity player, Entity target, Operation<Void> original) {
-        if (player instanceof ClientPlayerEntity clientPlayer) {
-            SwapController.getInstance().onEntityAttack(MinecraftClient.getInstance(), clientPlayer, target,
-                    () -> original.call(player, target));
-        } else {
-            original.call(player, target);
-        }
-    }
 
     /**
      * 所有背包点击的唯一漏斗：记下「光标上的东西是从哪一格拿起来的」。

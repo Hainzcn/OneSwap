@@ -256,7 +256,7 @@ public final class InventorySwapper {
     private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
                                         ScreenHandler handler, int screenSlot, int handIndex) {
         if (mc.interactionManager == null || player.currentScreenHandler != handler
-                || !SlotLookup.validSlot(handler, screenSlot)) {
+                || !handler.getCursorStack().isEmpty() || !SlotLookup.validSlot(handler, screenSlot)) {
             return false;
         }
         PlayerInventory inventory = player.getInventory();

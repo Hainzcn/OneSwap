@@ -1,20 +1,40 @@
 package com.oneswap.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.oneswap.core.MeleePlan;
 import com.oneswap.core.SwapController;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientMixin {
+    @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+    private void oneswap$planAttack(CallbackInfoReturnable<Boolean> cir,
+                                    @Share("oneswapAttack") LocalRef<MeleePlan> attack) {
+        MeleePlan plan = SwapController.getInstance().prepareAttack((MinecraftClient) (Object) this);
+        if (plan == MeleePlan.CONSUMED) {
+            cir.setReturnValue(false);
+        } else {
+            attack.set(plan);
+        }
+    }
 
-    @WrapMethod(method = "doAttack")
-    private boolean oneswap$doAttack(Operation<Boolean> original) {
-        return SwapController.getInstance().onAttackInput((MinecraftClient) (Object) this, original::call);
+    @WrapOperation(method = "doAttack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/network/ClientPlayerInteractionManager;attackEntity(Lnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/entity/Entity;)V"))
+    private void oneswap$attackEntity(ClientPlayerInteractionManager manager, PlayerEntity player, Entity target,
+                                       Operation<Void> original, @Share("oneswapAttack") LocalRef<MeleePlan> attack) {
+        SwapController.getInstance().onEntityAttack((MinecraftClient) (Object) this, target, attack.get(),
+                () -> original.call(manager, player, target));
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)

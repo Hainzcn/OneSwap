@@ -5,7 +5,6 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.FireworksComponent;
 import net.minecraft.entity.player.PlayerInventory;
@@ -71,8 +70,6 @@ public final class GlideFirework {
         }
     }
 
-    private ClientPlayerEntity activePlayer;
-    private ClientWorld activeWorld;
     private Session session;
     private OffhandReturn offhandReturn;
     private boolean firing;
@@ -95,7 +92,6 @@ public final class GlideFirework {
 
     /** 起飞流程专用：滑翔已经成立时才开始会话，直接进入续发阶段。 */
     boolean startTakeoff(MinecraftClient mc, ClientPlayerEntity player, boolean held, int escortTicks) {
-        updateContext(mc);
         if (!start(mc, player, Trigger.TAKEOFF)) {
             return false;
         }
@@ -124,7 +120,6 @@ public final class GlideFirework {
     }
 
     boolean onRightClick(MinecraftClient mc, ClientPlayerEntity player) {
-        updateContext(mc);
         return session != null || start(mc, player, Trigger.USE_KEY);
     }
 
@@ -136,7 +131,6 @@ public final class GlideFirework {
      * 归还失败时不强行处理，保留待还状态交给 {@link #onClientTick} 重试。</p>
      */
     void returnOffhandNow(MinecraftClient mc) {
-        updateContext(mc);
         session = null;
         ClientPlayerEntity player = mc.player;
         if (player == null || offhandReturn == null) {
@@ -146,7 +140,6 @@ public final class GlideFirework {
     }
 
     public void onClientTick(MinecraftClient mc) {
-        updateContext(mc);
         ClientPlayerEntity player = mc.player;
         if (mc.world == null || player == null || !player.isAlive()) {
             return;
@@ -179,21 +172,11 @@ public final class GlideFirework {
     }
 
     public void reset() {
-        activePlayer = null;
-        activeWorld = null;
         session = null;
         offhandReturn = null;
         firing = false;
         takeoffHeld = false;
         minEscortTicks = 0;
-    }
-
-    private void updateContext(MinecraftClient mc) {
-        if (activePlayer != mc.player || activeWorld != mc.world) {
-            reset();
-            activePlayer = mc.player;
-            activeWorld = mc.world;
-        }
     }
 
     /**
@@ -277,7 +260,11 @@ public final class GlideFirework {
 
     private void tickFlight(MinecraftClient mc, ClientPlayerEntity player, Session active) {
         long now = System.nanoTime();
-        if (now - active.nextFireNanos < 0 || !ensureFirework(mc, player)) {
+        if (now - active.nextFireNanos < 0) {
+            return;
+        }
+        if (!ensureFirework(mc, player)) {
+            session = null;
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
@@ -312,7 +299,8 @@ public final class GlideFirework {
 
     private boolean ensureFirework(MinecraftClient mc, ClientPlayerEntity player) {
         int stash = offhandReturn == null ? -1 : offhandReturn.sourceIndex;
-        return isFirework(player.getOffHandStack()) || loadFirework(mc, player, stash) >= 0;
+        ItemStack held = player.getOffHandStack();
+        return isFirework(held) || held.isEmpty() && loadFirework(mc, player, stash) >= 0;
     }
 
     /** 从主背包换一组烟花到副手，返回来源索引；找不到或换不成返回 -1。 */

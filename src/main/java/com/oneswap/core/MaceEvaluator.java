@@ -12,6 +12,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.item.MaceItem;
 import net.minecraft.util.math.MathHelper;
 
 /**
@@ -101,7 +102,7 @@ final class MaceEvaluator {
             return State.GROUND;
         }
         // 原版是严格大于：MaceItem#shouldDealAdditionalDamage 写的是 fallDistance > 1.5
-        if (player.fallDistance <= cfg.fallThreshold) {
+        if (!MaceItem.shouldDealAdditionalDamage(player) || player.fallDistance <= cfg.fallThreshold) {
             return State.GROUND;
         }
         return player.fallDistance >= cfg.highFallThreshold ? State.HIGH_FALL : State.FALLING;

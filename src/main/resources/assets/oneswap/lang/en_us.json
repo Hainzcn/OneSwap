@@ -16,7 +16,7 @@
   "oneswap.takeoff.latched": "Glide locked",
   "oneswap.windCharge.noCharge": "No wind charge held",
   "oneswap.pearl.noPearl": "No ender pearl held",
-  "oneswap.pearl.noCharge": "No wind charge held, pearl released",
+  "oneswap.pearl.noCharge": "No wind charge in the hotbar",
   "oneswap.pearl.chargeQueued": "Wind charge cooling, firing in %s ticks",
   "oneswap.value.on": "Yes",
   "oneswap.value.off": "No",

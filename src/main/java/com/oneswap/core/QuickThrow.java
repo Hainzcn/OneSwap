@@ -10,7 +10,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 
-import java.util.function.Predicate;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * 快捷栏投掷的统一实现：找格、换槽、主手交互、按需切回。
@@ -23,11 +24,8 @@ import java.util.function.Predicate;
  * 两者条件必须一致，否则「先确认能出手、再去做别的动作」的调用方会白做那个动作。</p>
  */
 public final class QuickThrow {
-    /** 快捷栏里的末影珍珠。 */
-    public static final Predicate<ItemStack> ENDER_PEARL = stack -> stack.isOf(Items.ENDER_PEARL);
-
-    /** 快捷栏里的风弹。 */
-    public static final Predicate<ItemStack> WIND_CHARGE = stack -> stack.isOf(Items.WIND_CHARGE);
+    public static final Item ENDER_PEARL = Items.ENDER_PEARL;
+    public static final Item WIND_CHARGE = Items.WIND_CHARGE;
 
     /** 同一物品两次发包的最小间隔，避免服务端冷却同步到达前重复发送。 */
     private static final long MIN_INTERVAL_NANOS = 200_000_000L;
@@ -57,9 +55,7 @@ public final class QuickThrow {
 
     /** 仅供本次主手交互包消费；发送或异常后立即清空。 */
     private static Aim pendingAim;
-    /** 上一次出手的物品；重发间隔按物品计，珍珠与风弹连招互不牵连。 */
-    private static Item lastItem;
-    private static long lastThrowNanos;
+    private static final Map<Item, Long> lastUse = new IdentityHashMap<>();
 
     private QuickThrow() {
     }
@@ -70,26 +66,26 @@ public final class QuickThrow {
      * <p>给「先做别的动作、再投掷」的入口用：确认这一发确定发得出去，再去做那个动作，
      * 否则会白跳一次、白抬头一次。</p>
      */
-    public static boolean canThrow(MinecraftClient mc, Predicate<ItemStack> target) {
+    public static boolean canThrow(MinecraftClient mc, Item target) {
         return resolve(mc, target).accepted();
     }
 
     /**
-     * 目标物品当前的使用冷却剩余（tick），未在冷却中或快捷栏里没有该物品时为 0。
+     * 目标物品当前的使用冷却剩余（tick），未在冷却中为 0，缺少物品为 -1。
      *
      * <p>剩余量由 {@code getCooldownProgress} 的比例乘以组件里的总时长还原，精度受浮点比例限制，
      * 只用于挑时机，不能代替 {@link #perform} 的冷却判断。客户端 {@code ItemCooldownManager}
      * 的计数值在玩家 tick 中递增，同一 tick 头部与末尾读到的值相差一，调用方按采样点自行补偿。</p>
      */
-    public static int cooldownTicks(MinecraftClient mc, Predicate<ItemStack> target) {
+    public static int cooldownTicks(MinecraftClient mc, Item target) {
         ClientPlayerEntity player = mc.player;
         if (player == null) {
-            return 0;
+            return -1;
         }
         PlayerInventory inventory = player.getInventory();
         int slot = findSlot(inventory, inventory.getSelectedSlot(), target);
         if (slot < 0) {
-            return 0;
+            return -1;
         }
         ItemStack stack = inventory.getStack(slot);
         UseCooldownComponent cooldown = stack.get(DataComponentTypes.USE_COOLDOWN);
@@ -105,7 +101,7 @@ public final class QuickThrow {
     }
 
     /** 前置条件通过后投掷；{@code returnSlot} 决定投完是否回到原来那一格。 */
-    public static Result perform(MinecraftClient mc, Predicate<ItemStack> target, Aim aim, boolean returnSlot) {
+    public static Result perform(MinecraftClient mc, Item target, Aim aim, boolean returnSlot) {
         Plan plan = resolve(mc, target);
         if (!plan.accepted()) {
             return plan.failure();
@@ -118,22 +114,22 @@ public final class QuickThrow {
             return Result.BLOCKED;
         }
 
-        // 消耗会改写这个栈本身，物品要在交互之前记下
-        Item item = player.getInventory().getStack(slot).getItem();
+        boolean accepted = false;
         try {
             pendingAim = aim;
-            fire(mc, player);
+            accepted = mc.interactionManager.interactItem(player, Hand.MAIN_HAND).isAccepted();
+            if (!accepted) {
+                return Result.BLOCKED;
+            }
+            lastUse.put(target, System.nanoTime());
+            player.swingHand(Hand.MAIN_HAND);
+            return Result.THROWN;
         } finally {
-            // 无论这一发有没有发出去，标记都必须落地：留着它会让下一次普通右键也改了角度
             pendingAim = null;
+            if ((!accepted || returnSlot) && player.getInventory().getSelectedSlot() == slot && slot != current) {
+                SlotSwitcher.switchTo(mc, player, current);
+            }
         }
-
-        if (returnSlot && slot != current) {
-            SlotSwitcher.switchTo(mc, player, current);
-        }
-        lastItem = item;
-        lastThrowNanos = System.nanoTime();
-        return Result.THROWN;
     }
 
     /** 供发包钩子消费一次性朝向；仅主手包会命中。 */
@@ -149,8 +145,7 @@ public final class QuickThrow {
     /** 断线、换世界、死亡：未消费的朝向与重发计时作废。 */
     public static void reset() {
         pendingAim = null;
-        lastItem = null;
-        lastThrowNanos = 0L;
+        lastUse.clear();
     }
 
     /**
@@ -179,7 +174,7 @@ public final class QuickThrow {
      * <p>顺序即优先级：输入归属 → 有没有目标物品 → 原版冷却与重发间隔。投掷间隔放在物品
      * 判定之后，快捷栏里没有目标物品时仍然如实报告 {@link Result#NO_ITEM}。</p>
      */
-    private static Plan resolve(MinecraftClient mc, Predicate<ItemStack> target) {
+    private static Plan resolve(MinecraftClient mc, Item target) {
         ClientPlayerEntity player = mc.player;
         if (!inputFree(mc, player)) {
             return Plan.refuse(Result.BLOCKED);
@@ -208,23 +203,17 @@ public final class QuickThrow {
 
     /** 同一物品在 {@link #MIN_INTERVAL_NANOS} 内已经出去过一发，就不再发第二发。 */
     private static boolean withinRepeatInterval(ItemStack stack) {
-        return stack.getItem() == lastItem && System.nanoTime() - lastThrowNanos < MIN_INTERVAL_NANOS;
-    }
-
-    /** 直接执行主手物品交互；投掷物实体由服务端生成。 */
-    private static void fire(MinecraftClient mc, ClientPlayerEntity player) {
-        if (mc.interactionManager.interactItem(player, Hand.MAIN_HAND).isAccepted()) {
-            player.swingHand(Hand.MAIN_HAND);
-        }
+        Long last = lastUse.get(stack.getItem());
+        return last != null && System.nanoTime() - last < MIN_INTERVAL_NANOS;
     }
 
     /** 优先当前手持格，否则按槽位顺序查找目标物品。 */
-    private static int findSlot(PlayerInventory inventory, int current, Predicate<ItemStack> target) {
-        if (target.test(inventory.getStack(current))) {
+    private static int findSlot(PlayerInventory inventory, int current, Item target) {
+        if (inventory.getStack(current).isOf(target)) {
             return current;
         }
         for (int slot = 0; slot < PlayerInventory.HOTBAR_SIZE; slot++) {
-            if (target.test(inventory.getStack(slot))) {
+            if (inventory.getStack(slot).isOf(target)) {
                 return slot;
             }
         }
