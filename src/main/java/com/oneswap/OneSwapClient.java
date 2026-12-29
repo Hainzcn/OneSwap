@@ -5,11 +5,11 @@ import com.oneswap.core.AimGuide;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.GlideFirework;
+import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.MaceWindow;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlTracker;
-import com.oneswap.core.HotbarUse;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
@@ -223,8 +223,12 @@ public final class OneSwapClient implements ClientModInitializer {
             OneSwapConfig cfg = OneSwapConfig.get();
             cfg.enabled = !cfg.enabled;
             cfg.save();
-            Overlay.show(mc, Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
-                    .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED));
+            if (cfg.cheatsActive()) {
+                Overlay.show(mc, Text.translatable("oneswap.mode.cheats").formatted(Formatting.GOLD));
+            } else {
+                Overlay.show(mc, Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
+                        .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED));
+            }
         }
         while (configKey.wasPressed()) {
             mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));

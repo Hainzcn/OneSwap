@@ -567,7 +567,7 @@ public final class OneSwapConfigScreen extends Screen {
                 // 俯角只给自动模式用：手动模式的角度就是玩家的视角
                 intSliderRow("oneswap.gui.windChargeAimPitch", "oneswap.gui.windChargeAimPitch.tip",
                         "oneswap.unit.degrees",
-                        cfg.windChargeAimPitch, defaults.windChargeAimPitch, 45, 90, 5,
+                        cfg.windChargeAimPitch, defaults.windChargeAimPitch, 0, 90, 5,
                         v -> cfg.windChargeAimPitch = v);
                 toggleRow("oneswap.gui.windChargeReturnSlot", "oneswap.gui.windChargeReturnSlot.tip",
                         cfg.windChargeReturnSlot, defaults.windChargeReturnSlot,
@@ -687,11 +687,13 @@ public final class OneSwapConfigScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         context.drawTextWithShadow(this.textRenderer, this.title, TITLE_X, TITLE_Y, 0xFFFFFFFF);
-        boolean cheats = OneSwapConfig.get().cheatsActive();
-        Text mode = Text.translatable(cheats ? "oneswap.mode.cheats" : "oneswap.mode.normal");
+        OneSwapConfig cfg = OneSwapConfig.get();
+        Text mode = Text.translatable(!cfg.enabled ? "oneswap.mode.disabled"
+                : cfg.cheatsActive() ? "oneswap.mode.cheats" : "oneswap.mode.normal");
         int modeX = this.width - MARGIN - this.textRenderer.getWidth(mode);
         if (modeX > TITLE_X + this.textRenderer.getWidth(this.title) + 4) {
-            context.drawTextWithShadow(this.textRenderer, mode, modeX, TITLE_Y, cheats ? 0xFFFFAD70 : 0xFF89D9C4);
+            int color = !cfg.enabled ? 0xFFB0B8C0 : cfg.cheatsActive() ? 0xFFFFAD70 : 0xFF89D9C4;
+            context.drawTextWithShadow(this.textRenderer, mode, modeX, TITLE_Y, color);
         }
         for (Row row : this.rows) {
             context.drawTextWithShadow(this.textRenderer, row.label(), row.x(), row.y(), 0xFFFFFFFF);

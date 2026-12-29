@@ -3,6 +3,7 @@ package com.oneswap.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 import com.oneswap.OneSwapClient;
@@ -84,21 +85,10 @@ public final class OneSwapConfig {
     /** 锤 -> 斧，攻击后自动切回。 */
     public boolean maceToAxe = true;
 
-    /**
-     * 目标在举盾时接管这一下：先用斧破盾，再按滞空条件补一记重锤。
-     *
-     * <p>盾牌对可格挡的近战攻击是 100% 减伤，重锤没有破盾属性，所以对举盾目标换锤只会打在
-     * 盾上。斧击同样被挡下，它的作用是禁用盾牌 5 秒，全部输出来自随后那一记 smash。</p>
-     */
+    /** 举盾目标优先出斧，追加攻击还需通过 {@link #autoSlam()}。 */
     public boolean shieldSlam = true;
 
-    /**
-     * 斧击与补锤之间隔几个 tick，0 表示同一 tick 发出两个攻击包。
-     *
-     * <p>盾牌挡下攻击的一方会立刻获得受击后伤害免疫，伤害为 0 也计算在内，因此两次攻击
-     * 隔得越久越容易被吃掉。原版换槽再点击的实际间隔是 1 tick；同一 tick 的两个攻击包
-     * 在严格反作弊上会被判成客户端不可能做出。</p>
-     */
+    /** 0 表示在同一客户端 tick 内攻击两次。 */
     public int stunSlamDelayTicks = 1;
 
     /** 固定回切延迟，单位毫秒。0 表示攻击方法返回时立即切回。 */
@@ -124,7 +114,7 @@ public final class OneSwapConfig {
     /** 是否绕过原版手持武器蓄力门禁；启用后由突进间隔计时。 */
     public boolean spearResetLungeCooldown = true;
 
-    /** 突进最短间隔（毫秒）；右键始终使用，左键仅在重置蓄力开启时使用。 */
+    /** 仅在允许恢复攻击计时时使用，单位毫秒。 */
     public int spearLungeIntervalMs = 250;
 
     /** 旧版 tick 字段，仅用于把老配置文件迁移成毫秒；迁移后置 null，不再写回。 */
@@ -144,7 +134,7 @@ public final class OneSwapConfig {
     /** 是否优先使用快捷栏重锤；关闭后会与主背包候选一起评分。 */
     public boolean preferHotbarMace = true;
 
-    /** 长矛秒切开关；左键与右键触发条件由 {@link SwapController} 分别处理。 */
+    /** 长矛秒切开关；左键与右键触发条件由 {@link com.oneswap.core.SwapController} 分别处理。 */
     public boolean spearSwap = true;
 
     /**
@@ -260,13 +250,7 @@ public final class OneSwapConfig {
         return cheatsActive() && diagonalPearl;
     }
 
-    /**
-     * 珍珠风弹是否在玩家站地面上时先起跳。
-     *
-     * <p>原版投掷会把射手这一 tick 的位移整份加进初速度，所以起跳那一 tick 的向上位移会变成
-     * 珍珠的竖直初速（约 1.5 → 1.83），顶点从 28 格抬到 39 格。空中按下时不跳，只补一次
-     * 腾空中的投掷。</p>
-     */
+    /** 仅在竖直连招从地面起手时生效，珍珠继承起跳位移。 */
     public boolean pearlCatchAutoJump = true;
 
     /** 珍珠与风弹之间的间隔（tick）：决定爆风落在珍珠上升段的哪一段。 */
@@ -373,6 +357,16 @@ public final class OneSwapConfig {
                 : DEFAULT_SPEAR_BLACKLIST);
     }
 
+    public static List<String> filterEntries(List<String> entries) {
+        List<String> result = new ArrayList<>();
+        for (String entry : entries) {
+            if (entry != null && !entry.isBlank()) {
+                result.add(entry.strip());
+            }
+        }
+        return result;
+    }
+
     /** 当前生效的名单。{@link #normalize()} 保证两份名单都不为 null。 */
     public List<String> activeSpearFilter() {
         return this.spearFilterMode == SpearFilterMode.WHITELIST ? this.spearWhitelist : this.spearBlacklist;
@@ -393,18 +387,13 @@ public final class OneSwapConfig {
     /** 群怪判定的阈值：半径内敌对生物数达到这个值就算身处怪群。 */
     public int crowdThreshold = 2;
 
-    /**
-     * 玩家敌友自动区分，默认关闭。
-     *
-     * <p>靠原版伤害包记账：一分钟窗口内被某个玩家打掉超过 5 点血就判为敌对，维持一分钟，
-     * 期间再挨打就续期。客户端拿不到队伍信息，队友误伤无法分辨。</p>
-     */
+    /** 仅用于围攻判断，与战斗提示的手动标记互相独立。 */
     public boolean hostilePlayerTracking = false;
 
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
     public boolean stopUsingItemOnSwap = true;
 
-    /** 鞘翅快捷切换（默认按键 R）：穿着鞘翅换胸甲、穿着胸甲换鞘翅。 */
+    /** 胸甲槽快捷操作，F 穿上鞘翅，R 脱下。 */
     public boolean elytraSwap = true;
 
     /** 快捷栏提示。 */
@@ -493,14 +482,8 @@ public final class OneSwapConfig {
         if (this.spearFilterMode == null) {
             this.spearFilterMode = SpearFilterMode.BLACKLIST;
         }
-        if (this.spearBlacklist == null) {
-            this.spearBlacklist = new ArrayList<>(DEFAULT_SPEAR_BLACKLIST);
-        }
-        if (this.spearWhitelist == null) {
-            this.spearWhitelist = new ArrayList<>(DEFAULT_SPEAR_WHITELIST);
-        }
-        // 风弹模式显式写成 null 会把枚举置空；俯角越界（手改配置文件）会算出垂直于地面的怪角度，
-        // 一并收敛回 [0, 90]
+        spearBlacklist = spearBlacklist == null ? defaultSpearFilter(SpearFilterMode.BLACKLIST) : filterEntries(spearBlacklist);
+        spearWhitelist = spearWhitelist == null ? defaultSpearFilter(SpearFilterMode.WHITELIST) : filterEntries(spearWhitelist);
         if (this.windChargeMode == null) {
             this.windChargeMode = WindChargeMode.AUTO;
         }
@@ -509,14 +492,12 @@ public final class OneSwapConfig {
             this.takeoffMode = TakeoffMode.TOGGLE;
         }
         windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
-        // 0 tick 等于同一 tick 发出两发，风弹会抢在珍珠离手前结算，按 1 tick 兜底
         if (landingMode == null) {
             landingMode = LandingMode.OFF;
         }
         landingMinFall = Math.clamp(landingMinFall, 4, 32);
         diagonalHeight = Math.clamp(diagonalHeight, 4, 24);
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
-        // 补锤隔得再久也不会命中：被挡下的那一击已经给目标上了受击免疫，超过几个 tick 只是白等
         stunSlamDelayTicks = Math.clamp(stunSlamDelayTicks, 0, 5);
         utilityDelayMs = Math.clamp(utilityDelayMs, 0, 150);
         utilityMinDelayMs = Math.clamp(utilityMinDelayMs, 0, 150);
@@ -607,48 +588,50 @@ public final class OneSwapConfig {
         return true;
     }
 
+    record Loaded(OneSwapConfig config, boolean migrated) {
+    }
+
+    static Loaded decode(JsonElement root) {
+        if (!root.isJsonObject()) {
+            throw new JsonParseException("Expected a configuration object");
+        }
+        JsonObject object = root.getAsJsonObject();
+        OneSwapConfig loaded = GSON.fromJson(object, OneSwapConfig.class);
+        JsonElement oldLunge = object.get("spearBackLunge");
+        boolean renamed = oldLunge != null && oldLunge.isJsonPrimitive() && oldLunge.getAsJsonPrimitive().isBoolean()
+                && !object.has("spearDirectionalLunge");
+        if (renamed) {
+            loaded.spearDirectionalLunge = oldLunge.getAsBoolean();
+        }
+        loaded.normalize();
+        boolean timing = loaded.migrateTicksToMillis();
+        boolean filter = loaded.migrateFilterDefaults(version(object, "filterDefaultsVersion"));
+        boolean elytra = loaded.migrateElytraDefaults(version(object, "elytraDefaultsVersion"));
+        return new Loaded(loaded, timing || filter || elytra || renamed);
+    }
+
+    private static int version(JsonObject object, String key) {
+        JsonElement version = object.get(key);
+        return version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
+    }
+
     public static void load() {
         Path file = path();
         if (Files.notExists(file)) {
-            instance = new OneSwapConfig();
+            instance = defaults();
             return;
         }
-
-        OneSwapConfig loaded;
-        int filterVersion;
-        int elytraVersion;
-        boolean legacyLunge = false;
+        Loaded loaded;
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            JsonElement root = JsonParser.parseReader(reader);
-            if (!root.isJsonObject()) {
-                throw new JsonParseException("Expected a configuration object");
-            }
-            JsonElement version = root.getAsJsonObject().get("filterDefaultsVersion");
-            filterVersion = version != null && version.isJsonPrimitive() ? version.getAsInt() : 0;
-            JsonElement elytra = root.getAsJsonObject().get("elytraDefaultsVersion");
-            elytraVersion = elytra != null && elytra.isJsonPrimitive() ? elytra.getAsInt() : 0;
-            loaded = GSON.fromJson(root, OneSwapConfig.class);
-            // 「后退突进」在八向突进里改名成 spearDirectionalLunge；老文件里只有旧键，
-            // 且默认值同为 true，所以把玩家实际设过的值搬过来，别让他重新打开一遍
-            JsonElement oldLunge = root.getAsJsonObject().get("spearBackLunge");
-            if (oldLunge != null && oldLunge.isJsonPrimitive() && oldLunge.getAsJsonPrimitive().isBoolean()
-                    && !root.getAsJsonObject().has("spearDirectionalLunge")) {
-                loaded.spearDirectionalLunge = oldLunge.getAsBoolean();
-                legacyLunge = true;
-            }
+            loaded = decode(JsonParser.parseReader(reader));
         } catch (IOException | JsonParseException | NumberFormatException e) {
             LOGGER.warn("[OneSwap] Failed to read {}; using defaults for this session", file, e);
-            instance = new OneSwapConfig();
+            instance = defaults();
             return;
         }
-
-        instance = loaded;
-        loaded.normalize();
-        boolean timingMigrated = loaded.migrateTicksToMillis();
-        boolean filterMigrated = loaded.migrateFilterDefaults(filterVersion);
-        boolean elytraMigrated = loaded.migrateElytraDefaults(elytraVersion);
-        if (timingMigrated || filterMigrated || elytraMigrated || legacyLunge) {
-            loaded.save();
+        instance = loaded.config();
+        if (loaded.migrated()) {
+            instance.save();
         }
     }
 

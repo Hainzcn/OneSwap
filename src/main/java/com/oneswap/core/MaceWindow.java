@@ -108,8 +108,7 @@ public final class MaceWindow {
 
     private static Cue observe(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
         Entity target = mc.crosshairTarget instanceof EntityHitResult hit ? hit.getEntity() : Targeting.lookAt(mc, 18);
-        if (!(target instanceof LivingEntity living) || !living.isAlive() || living.isSpectator()
-                || player.isTeammate(living) || living.isInvisibleTo(player) || !player.canSee(living)) {
+        if (!(target instanceof LivingEntity living) || !Targeting.visible(mc, living, 18)) {
             return null;
         }
         if (player.isGliding()) {

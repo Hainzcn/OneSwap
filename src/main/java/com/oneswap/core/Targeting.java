@@ -52,11 +52,15 @@ final class Targeting {
         return mc.world.raycast(path).getType() == HitResult.Type.MISS ? hit.getEntity() : null;
     }
 
-    static boolean visible(MinecraftClient mc, PlayerEntity target, double range) {
-        return target != null && target != mc.player && target.getEntityWorld() == mc.world
-                && target.isAlive() && !target.isRemoved() && !target.isSpectator()
-                && !mc.player.isTeammate(target) && !target.isInvisibleTo(mc.player)
-                && mc.player.squaredDistanceTo(target) <= range * range && mc.player.canSee(target);
+    static boolean opponent(PlayerEntity observer, Entity target) {
+        return target != observer && target.isAlive() && !target.isRemoved() && !target.isSpectator()
+                && !observer.isTeammate(target);
+    }
+
+    static boolean visible(MinecraftClient mc, LivingEntity target, double range) {
+        return target != null && target.getEntityWorld() == mc.world && opponent(mc.player, target)
+                && !target.isInvisibleTo(mc.player) && mc.player.squaredDistanceTo(target) <= range * range
+                && mc.player.canSee(target);
     }
 
     static Vec3d movement(Entity entity) {

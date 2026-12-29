@@ -1,16 +1,20 @@
 package com.oneswap.config;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CombatModeTest {
     @Test
     void missingSwitchCannotOptAnExistingProfileIntoCheats() {
-        OneSwapConfig cfg = new Gson().fromJson("""
+        OneSwapConfig cfg = OneSwapConfig.decode(JsonParser.parseString("""
                 {"spearDirectionalLunge":true,"pearlCatch":true,"spearResetLungeCooldown":true}
-                """, OneSwapConfig.class);
+                """)).config();
         assertNormal(cfg);
         assertTrue(cfg.maceSwap && cfg.spearSwap && cfg.windChargeThrow && cfg.pearlThrow && cfg.shieldSlam);
     }
@@ -51,6 +55,42 @@ class CombatModeTest {
         cfg.enabled = false;
         assertFalse(cfg.hudActive());
         assertNormal(cfg);
+    }
+
+    @Test
+    void migrationAndListSanitizingUseTheSamePathAsProfileLoading() {
+        var loaded = OneSwapConfig.decode(JsonParser.parseString("""
+                {"spearBackLunge":false, "returnDelayTicks":3, "minDelayTicks":-20, "maxDelayTicks":200,
+                 "spearWhitelist":[null, " ", " minecraft:air ", "#minecraft:swords"], "spearBlacklist":null}
+                """));
+        assertTrue(loaded.migrated());
+        var cfg = loaded.config();
+        assertNormal(cfg);
+        assertFalse(cfg.spearDirectionalLunge);
+        assertEquals(150, cfg.returnDelayMs);
+        assertEquals(0, cfg.minDelayMs);
+        assertEquals(500, cfg.maxDelayMs);
+        assertEquals(List.of("minecraft:air", "#minecraft:swords"), cfg.spearWhitelist);
+        assertEquals(OneSwapConfig.defaultSpearFilter(SpearFilterMode.BLACKLIST), cfg.spearBlacklist);
+        var repeated = OneSwapConfig.decode(new Gson().toJsonTree(cfg));
+        assertFalse(repeated.migrated());
+        assertEquals(cfg.spearWhitelist, repeated.config().spearWhitelist);
+    }
+
+    @Test
+    void invalidEnumsAndOutOfRangeManualEditsStayWithinPhysicalSettings() {
+        var cfg = OneSwapConfig.decode(JsonParser.parseString("""
+                {"landingMode":"unsupported", "landingMinFall":-3, "utilityDelayMs":9999, "diagonalHeight":50,
+                 "windChargeAimPitch":-90, "pearlCatchDelayTicks":0, "stunSlamDelayTicks":999}
+                """)).config();
+        assertEquals(LandingMode.OFF, cfg.landingMode);
+        assertEquals(4, cfg.landingMinFall);
+        assertEquals(150, cfg.utilityDelayMs);
+        assertEquals(24, cfg.diagonalHeight);
+        assertEquals(0, cfg.windChargeAimPitch);
+        assertEquals(1, cfg.pearlCatchDelayTicks);
+        assertEquals(5, cfg.stunSlamDelayTicks);
+        assertThrows(JsonParseException.class, () -> OneSwapConfig.decode(JsonParser.parseString("[]")));
     }
 
     private static void assertNormal(OneSwapConfig cfg) {
