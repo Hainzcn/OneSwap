@@ -14,6 +14,7 @@ import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
 import com.oneswap.core.ThreatTracker;
+import com.oneswap.core.TotemRefill;
 import com.oneswap.core.WindChargeThrow;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
@@ -93,6 +94,7 @@ public final class OneSwapClient implements ClientModInitializer {
     private static Press pearlPress;
     private static Press pearlCatchPress;
     private static Press diagonalPress;
+    private static Press totemPress;
 
     /**
      * 这个按键实例是不是已经被本模组接管，不再算「原版换手」。
@@ -141,6 +143,7 @@ public final class OneSwapClient implements ClientModInitializer {
         pearlPress = new Press(pearlKey);
         pearlCatchPress = new Press(pearlCatchKey);
         diagonalPress = new Press(register("key.oneswap.diagonal", GLFW.GLFW_KEY_V, category));
+        totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
@@ -163,6 +166,7 @@ public final class OneSwapClient implements ClientModInitializer {
         GlideFirework.getInstance().reset();
         PearlCatch.getInstance().reset();
         LandingAssist.reset();
+        TotemRefill.reset();
         PearlTracker.reset();
         HotbarUse.reset();
         TakeoffSequence.getInstance().reset();
@@ -187,6 +191,7 @@ public final class OneSwapClient implements ClientModInitializer {
         pearlPress.poll();
         pearlCatchPress.poll();
         diagonalPress.poll();
+        totemPress.poll();
         PearlTracker.tick(mc);
         SwapController.getInstance().onStartTick(mc);
     }
@@ -206,6 +211,7 @@ public final class OneSwapClient implements ClientModInitializer {
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
+        TotemRefill.tick(mc, totemPress.pressed());
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         ThreatTracker.onClientTick(mc);
     }

@@ -160,5 +160,12 @@
   "oneswap.landing.windFirst": "Wind first",
   "oneswap.landing.waterOnly": "Water only",
   "oneswap.landing.windOnly": "Wind only",
-  "oneswap.landing.snowOnly": "Snow only"
+  "oneswap.landing.snowOnly": "Snow only",
+  "key.oneswap.totem": "Equip totem in empty offhand",
+  "oneswap.gui.autoTotem": "Refill popped totem",
+  "oneswap.gui.autoTotem.tip": "Cheat mode only. After a totem activates, equip a spare in the empty offhand. Both occupied hands are left untouched.",
+  "oneswap.totem.occupied": "Offhand occupied",
+  "oneswap.totem.empty": "No spare totem",
+  "oneswap.totem.busy": "Inventory busy, totem not equipped",
+  "oneswap.totem.restored": "Totem equipped in offhand"
 }

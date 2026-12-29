@@ -230,6 +230,12 @@ public final class OneSwapConfig {
      * 投掷模式无关；也不受 {@link #windChargeThrow} 影响，这条路径自己决定角度与顺序。</p>
      */
     public boolean pearlCatch = true;
+    public boolean autoTotem = false;
+
+    public boolean autoRefill() {
+        return cheatsActive() && autoTotem;
+    }
+
     public LandingMode landingMode = LandingMode.OFF;
     public int landingMinFall = 6;
 

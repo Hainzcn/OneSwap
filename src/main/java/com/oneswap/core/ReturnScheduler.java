@@ -39,6 +39,10 @@ public final class ReturnScheduler {
         poll(mc);
     }
 
+    static boolean pending() {
+        return pending != null;
+    }
+
     static void cancel() {
         pending = null;
     }

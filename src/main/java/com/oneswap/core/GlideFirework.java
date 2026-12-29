@@ -110,6 +110,10 @@ public final class GlideFirework {
         return session != null;
     }
 
+    boolean holdsOffhand() {
+        return session != null || offhandReturn != null;
+    }
+
     /** 右键烟花优先权也用于判断长矛预备是否需要归还主手。 */
     static boolean reservesUseKey(ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();

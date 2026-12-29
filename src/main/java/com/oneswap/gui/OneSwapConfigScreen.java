@@ -537,6 +537,8 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.spearMaxDelayMs = v);
             }
             case SURVIVAL -> {
+                toggleRow("oneswap.gui.autoTotem", "oneswap.gui.autoTotem.tip",
+                        cfg.autoTotem, defaults.autoTotem, v -> cfg.autoTotem = v);
                 choiceRow("oneswap.gui.landingMode", cfg.landingMode, defaults.landingMode, v -> cfg.landingMode = v);
                 intSliderRow("oneswap.gui.landingMinFall", "oneswap.gui.landingMinFall.tip", "oneswap.unit.blocks",
                         cfg.landingMinFall, defaults.landingMinFall, 4, 32, 1, v -> cfg.landingMinFall = v);

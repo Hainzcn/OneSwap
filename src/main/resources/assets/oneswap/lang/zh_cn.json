@@ -160,5 +160,12 @@
   "oneswap.landing.windFirst": "优先风弹",
   "oneswap.landing.waterOnly": "仅水桶",
   "oneswap.landing.windOnly": "仅风弹",
-  "oneswap.landing.snowOnly": "仅细雪桶"
+  "oneswap.landing.snowOnly": "仅细雪桶",
+  "key.oneswap.totem": "图腾补入空副手",
+  "oneswap.gui.autoTotem": "图腾激活后自动补位",
+  "oneswap.gui.autoTotem.tip": "仅限作弊模式。收到图腾激活事件后从背包补入空副手，保留当前主手和已占用的副手。",
+  "oneswap.totem.occupied": "副手已占用，未补图腾",
+  "oneswap.totem.empty": "没有备用图腾",
+  "oneswap.totem.busy": "背包操作冲突，未补图腾",
+  "oneswap.totem.restored": "图腾已补入副手"
 }
