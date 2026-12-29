@@ -563,6 +563,10 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.windChargeReturnSlot = v);
                 toggleRow("oneswap.gui.pearlThrow", "oneswap.gui.pearlThrow.tip",
                         cfg.pearlThrow, defaults.pearlThrow, v -> cfg.pearlThrow = v);
+                toggleRow("oneswap.gui.diagonalPearl", "oneswap.gui.diagonalPearl.tip",
+                        cfg.diagonalPearl, defaults.diagonalPearl, v -> cfg.diagonalPearl = v);
+                intSliderRow("oneswap.gui.diagonalHeight", "oneswap.gui.diagonalHeight.tip", "oneswap.unit.blocks",
+                        cfg.diagonalHeight, defaults.diagonalHeight, 4, 24, 1, v -> cfg.diagonalHeight = v);
                 toggleRow("oneswap.gui.pearlCatch", "oneswap.gui.pearlCatch.tip",
                         cfg.pearlCatch, defaults.pearlCatch, v -> cfg.pearlCatch = v);
                 // 站地面上先起跳：珍珠会继承起跳那一 tick 的位移，顶点从 28 格抬到 39 格

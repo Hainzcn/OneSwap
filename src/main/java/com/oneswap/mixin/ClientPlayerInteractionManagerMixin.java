@@ -1,9 +1,16 @@
 package com.oneswap.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.oneswap.core.CursorGuard;
+import com.oneswap.core.PearlTracker;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,12 +19,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ClientPlayerInteractionManager.class)
 public abstract class ClientPlayerInteractionManagerMixin {
 
-    /**
-     * 所有背包点击的唯一漏斗：记下「光标上的东西是从哪一格拿起来的」。
-     *
-     * <p>只读观察，不改状态。放在这里而不是 {@code ScreenHandler#onSlotClick}，是因为那边
-     * 服务端也会走，而这件事只对客户端有意义。</p>
-     */
+    @WrapMethod(method = "interactItem")
+    private ActionResult oneswap$observeItemUse(PlayerEntity player, Hand hand, Operation<ActionResult> original) {
+        Item item = player.getStackInHand(hand).getItem();
+        ActionResult result = original.call(player, hand);
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (result.isAccepted() && player == mc.player) {
+            PearlTracker.onUse(mc, item);
+        }
+        return result;
+    }
+
     @Inject(method = "clickSlot", at = @At("HEAD"))
     private void oneswap$beforeClickSlot(int syncId, int slotId, int button, SlotActionType actionType,
                                          PlayerEntity player, CallbackInfo ci) {

@@ -4,13 +4,14 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 
 ## 功能导航
 
+- [PvP 技巧与适用范围](pvp-techniques.md)记录调研来源、适用版本和失败边界。
 - [战斗模式与时序](combat-modes.md)说明普通模式、作弊模式和原版交互边界。
 - [实施计划](combat-expansion-plan.md)和[开发记录](combat-implementation.md)记录本轮工作。
 
 - [重锤与长矛秒切](combat-swap.md)：攻击分派、武器选择、触发名单和回切。
 - [鞘翅烟花助推与护航](fireworks.md)：右键滑翔护航、F 键一键起飞及副手恢复。
 - [鞘翅切换与风弹投掷](elytra-wind-charge.md)：胸甲槽交换、自动/手动俯角和发包方式。
-- [末影珍珠投掷与珍珠风弹](pearl.md)：按下即投、地面起跳再接风弹、随机初动量与玩家速度的补偿方式、弹飞后按 Z 的时机。
+- [末影珍珠投掷与珍珠风弹](pearl.md)：手动投掷、竖直和斜角接珠、碰撞和速度补偿。
 - [设置与触发名单](configuration.md)：按键、设置页、配置文件及名单语法。
 - [背包操作与兼容边界](inventory-compat.md)：槽位协议、光标恢复及 IPN 自动补充兼容。
 
@@ -20,8 +21,8 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 |---|---|---|
 | 客户端接入 | 注册按键、采样按键边沿、tick 与断线事件、提示行 | `OneSwapClient`、`Overlay` |
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
-| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`WindChargeThrow`、`PearlThrow`、`PearlCatch`、`PearlCatchAim` |
-| 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`QuickThrow`、`CombatInteraction` |
+| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`WindChargeThrow`、`PearlThrow`、`PearlCatch`、`PearlBallistics`、`Targeting`、`ProjectilePath` |
+| 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`QuickThrow`、`CombatInteraction`、`PearlTracker` |
 | 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen` |
 
 OneSwap 只在客户端运行。秒切会利用原版客户端交互和服务端包顺序；背包物品交换通过原版槽位操作发给服务端。普通模式默认启用。作弊模式中的临时朝向仅在单次交互内生效，交互结束即恢复。

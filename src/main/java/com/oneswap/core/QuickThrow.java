@@ -11,6 +11,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -41,6 +42,12 @@ public final class QuickThrow {
             if (yaw != null && !Float.isFinite(yaw) || !Float.isFinite(pitch) || Math.abs(pitch) > 90) {
                 throw new IllegalArgumentException("Invalid aim");
             }
+        }
+
+        public static Aim toward(Vec3d direction) {
+            float yaw = (float) -Math.toDegrees(Math.atan2(direction.x, direction.z));
+            float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalLength()));
+            return new Aim(yaw, pitch);
         }
 
         public static Aim pitch(float pitch) {

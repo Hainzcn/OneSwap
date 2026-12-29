@@ -38,5 +38,5 @@
 - 风弹槽位查找、使用与落地补跳：`WindChargeThrow`
 - 槽位与交互的共用实现：`QuickThrow`
 - 起跳注入：`JumpInjection`、`ClientPlayerEntityMixin`
-- 自动俯角发包：`ClientCommonNetworkHandlerMixin`、`PlayerInteractItemC2SPacketAccessor`
+- 自动俯角与原朝向恢复由 `CombatInteraction` 负责
 - 按键注册：`OneSwapClient`

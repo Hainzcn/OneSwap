@@ -7,6 +7,7 @@ import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlCatch;
 import com.oneswap.core.PearlThrow;
+import com.oneswap.core.PearlTracker;
 import com.oneswap.core.QuickThrow;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
@@ -15,6 +16,7 @@ import com.oneswap.core.ThreatTracker;
 import com.oneswap.core.WindChargeThrow;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -89,6 +91,7 @@ public final class OneSwapClient implements ClientModInitializer {
     private static Press windChargePress;
     private static Press pearlPress;
     private static Press pearlCatchPress;
+    private static Press diagonalPress;
 
     /**
      * 这个按键实例是不是已经被本模组接管，不再算「原版换手」。
@@ -136,6 +139,8 @@ public final class OneSwapClient implements ClientModInitializer {
         windChargePress = new Press(windChargeKey);
         pearlPress = new Press(pearlKey);
         pearlCatchPress = new Press(pearlCatchKey);
+        diagonalPress = new Press(register("key.oneswap.diagonal", GLFW.GLFW_KEY_V, category));
+        ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -156,6 +161,7 @@ public final class OneSwapClient implements ClientModInitializer {
         SwapController.getInstance().reset();
         GlideFirework.getInstance().reset();
         PearlCatch.getInstance().reset();
+        PearlTracker.reset();
         QuickThrow.reset();
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
@@ -178,8 +184,9 @@ public final class OneSwapClient implements ClientModInitializer {
         windChargePress.poll();
         pearlPress.poll();
         pearlCatchPress.poll();
+        diagonalPress.poll();
+        PearlTracker.tick(mc);
         SwapController.getInstance().onStartTick(mc);
-        PearlCatch.getInstance().onClientTick(mc);
     }
 
     private void onEndTick(MinecraftClient mc) {
@@ -189,6 +196,7 @@ public final class OneSwapClient implements ClientModInitializer {
         pollDetachKey(mc);
         pollWindChargeKey(mc);
         pollPearlKey(mc);
+        PearlCatch.getInstance().onClientTick(mc);
         pollPearlCatchKey(mc);
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
@@ -261,9 +269,9 @@ public final class OneSwapClient implements ClientModInitializer {
 
     /** 按下边沿触发珍珠风弹：珍珠先出手，风弹按间隔随后跟上。 */
     private static void pollPearlCatchKey(MinecraftClient mc) {
-        if (!pearlCatchPress.pressed()) {
+        if (!pearlCatchPress.pressed() && !diagonalPress.pressed()) {
             return;
         }
-        PearlCatch.getInstance().launch(mc);
+        PearlCatch.getInstance().launch(mc, diagonalPress.pressed());
     }
 }

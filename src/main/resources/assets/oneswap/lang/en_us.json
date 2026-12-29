@@ -142,5 +142,12 @@
   "oneswap.gui.utilityDelay": "Utility delay",
   "oneswap.gui.utilityMin": "Min utility delay",
   "oneswap.gui.utilityMax": "Max utility delay",
-  "oneswap.gui.utilityDelay.tip": "Applies to throw returns, rocket repeats and totem refills. First strikes and landing actions are immediate."
+  "oneswap.gui.utilityDelay.tip": "Applies to throw returns, rocket repeats and totem refills. First strikes and landing actions are immediate.",
+  "key.oneswap.diagonal": "Diagonal pearl catch",
+  "oneswap.gui.diagonalPearl": "Diagonal pearl",
+  "oneswap.gui.diagonalPearl.tip": "In cheat mode, V aims a pearl and a wind charge above a visible player near the crosshair.",
+  "oneswap.gui.diagonalHeight": "Catch height",
+  "oneswap.gui.diagonalHeight.tip": "Desired height above the target’s feet. Actual height depends on trajectory.",
+  "oneswap.pearl.noTarget": "No visible target near the crosshair",
+  "oneswap.pearl.noPath": "No clear pearl catch trajectory"
 }

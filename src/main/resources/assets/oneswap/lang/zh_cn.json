@@ -142,5 +142,12 @@
   "oneswap.gui.utilityDelay": "辅助操作固定延迟",
   "oneswap.gui.utilityMin": "辅助操作抖动下限",
   "oneswap.gui.utilityMax": "辅助操作抖动上限",
-  "oneswap.gui.utilityDelay.tip": "用于投掷回切、烟花续发和图腾补位。不会延迟首次攻击或落地操作。"
+  "oneswap.gui.utilityDelay.tip": "用于投掷回切、烟花续发和图腾补位。不会延迟首次攻击或落地操作。",
+  "key.oneswap.diagonal": "斜角珍珠",
+  "oneswap.gui.diagonalPearl": "斜角珍珠",
+  "oneswap.gui.diagonalPearl.tip": "作弊模式下按 V，向准星附近可见玩家的上空投珠并接风弹。",
+  "oneswap.gui.diagonalHeight": "斜角目标高度",
+  "oneswap.gui.diagonalHeight.tip": "相对于目标脚部的期望传送高度，实际高度受弹道影响。",
+  "oneswap.pearl.noTarget": "准星附近没有可见目标",
+  "oneswap.pearl.noPath": "未找到可行的珍珠与风弹交点"
 }

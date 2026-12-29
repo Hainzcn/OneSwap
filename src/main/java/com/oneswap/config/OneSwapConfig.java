@@ -230,6 +230,12 @@ public final class OneSwapConfig {
      * 投掷模式无关；也不受 {@link #windChargeThrow} 影响，这条路径自己决定角度与顺序。</p>
      */
     public boolean pearlCatch = true;
+    public boolean diagonalPearl = true;
+    public int diagonalHeight = 12;
+
+    public boolean autoDiagonalPearl() {
+        return cheatsActive() && diagonalPearl;
+    }
 
     /**
      * 珍珠风弹是否在玩家站地面上时先起跳。
@@ -481,6 +487,7 @@ public final class OneSwapConfig {
         }
         windChargeAimPitch = Math.clamp(windChargeAimPitch, 0, 90);
         // 0 tick 等于同一 tick 发出两发，风弹会抢在珍珠离手前结算，按 1 tick 兜底
+        diagonalHeight = Math.clamp(diagonalHeight, 4, 24);
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
         // 补锤隔得再久也不会命中：被挡下的那一击已经给目标上了受击免疫，超过几个 tick 只是白等
         stunSlamDelayTicks = Math.clamp(stunSlamDelayTicks, 0, 5);
