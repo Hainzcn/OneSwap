@@ -7,6 +7,7 @@ import com.oneswap.core.PearlBallistics.Pearl;
 import com.oneswap.core.PearlBallistics.Shot;
 import com.oneswap.core.PearlBallistics.Target;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Items;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
@@ -16,7 +17,7 @@ import net.minecraft.util.math.Vec3d;
 /** 竖直和斜角共用一条投掷队列。每次延后出手都重读库存、目标及同步后的弹道。 */
 public final class PearlCatch {
     private static final PearlCatch INSTANCE = new PearlCatch();
-    private static final QuickThrow.Aim UP = QuickThrow.Aim.pitch(-90);
+    private static final HotbarUse.Aim UP = HotbarUse.Aim.pitch(-90);
     private static final int MAX_WAIT = 10;
     private static final int SYNC_WAIT = 6;
 
@@ -33,6 +34,10 @@ public final class PearlCatch {
 
     public static PearlCatch getInstance() {
         return INSTANCE;
+    }
+
+    boolean active() {
+        return phase != Phase.IDLE;
     }
 
     public void launch(MinecraftClient mc, boolean diagonal) {
@@ -72,7 +77,7 @@ public final class PearlCatch {
             stop(mc, "oneswap.pearl.noTarget");
             return;
         }
-        int cooldown = QuickThrow.cooldownTicks(mc, QuickThrow.WIND_CHARGE);
+        int cooldown = HotbarUse.cooldownTicks(mc, Items.WIND_CHARGE);
         if (cooldown < 0) {
             stop(mc, "oneswap.pearl.noCharge");
         } else if (phase == Phase.CHARGE) {
@@ -83,17 +88,17 @@ public final class PearlCatch {
     }
 
     private void prepare(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg, int cooldown) {
-        if (QuickThrow.cooldownTicks(mc, QuickThrow.ENDER_PEARL) < 0) {
+        if (HotbarUse.cooldownTicks(mc, Items.ENDER_PEARL) < 0) {
             stop(mc, "oneswap.pearl.noPearl");
             return;
         }
-        if (!QuickThrow.canThrow(mc, QuickThrow.ENDER_PEARL)) {
+        if (!HotbarUse.canUse(mc, Items.ENDER_PEARL)) {
             reset();
             return;
         }
         boolean jump = phase == Phase.READY && opponent == null && cfg.pearlCatchAutoJump
                 && player.isOnGround() && !player.isGliding() && !player.isSwimming();
-        QuickThrow.Aim aim = UP;
+        HotbarUse.Aim aim = UP;
         delay = cfg.pearlCatchDelayTicks;
         if (opponent != null) {
             Launch launch = plan(mc, opponent);
@@ -102,7 +107,7 @@ public final class PearlCatch {
                 return;
             }
             delay = launch.delay();
-            aim = QuickThrow.Aim.toward(launch.direction());
+            aim = HotbarUse.Aim.toward(launch.direction());
         }
         int wait = cooldown - delay - (jump ? 1 : 0);
         if (wait > 0) {
@@ -120,7 +125,7 @@ public final class PearlCatch {
             phase = Phase.JUMP;
             return;
         }
-        if (QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, aim, QuickThrow.Return.NOW) != QuickThrow.Result.THROWN) {
+        if (HotbarUse.perform(mc, Items.ENDER_PEARL, aim, HotbarUse.Return.NOW) != HotbarUse.Result.USED) {
             reset();
             return;
         }
@@ -140,7 +145,7 @@ public final class PearlCatch {
             stop(mc, "oneswap.pearl.noPath");
             return;
         }
-        if (cooldown > 0 || flight.entity() == null || !QuickThrow.canThrow(mc, QuickThrow.WIND_CHARGE)) {
+        if (cooldown > 0 || flight.entity() == null || !HotbarUse.canUse(mc, Items.WIND_CHARGE)) {
             return;
         }
         Intercept solution = solve(mc, flight, opponent, opponent != null || cfg.pearlCatchAimTrack);
@@ -148,7 +153,7 @@ public final class PearlCatch {
             return;
         }
         reset();
-        QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, QuickThrow.Aim.toward(solution.direction()), QuickThrow.Return.TIMED);
+        HotbarUse.perform(mc, Items.WIND_CHARGE, HotbarUse.Aim.toward(solution.direction()), HotbarUse.Return.TIMED);
     }
 
     static Launch plan(MinecraftClient mc, PlayerEntity target) {

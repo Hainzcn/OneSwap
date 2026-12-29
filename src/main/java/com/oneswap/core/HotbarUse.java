@@ -9,32 +9,23 @@ import net.minecraft.component.type.UseCooldownComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** 统一快捷栏物品的可用性、选槽、原版交互与恢复。 */
-public final class QuickThrow {
-    public static final Item ENDER_PEARL = Items.ENDER_PEARL;
-    public static final Item WIND_CHARGE = Items.WIND_CHARGE;
-
+public final class HotbarUse {
     /** 同一物品两次发包的最小间隔，避免服务端冷却同步到达前重复发送。 */
     private static final long MIN_INTERVAL_NANOS = 200_000_000L;
 
     public enum Return { KEEP, NOW, TIMED }
 
-    /** 一次投掷的结果，调用方据此决定要不要给提示。 */
-    public enum Result {
-        /** 物品已经出手（交互包已发出，实体由服务端生成）。 */
-        THROWN,
-        /** 快捷栏里没有目标物品。 */
-        NO_ITEM,
-        /** 条件不满足（开着界面、正在使用物品、冷却中、重发间隔内……），静默忽略。 */
-        BLOCKED
-    }
+    public enum Result { USED, NO_ITEM, BLOCKED }
 
     /** 偏航角为空时沿用玩家视角。 */
     public record Aim(Float yaw, float pitch) {
@@ -56,17 +47,16 @@ public final class QuickThrow {
     }
 
     private static final Map<Item, Long> lastUse = new IdentityHashMap<>();
+    private static int lastUseAge = -1;
 
-    private QuickThrow() {
+    static boolean usedThisTick(ClientPlayerEntity player) {
+        return lastUseAge == player.age;
     }
 
-    /**
-     * 现在按下去能不能真的出手：与 {@link #perform} 同一套判定，只是不发包。
-     *
-     * <p>给「先做别的动作、再投掷」的入口用：确认这一发确定发得出去，再去做那个动作，
-     * 否则会白跳一次、白抬头一次。</p>
-     */
-    public static boolean canThrow(MinecraftClient mc, Item target) {
+    private HotbarUse() {
+    }
+
+    public static boolean canUse(MinecraftClient mc, Item target) {
         return resolve(mc, target).accepted();
     }
 
@@ -100,11 +90,21 @@ public final class QuickThrow {
         return Math.round(progress * total);
     }
 
-    /** 前置条件通过后投掷；{@code returnSlot} 决定投完是否回到原来那一格。 */
-    public static Result perform(MinecraftClient mc, Item target, Aim aim, Return returnSlot) {
+    static Result perform(MinecraftClient mc, Item target, Aim aim, Return returnSlot) {
         if (aim != null && !OneSwapConfig.get().cheatsActive()) {
             return Result.BLOCKED;
         }
+        return execute(mc, target, returnSlot, () -> CombatInteraction.use(mc, mc.player, aim));
+    }
+
+    static Result place(MinecraftClient mc, Item target, BlockHitResult hit) {
+        if (!OneSwapConfig.get().cheatsActive()) {
+            return Result.BLOCKED;
+        }
+        return execute(mc, target, Return.NOW, () -> mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, hit));
+    }
+
+    private static Result execute(MinecraftClient mc, Item target, Return returnSlot, Supplier<ActionResult> use) {
         Plan plan = resolve(mc, target);
         if (!plan.accepted()) {
             return plan.failure();
@@ -120,13 +120,14 @@ public final class QuickThrow {
 
         boolean accepted = false;
         try {
-            accepted = CombatInteraction.use(mc, player, aim).isAccepted();
+            accepted = use.get().isAccepted();
             if (!accepted) {
                 return Result.BLOCKED;
             }
             lastUse.put(target, System.nanoTime());
+            lastUseAge = player.age;
             player.swingHand(Hand.MAIN_HAND);
-            return Result.THROWN;
+            return Result.USED;
         } finally {
             if (!accepted || returnSlot != Return.KEEP) {
                 ActionTiming timing = accepted && returnSlot == Return.TIMED ? ActionTiming.UTILITY : ActionTiming.IMMEDIATE;
@@ -137,14 +138,9 @@ public final class QuickThrow {
 
     public static void reset() {
         lastUse.clear();
+        lastUseAge = -1;
     }
 
-    /**
-     * 一次投掷的判定结果。
-     *
-     * <p>{@code failure} 为 null 表示这一发可以出手，此时 {@code slot} 与 {@code current}
-     * 就是换槽所需的信息；否则 {@code slot} 无意义，{@code failure} 是静默或提示的依据。</p>
-     */
     private record Plan(int slot, Result failure) {
         static Plan accept(int slot) {
             return new Plan(slot, null);
@@ -159,12 +155,6 @@ public final class QuickThrow {
         }
     }
 
-    /**
-     * 判定这一发能不能出手；{@link #canThrow} 与 {@link #perform} 都只认这一处。
-     *
-     * <p>顺序即优先级：输入归属 → 有没有目标物品 → 原版冷却与重发间隔。投掷间隔放在物品
-     * 判定之后，快捷栏里没有目标物品时仍然如实报告 {@link Result#NO_ITEM}。</p>
-     */
     private static Plan resolve(MinecraftClient mc, Item target) {
         ClientPlayerEntity player = mc.player;
         if (!OneSwapConfig.get().enabled || !inputFree(mc, player)) {

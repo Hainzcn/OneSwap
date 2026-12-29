@@ -149,5 +149,16 @@
   "oneswap.gui.diagonalHeight": "Catch height",
   "oneswap.gui.diagonalHeight.tip": "Desired height above the target’s feet. Actual height depends on trajectory.",
   "oneswap.pearl.noTarget": "No visible target near the crosshair",
-  "oneswap.pearl.noPath": "No clear pearl catch trajectory"
+  "oneswap.pearl.noPath": "No clear pearl catch trajectory",
+  "oneswap.gui.tab.survival": "Survival",
+  "oneswap.gui.landingMode": "Auto clutch",
+  "oneswap.gui.landingMode.tip": "Cheat mode only. Priority modes try the other option, then powder snow. Hotbar only, once per fall.",
+  "oneswap.gui.landingMinFall": "Min fall",
+  "oneswap.gui.landingMinFall.tip": "Uses distance already fallen plus the predicted remaining drop.",
+  "oneswap.landing.off": "Off",
+  "oneswap.landing.waterFirst": "Water first",
+  "oneswap.landing.windFirst": "Wind first",
+  "oneswap.landing.waterOnly": "Water only",
+  "oneswap.landing.windOnly": "Wind only",
+  "oneswap.landing.snowOnly": "Snow only"
 }

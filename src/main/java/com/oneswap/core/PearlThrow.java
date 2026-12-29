@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Items;
 
 /**
  * 末影珍珠一键投掷：把快捷栏里的珍珠按玩家视角投出，再切回原槽。
@@ -13,12 +14,12 @@ public final class PearlThrow {
     private PearlThrow() {
     }
 
-    public static QuickThrow.Result throwOne(MinecraftClient mc) {
+    public static HotbarUse.Result throwOne(MinecraftClient mc) {
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || !cfg.pearlThrow) {
-            return QuickThrow.Result.BLOCKED;
+            return HotbarUse.Result.BLOCKED;
         }
         // 珍珠一次只丢一颗，投完就回原槽，不留在珍珠那一格
-        return QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, null, QuickThrow.Return.TIMED);
+        return HotbarUse.perform(mc, Items.ENDER_PEARL, null, HotbarUse.Return.TIMED);
     }
 }

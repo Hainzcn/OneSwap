@@ -4,11 +4,12 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.JumpInjection;
+import com.oneswap.core.LandingAssist;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlCatch;
 import com.oneswap.core.PearlThrow;
 import com.oneswap.core.PearlTracker;
-import com.oneswap.core.QuickThrow;
+import com.oneswap.core.HotbarUse;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
@@ -161,8 +162,9 @@ public final class OneSwapClient implements ClientModInitializer {
         SwapController.getInstance().reset();
         GlideFirework.getInstance().reset();
         PearlCatch.getInstance().reset();
+        LandingAssist.reset();
         PearlTracker.reset();
-        QuickThrow.reset();
+        HotbarUse.reset();
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
         ThreatTracker.reset();
@@ -198,6 +200,9 @@ public final class OneSwapClient implements ClientModInitializer {
         pollPearlKey(mc);
         PearlCatch.getInstance().onClientTick(mc);
         pollPearlCatchKey(mc);
+        if (!windChargePress.pressed() && !pearlPress.pressed() && !pearlCatchPress.pressed() && !diagonalPress.pressed()) {
+            LandingAssist.tick(mc);
+        }
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
@@ -252,7 +257,7 @@ public final class OneSwapClient implements ClientModInitializer {
         if (!windChargePress.pressed()) {
             return;
         }
-        if (WindChargeThrow.throwOne(mc) == QuickThrow.Result.NO_ITEM) {
+        if (WindChargeThrow.throwOne(mc) == HotbarUse.Result.NO_ITEM) {
             Overlay.error(mc, "oneswap.windCharge.noCharge");
         }
     }
@@ -262,7 +267,7 @@ public final class OneSwapClient implements ClientModInitializer {
         if (!pearlPress.pressed()) {
             return;
         }
-        if (PearlThrow.throwOne(mc) == QuickThrow.Result.NO_ITEM) {
+        if (PearlThrow.throwOne(mc) == HotbarUse.Result.NO_ITEM) {
             Overlay.error(mc, "oneswap.pearl.noPearl");
         }
     }

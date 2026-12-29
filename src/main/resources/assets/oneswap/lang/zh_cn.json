@@ -149,5 +149,16 @@
   "oneswap.gui.diagonalHeight": "斜角目标高度",
   "oneswap.gui.diagonalHeight.tip": "相对于目标脚部的期望传送高度，实际高度受弹道影响。",
   "oneswap.pearl.noTarget": "准星附近没有可见目标",
-  "oneswap.pearl.noPath": "未找到可行的珍珠与风弹交点"
+  "oneswap.pearl.noPath": "未找到可行的珍珠与风弹交点",
+  "oneswap.gui.tab.survival": "生存",
+  "oneswap.gui.landingMode": "自动落地救援",
+  "oneswap.gui.landingMode.tip": "仅限作弊模式。优先模式可回退到另一种物品，最后尝试细雪桶。仅使用快捷栏，每次下落最多出手一次。",
+  "oneswap.gui.landingMinFall": "救援最低跌距",
+  "oneswap.gui.landingMinFall.tip": "按当前跌距加预计剩余高度判断。",
+  "oneswap.landing.off": "关闭",
+  "oneswap.landing.waterFirst": "优先水桶",
+  "oneswap.landing.windFirst": "优先风弹",
+  "oneswap.landing.waterOnly": "仅水桶",
+  "oneswap.landing.windOnly": "仅风弹",
+  "oneswap.landing.snowOnly": "仅细雪桶"
 }

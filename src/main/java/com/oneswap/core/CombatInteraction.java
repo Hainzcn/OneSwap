@@ -15,7 +15,7 @@ final class CombatInteraction {
     private CombatInteraction() {
     }
 
-    static ActionResult use(MinecraftClient mc, ClientPlayerEntity player, QuickThrow.Aim aim) {
+    static ActionResult use(MinecraftClient mc, ClientPlayerEntity player, HotbarUse.Aim aim) {
         if (aim == null) {
             return mc.interactionManager.interactItem(player, Hand.MAIN_HAND);
         }

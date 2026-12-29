@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Items;
 import net.minecraft.client.network.ClientPlayerEntity;
 
 /** 投掷快捷栏中的风弹；自动模式只在物品交互期间应用配置俯角。 */
@@ -10,18 +11,18 @@ public final class WindChargeThrow {
     }
 
     /** 前置条件通过后投掷，并按配置恢复原快捷栏。 */
-    public static QuickThrow.Result throwOne(MinecraftClient mc) {
+    public static HotbarUse.Result throwOne(MinecraftClient mc) {
         OneSwapConfig cfg = OneSwapConfig.get();
         if (!cfg.enabled || !cfg.windChargeThrow) {
-            return QuickThrow.Result.BLOCKED;
+            return HotbarUse.Result.BLOCKED;
         }
-        QuickThrow.Aim aim = cfg.autoWindCharge()
-                ? QuickThrow.Aim.pitch(cfg.windChargeAimPitch)
+        HotbarUse.Aim aim = cfg.autoWindCharge()
+                ? HotbarUse.Aim.pitch(cfg.windChargeAimPitch)
                 : null;
-        QuickThrow.Result result = QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, aim,
-                cfg.windChargeReturnSlot ? QuickThrow.Return.TIMED : QuickThrow.Return.KEEP);
+        HotbarUse.Result result = HotbarUse.perform(mc, Items.WIND_CHARGE, aim,
+                cfg.windChargeReturnSlot ? HotbarUse.Return.TIMED : HotbarUse.Return.KEEP);
         // C 在 tick 末尾触发，请求由下一次 tickMovement 消费。
-        if (result == QuickThrow.Result.THROWN && aim != null && mc.player.isOnGround()) {
+        if (result == HotbarUse.Result.USED && aim != null && mc.player.isOnGround()) {
             JumpInjection.request(mc.player, JumpInjection.Source.WIND);
         }
         return result;
