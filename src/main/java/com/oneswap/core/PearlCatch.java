@@ -13,7 +13,7 @@ import net.minecraft.util.math.Vec3d;
 import java.util.HashSet;
 import java.util.Set;
 
-/** 按配置编排起跳、珍珠与风弹投掷，使用单次交互包改写完成瞄准。 */
+/** 按配置编排起跳、珍珠与风弹投掷，仅在交互期间使用计算得到的朝向。 */
 public final class PearlCatch {
     private static final PearlCatch INSTANCE = new PearlCatch();
 
@@ -105,7 +105,7 @@ public final class PearlCatch {
     public void launch(MinecraftClient mc) {
         cancel();
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.enabled || !cfg.pearlCatch) {
+        if (!cfg.autoPearlCatch()) {
             return;
         }
         ClientPlayerEntity player = mc.player;
@@ -176,7 +176,7 @@ public final class PearlCatch {
      */
     private boolean stillPending(MinecraftClient mc, ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        return player == target && mc.world != null && player.isAlive() && cfg.enabled && cfg.pearlCatch
+        return player == target && mc.world != null && player.isAlive() && cfg.autoPearlCatch()
                 && mc.currentScreen == null && !player.isUsingItem()
                 && QuickThrow.cooldownTicks(mc, QuickThrow.WIND_CHARGE) >= 0;
     }

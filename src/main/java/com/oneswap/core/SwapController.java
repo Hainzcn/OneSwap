@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.InventorySwapper.HotbarSwap;
-import com.oneswap.mixin.LivingEntityAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
@@ -29,9 +28,6 @@ public final class SwapController {
     private SpearPrep spearPrep;
     private HotbarSwap pendingInventoryReturn;
     private Long lastLungeNanos;
-    /** 下一次 STAB 包要追加的 yaw 偏移；非 null 表示要改朝向，只活到这一下出网。 */
-    private Float lungeYawOffset;
-    private ClientPlayerEntity lungePlayer;
 
     private SwapController() {
     }
@@ -118,20 +114,11 @@ public final class SwapController {
         if (spear < 0) {
             return false;
         }
-        boolean reset = cfg.spearResetLungeCooldown;
+        boolean reset = cfg.resetLungeCharge();
         if (reset ? !lungeReady(cfg) : player.isBelowMinimumAttackCharge(inventory.getStack(spear), 0)) {
             return true;
         }
-        // 八向突进：按 WASD 给出相对视角的方向，0 度即默认的视角朝向，不必改包。
-        // 滑翔与水中本来就不吃突进冲量，改方向没有意义，直接跳过
-        Float yawOffset = null;
-        if (cfg.spearDirectionalLunge && !player.isGliding() && !player.isTouchingWater()) {
-            float offset = LungeDirection.yawOffset(mc);
-            if (offset != 0.0f) {
-                yawOffset = offset;
-            }
-        }
-        return fireLunge(mc, player, cfg, current, spear, reset, yawOffset);
+        return fireLunge(mc, player, cfg, current, spear);
     }
 
     private boolean lungeReady(OneSwapConfig cfg) {
@@ -140,7 +127,7 @@ public final class SwapController {
     }
 
     private boolean fireLunge(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg,
-                              int origin, int spear, boolean reset, Float yawOffset) {
+                              int origin, int spear) {
         PlayerInventory inventory = player.getInventory();
         HotbarSwap stash = null;
         if (PlayerInventory.isValidHotbarIndex(spear)) {
@@ -161,7 +148,9 @@ public final class SwapController {
         try {
             PiercingWeaponComponent piercing = player.getMainHandStack().get(DataComponentTypes.PIERCING_WEAPON);
             if (piercing != null) {
-                stabOnce(mc, player, piercing, reset, yawOffset);
+                CombatInteraction.stab(mc, player, piercing);
+                lastLungeNanos = System.nanoTime();
+                player.swingHand(Hand.MAIN_HAND);
                 fired = true;
             }
             return fired;
@@ -180,42 +169,6 @@ public final class SwapController {
         }
         int delay = fired && spearPrep == null ? cfg.spearEffectiveDelayMs() : 0;
         ReturnScheduler.restore(mc, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
-    }
-
-    /** 突进是长矛的动作，不该占用手上剑/斧的蓄力，所以攻击前后把原版计时还回去。 */
-    private void stabOnce(MinecraftClient mc, ClientPlayerEntity player, PiercingWeaponComponent piercing,
-                          boolean reset, Float yawOffset) {
-        LivingEntityAccessor accessor = (LivingEntityAccessor) player;
-        int savedTicks = reset ? accessor.oneswap$getTicksSinceLastAttack() : -1;
-        if (yawOffset != null) {
-            lungeYawOffset = yawOffset;
-            lungePlayer = player;
-        }
-        try {
-            mc.interactionManager.attackWithPiercingWeapon(piercing);
-            lastLungeNanos = System.nanoTime();
-            player.swingHand(Hand.MAIN_HAND);
-        } finally {
-            // STAB 包已经出完，标记不能留到下一次攻击
-            lungeYawOffset = null;
-            lungePlayer = null;
-            if (reset) {
-                accessor.oneswap$setTicksSinceLastAttack(savedTicks);
-            }
-        }
-    }
-
-    /**
-     * 供 mixin 调用：这一下 {@code STAB} 包要把服务端朝向偏转多少度（null = 照原样）。
-     *
-     * <p>取用即清，只对登记的玩家生效。偏移只覆盖 {@code yaw}：突进冲量取
-     * {@code getRotationVector()}，同 tick 就能读到新值，所以不用等。</p>
-     */
-    public Float consumeLungeYawOffset(ClientPlayerEntity player) {
-        Float pending = lungeYawOffset != null && player == lungePlayer ? lungeYawOffset : null;
-        lungeYawOffset = null;
-        lungePlayer = null;
-        return pending;
     }
 
     public void onEntityAttack(MinecraftClient mc, Entity target, MeleePlan plan, Runnable vanilla) {
@@ -360,8 +313,6 @@ public final class SwapController {
         pendingInventoryReturn = null;
         slam.clear();
         lastLungeNanos = null;
-        lungeYawOffset = null;
-        lungePlayer = null;
         ReturnScheduler.cancel();
     }
 }

@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.world.World;
@@ -53,7 +54,7 @@ public final class ReturnScheduler {
         if (player == null || mc.world == null) {
             cancel();
         } else if (mc.interactionManager != null && pendingOwner(player) != null
-                && System.nanoTime() - pending.deadlineNanos() >= 0) {
+                && (!OneSwapConfig.get().enabled || System.nanoTime() - pending.deadlineNanos() >= 0)) {
             int target = pending.targetSlot();
             cancel();
             SlotSwitcher.switchTo(mc, player, target);

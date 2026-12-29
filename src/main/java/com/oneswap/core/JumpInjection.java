@@ -44,8 +44,8 @@ public final class JumpInjection {
                 && !player.hasVehicle() && MinecraftClient.getInstance().currentScreen == null
                 && pending.stream().anyMatch(source -> switch (source) {
                     case TAKEOFF -> cfg.takeoff;
-                    case WIND -> cfg.windChargeThrow;
-                    case PEARL -> cfg.pearlCatch;
+                    case WIND -> cfg.autoWindCharge();
+                    case PEARL -> cfg.autoPearlCatch();
                 });
         clear();
         return jump;

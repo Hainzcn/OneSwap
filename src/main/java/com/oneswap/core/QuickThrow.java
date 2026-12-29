@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
@@ -13,16 +14,7 @@ import net.minecraft.util.Hand;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/**
- * 快捷栏投掷的统一实现：找格、换槽、主手交互、按需切回。
- *
- * <p>投掷角度只改写本次主手交互包的朝向，不碰客户端镜头；{@code aim} 为 null 表示
- * 沿用玩家视角，其中某一轴为 null 表示该轴不动。功能开关与投掷之后的后果（补跳、连发）
- * 由各自的入口负责，这里只保证一次投掷的槽位协议顺序。</p>
- *
- * <p>能否出手只由 {@link #resolve} 判定，{@link #canThrow} 与 {@link #perform} 共用它：
- * 两者条件必须一致，否则「先确认能出手、再去做别的动作」的调用方会白做那个动作。</p>
- */
+/** 统一快捷栏物品的可用性、选槽、原版交互与恢复。 */
 public final class QuickThrow {
     public static final Item ENDER_PEARL = Items.ENDER_PEARL;
     public static final Item WIND_CHARGE = Items.WIND_CHARGE;
@@ -40,21 +32,19 @@ public final class QuickThrow {
         BLOCKED
     }
 
-    /**
-     * 出网前替换的朝向。某一轴为 null 表示保留玩家自己的值。
-     *
-     * <p>只对这一发有效：服务端收到包后会先 {@code setAngles(yaw, pitch)} 再做物品使用，
-     * 所以角度必须在包发出前写进去，不能改客户端镜头。</p>
-     */
-    public record Aim(Float yaw, Float pitch) {
-        /** 只改俯角，yaw 仍跟玩家朝向。 */
+    /** 偏航角为空时沿用玩家视角。 */
+    public record Aim(Float yaw, float pitch) {
+        public Aim {
+            if (yaw != null && !Float.isFinite(yaw) || !Float.isFinite(pitch) || Math.abs(pitch) > 90) {
+                throw new IllegalArgumentException("Invalid aim");
+            }
+        }
+
         public static Aim pitch(float pitch) {
             return new Aim(null, pitch);
         }
     }
 
-    /** 仅供本次主手交互包消费；发送或异常后立即清空。 */
-    private static Aim pendingAim;
     private static final Map<Item, Long> lastUse = new IdentityHashMap<>();
 
     private QuickThrow() {
@@ -102,6 +92,9 @@ public final class QuickThrow {
 
     /** 前置条件通过后投掷；{@code returnSlot} 决定投完是否回到原来那一格。 */
     public static Result perform(MinecraftClient mc, Item target, Aim aim, boolean returnSlot) {
+        if (aim != null && !OneSwapConfig.get().cheatsActive()) {
+            return Result.BLOCKED;
+        }
         Plan plan = resolve(mc, target);
         if (!plan.accepted()) {
             return plan.failure();
@@ -116,8 +109,7 @@ public final class QuickThrow {
 
         boolean accepted = false;
         try {
-            pendingAim = aim;
-            accepted = mc.interactionManager.interactItem(player, Hand.MAIN_HAND).isAccepted();
+            accepted = CombatInteraction.use(mc, player, aim).isAccepted();
             if (!accepted) {
                 return Result.BLOCKED;
             }
@@ -125,26 +117,13 @@ public final class QuickThrow {
             player.swingHand(Hand.MAIN_HAND);
             return Result.THROWN;
         } finally {
-            pendingAim = null;
             if ((!accepted || returnSlot) && player.getInventory().getSelectedSlot() == slot && slot != current) {
                 SlotSwitcher.switchTo(mc, player, current);
             }
         }
     }
 
-    /** 供发包钩子消费一次性朝向；仅主手包会命中。 */
-    public static Aim consumeAim(Hand hand) {
-        if (hand != Hand.MAIN_HAND) {
-            return null;
-        }
-        Aim aim = pendingAim;
-        pendingAim = null;
-        return aim;
-    }
-
-    /** 断线、换世界、死亡：未消费的朝向与重发计时作废。 */
     public static void reset() {
-        pendingAim = null;
         lastUse.clear();
     }
 
@@ -176,7 +155,7 @@ public final class QuickThrow {
      */
     private static Plan resolve(MinecraftClient mc, Item target) {
         ClientPlayerEntity player = mc.player;
-        if (!inputFree(mc, player)) {
+        if (!OneSwapConfig.get().enabled || !inputFree(mc, player)) {
             return Plan.refuse(Result.BLOCKED);
         }
         PlayerInventory inventory = player.getInventory();

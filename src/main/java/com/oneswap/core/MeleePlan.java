@@ -25,7 +25,7 @@ public record MeleePlan(Action action, Entity target, int origin, WeaponKind sou
                 return VANILLA;
             }
             int mace = -1;
-            if (MaceEvaluator.canSmash(player, cfg)) {
+            if (cfg.autoSlam() && MaceEvaluator.canSmash(player, cfg)) {
                 mace = source == WeaponKind.MACE ? origin : WeaponScanner.findMace(inventory, origin);
             }
             return new MeleePlan(Action.AXE, target, origin, source, axe, mace);

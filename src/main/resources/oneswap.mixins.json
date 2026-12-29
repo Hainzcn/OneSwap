@@ -8,8 +8,6 @@
     "ClientPlayerInteractionManagerMixin",
     "ClientPlayNetworkHandlerMixin",
     "ClientPlayerInteractionManagerAccessor",
-    "ClientCommonNetworkHandlerMixin",
-    "PlayerInteractItemC2SPacketAccessor",
     "MinecraftClientMixin",
     "MinecraftClientAccessor",
     "KeyBindingMixin",

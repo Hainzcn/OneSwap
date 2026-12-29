@@ -385,6 +385,8 @@ public final class OneSwapConfigScreen extends Screen {
         switch (this.tab) {
             case GENERAL -> {
                 toggleRow("oneswap.gui.enabled", cfg.enabled, defaults.enabled, v -> cfg.enabled = v);
+                toggleRow("oneswap.gui.cheatsEnabled", "oneswap.gui.cheatsEnabled.tip",
+                        cfg.cheatsEnabled, defaults.cheatsEnabled, v -> cfg.cheatsEnabled = v);
                 toggleRow("oneswap.gui.stopUsingItem", cfg.stopUsingItemOnSwap, defaults.stopUsingItemOnSwap,
                         v -> cfg.stopUsingItemOnSwap = v);
                 toggleRow("oneswap.gui.showMessage", cfg.showToggleMessage, defaults.showToggleMessage,
@@ -662,6 +664,12 @@ public final class OneSwapConfigScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         context.drawTextWithShadow(this.textRenderer, this.title, TITLE_X, TITLE_Y, 0xFFFFFFFF);
+        boolean cheats = OneSwapConfig.get().cheatsActive();
+        Text mode = Text.translatable(cheats ? "oneswap.mode.cheats" : "oneswap.mode.normal");
+        int modeX = this.width - MARGIN - this.textRenderer.getWidth(mode);
+        if (modeX > TITLE_X + this.textRenderer.getWidth(this.title) + 4) {
+            context.drawTextWithShadow(this.textRenderer, mode, modeX, TITLE_Y, cheats ? 0xFFFFAD70 : 0xFF89D9C4);
+        }
         for (Row row : this.rows) {
             context.drawTextWithShadow(this.textRenderer, row.label(), row.x(), row.y(), 0xFFFFFFFF);
         }

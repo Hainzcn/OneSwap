@@ -32,6 +32,32 @@ public final class OneSwapConfig {
     /** 总开关，对应按键（默认 P）。 */
     public boolean enabled = true;
 
+    public boolean cheatsEnabled = false;
+
+    public boolean cheatsActive() {
+        return enabled && cheatsEnabled;
+    }
+
+    public boolean autoWindCharge() {
+        return cheatsActive() && windChargeThrow && windChargeMode == WindChargeMode.AUTO;
+    }
+
+    public boolean autoPearlCatch() {
+        return cheatsActive() && pearlCatch;
+    }
+
+    public boolean autoSlam() {
+        return cheatsActive() && shieldSlam;
+    }
+
+    public boolean resetLungeCharge() {
+        return cheatsActive() && spearResetLungeCooldown;
+    }
+
+    public boolean directionalLunge() {
+        return cheatsActive() && spearDirectionalLunge;
+    }
+
     /** 重锤路径总开关；关闭时不影响长矛路径。 */
     public boolean maceSwap = true;
 
@@ -179,7 +205,7 @@ public final class OneSwapConfig {
     public boolean windChargeThrow = true;
 
     /**
-     * 投掷模式：手动用玩家视角，自动只改写本次交互包的俯角为 {@link #windChargeAimPitch}，
+     * 投掷模式：手动用玩家视角，自动使用临时俯角 {@link #windChargeAimPitch}，
      * 两者都不动镜头。
      */
     public WindChargeMode windChargeMode = WindChargeMode.AUTO;
@@ -196,7 +222,7 @@ public final class OneSwapConfig {
     /**
      * 珍珠风弹（默认按键 Z）：向正上方抛出珍珠，延迟若干 tick 再抛出风弹。
      *
-     * <p>两发都只改写本次主手交互包的朝向（珍珠只改俯角，风弹在两轴都可能改写），与风弹的
+     * <p>两发都在主手交互期间使用临时朝向（珍珠只改俯角，风弹在两轴都可能改写），与风弹的
      * 投掷模式无关；也不受 {@link #windChargeThrow} 影响，这条路径自己决定角度与顺序。</p>
      */
     public boolean pearlCatch = true;

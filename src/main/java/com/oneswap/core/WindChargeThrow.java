@@ -1,11 +1,10 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.config.WindChargeMode;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 
-/** 投掷快捷栏中的风弹；自动模式仅改写本次主手交互包的俯角，不改变玩家视角。 */
+/** 投掷快捷栏中的风弹；自动模式只在物品交互期间应用配置俯角。 */
 public final class WindChargeThrow {
     private WindChargeThrow() {
     }
@@ -16,7 +15,7 @@ public final class WindChargeThrow {
         if (!cfg.enabled || !cfg.windChargeThrow) {
             return QuickThrow.Result.BLOCKED;
         }
-        QuickThrow.Aim aim = cfg.windChargeMode == WindChargeMode.AUTO
+        QuickThrow.Aim aim = cfg.autoWindCharge()
                 ? QuickThrow.Aim.pitch(cfg.windChargeAimPitch)
                 : null;
         QuickThrow.Result result = QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, aim,
