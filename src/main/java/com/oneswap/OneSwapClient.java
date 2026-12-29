@@ -5,6 +5,7 @@ import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.LandingAssist;
+import com.oneswap.core.MaceWindow;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlCatch;
 import com.oneswap.core.PearlThrow;
@@ -16,12 +17,15 @@ import com.oneswap.core.TakeoffSequence;
 import com.oneswap.core.ThreatTracker;
 import com.oneswap.core.TotemRefill;
 import com.oneswap.core.WindChargeThrow;
+import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -146,6 +150,8 @@ public final class OneSwapClient implements ClientModInitializer {
         totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
+                Identifier.of(MOD_ID, "combat"), CombatHud::render);
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
@@ -165,6 +171,7 @@ public final class OneSwapClient implements ClientModInitializer {
         SwapController.getInstance().reset();
         GlideFirework.getInstance().reset();
         PearlCatch.getInstance().reset();
+        MaceWindow.reset();
         LandingAssist.reset();
         TotemRefill.reset();
         PearlTracker.reset();
@@ -214,6 +221,7 @@ public final class OneSwapClient implements ClientModInitializer {
         TotemRefill.tick(mc, totemPress.pressed());
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         ThreatTracker.onClientTick(mc);
+        MaceWindow.tick(mc);
     }
 
     private void pollToggleKeys(MinecraftClient mc) {

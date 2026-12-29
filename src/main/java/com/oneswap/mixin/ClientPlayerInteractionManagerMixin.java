@@ -3,11 +3,14 @@ package com.oneswap.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.oneswap.core.CursorGuard;
+import com.oneswap.core.MaceWindow;
 import com.oneswap.core.PearlTracker;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
+import net.minecraft.item.Items;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -18,6 +21,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPlayerInteractionManager.class)
 public abstract class ClientPlayerInteractionManagerMixin {
+
+    @Inject(method = "attackEntity", at = @At("HEAD"))
+    private void oneswap$observeMaceAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+        if (player == MinecraftClient.getInstance().player && !player.isOnGround() && player.getMainHandStack().isOf(Items.MACE)) {
+            MaceWindow.recordAttack();
+        }
+    }
 
     @WrapMethod(method = "interactItem")
     private ActionResult oneswap$observeItemUse(PlayerEntity player, Hand hand, Operation<ActionResult> original) {

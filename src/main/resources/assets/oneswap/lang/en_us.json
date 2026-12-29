@@ -167,5 +167,15 @@
   "oneswap.totem.occupied": "Offhand occupied",
   "oneswap.totem.empty": "No spare totem",
   "oneswap.totem.busy": "Inventory busy, totem not equipped",
-  "oneswap.totem.restored": "Totem equipped in offhand"
+  "oneswap.totem.restored": "Totem equipped in offhand",
+  "oneswap.gui.tab.hud": "HUD",
+  "oneswap.gui.hudEnabled": "Combat HUD",
+  "oneswap.gui.hudEnabled.tip": "Shows visual guides independently of cheat mode.",
+  "oneswap.gui.maceGuide": "Mace timing",
+  "oneswap.gui.maceGuide.tip": "Indicates when to wait, smash, break a shield or detach the elytra.",
+  "oneswap.hud.wait": "Wait",
+  "oneswap.hud.smash": "Smash now",
+  "oneswap.hud.shield": "Shield raised",
+  "oneswap.hud.missed": "Window missed",
+  "oneswap.hud.detach": "Detach elytra"
 }

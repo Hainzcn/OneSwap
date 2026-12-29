@@ -32,6 +32,12 @@ public final class OneSwapConfig {
     public boolean enabled = true;
 
     public boolean cheatsEnabled = false;
+    public boolean hudEnabled = true;
+    public boolean maceGuide = true;
+
+    public boolean hudActive() {
+        return enabled && hudEnabled;
+    }
 
     public boolean jitterEnabled = true;
     public int utilityDelayMs = 0;

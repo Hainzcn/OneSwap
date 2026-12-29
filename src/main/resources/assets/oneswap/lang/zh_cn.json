@@ -167,5 +167,15 @@
   "oneswap.totem.occupied": "副手已占用，未补图腾",
   "oneswap.totem.empty": "没有备用图腾",
   "oneswap.totem.busy": "背包操作冲突，未补图腾",
-  "oneswap.totem.restored": "图腾已补入副手"
+  "oneswap.totem.restored": "图腾已补入副手",
+  "oneswap.gui.tab.hud": "战斗提示",
+  "oneswap.gui.hudEnabled": "启用战斗提示",
+  "oneswap.gui.hudEnabled.tip": "仅显示战斗辅助信息，不要求开启作弊模式。",
+  "oneswap.gui.maceGuide": "重锤时机提示",
+  "oneswap.gui.maceGuide.tip": "准星对准目标时提示下落、砸击、破盾或脱翼时机。",
+  "oneswap.hud.wait": "等待砸击",
+  "oneswap.hud.smash": "现在砸击",
+  "oneswap.hud.shield": "目标举盾",
+  "oneswap.hud.missed": "已错过砸击",
+  "oneswap.hud.detach": "可脱下鞘翅"
 }

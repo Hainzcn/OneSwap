@@ -51,7 +51,8 @@ public final class OneSwapConfigScreen extends Screen {
         SPEAR("oneswap.gui.tab.spear"),
         /** 一键投掷：风弹的角度与回槽、珍珠投掷。 */
         THROW("oneswap.gui.tab.throw"),
-        SURVIVAL("oneswap.gui.tab.survival");
+        SURVIVAL("oneswap.gui.tab.survival"),
+        HUD("oneswap.gui.tab.hud");
 
         private final String labelKey;
 
@@ -535,6 +536,12 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.spearMinDelayMs = v);
                 intSliderRow("oneswap.gui.maxDelay", cfg.spearMaxDelayMs, defaults.spearMaxDelayMs, 0, 500, 5,
                         v -> cfg.spearMaxDelayMs = v);
+            }
+            case HUD -> {
+                toggleRow("oneswap.gui.hudEnabled", "oneswap.gui.hudEnabled.tip",
+                        cfg.hudEnabled, defaults.hudEnabled, v -> cfg.hudEnabled = v);
+                toggleRow("oneswap.gui.maceGuide", "oneswap.gui.maceGuide.tip",
+                        cfg.maceGuide, defaults.maceGuide, v -> cfg.maceGuide = v);
             }
             case SURVIVAL -> {
                 toggleRow("oneswap.gui.autoTotem", "oneswap.gui.autoTotem.tip",
