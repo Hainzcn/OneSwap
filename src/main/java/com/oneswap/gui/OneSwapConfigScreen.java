@@ -542,6 +542,14 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.hudEnabled, defaults.hudEnabled, v -> cfg.hudEnabled = v);
                 toggleRow("oneswap.gui.maceGuide", "oneswap.gui.maceGuide.tip",
                         cfg.maceGuide, defaults.maceGuide, v -> cfg.maceGuide = v);
+                toggleRow("oneswap.gui.pearlGuide", "oneswap.gui.pearlGuide.tip",
+                        cfg.pearlGuide, defaults.pearlGuide, v -> cfg.pearlGuide = v);
+                toggleRow("oneswap.gui.arrowGuide", "oneswap.gui.arrowGuide.tip",
+                        cfg.arrowGuide, defaults.arrowGuide, v -> cfg.arrowGuide = v);
+                toggleRow("oneswap.gui.landingGuide", "oneswap.gui.landingGuide.tip",
+                        cfg.landingGuide, defaults.landingGuide, v -> cfg.landingGuide = v);
+                toggleRow("oneswap.gui.enemyMarks", "oneswap.gui.enemyMarks.tip",
+                        cfg.enemyMarks, defaults.enemyMarks, v -> cfg.enemyMarks = v);
             }
             case SURVIVAL -> {
                 toggleRow("oneswap.gui.autoTotem", "oneswap.gui.autoTotem.tip",

@@ -1,7 +1,9 @@
 package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.AimGuide;
 import com.oneswap.core.ElytraSwapper;
+import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.LandingAssist;
@@ -171,6 +173,8 @@ public final class OneSwapClient implements ClientModInitializer {
         SwapController.getInstance().reset();
         GlideFirework.getInstance().reset();
         PearlCatch.getInstance().reset();
+        AimGuide.reset();
+        EnemyMarks.reset();
         MaceWindow.reset();
         LandingAssist.reset();
         TotemRefill.reset();
@@ -222,6 +226,7 @@ public final class OneSwapClient implements ClientModInitializer {
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         ThreatTracker.onClientTick(mc);
         MaceWindow.tick(mc);
+        AimGuide.tick(mc);
     }
 
     private void pollToggleKeys(MinecraftClient mc) {
@@ -291,6 +296,10 @@ public final class OneSwapClient implements ClientModInitializer {
         if (!pearlCatchPress.pressed() && !diagonalPress.pressed()) {
             return;
         }
-        PearlCatch.getInstance().launch(mc, diagonalPress.pressed());
+        if (diagonalPress.pressed() && !OneSwapConfig.get().cheatsActive()) {
+            AimGuide.preview(mc);
+        } else {
+            PearlCatch.getInstance().launch(mc, diagonalPress.pressed());
+        }
     }
 }

@@ -34,6 +34,10 @@ public final class OneSwapConfig {
     public boolean cheatsEnabled = false;
     public boolean hudEnabled = true;
     public boolean maceGuide = true;
+    public boolean pearlGuide = true;
+    public boolean arrowGuide = true;
+    public boolean landingGuide = true;
+    public boolean enemyMarks = true;
 
     public boolean hudActive() {
         return enabled && hudEnabled;

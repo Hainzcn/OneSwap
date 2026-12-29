@@ -35,6 +35,24 @@ class CombatModeTest {
         assertFalse(cfg.directionalLunge());
     }
 
+    @Test
+    void displayDoesNotEnableActionsAndDisablingDisplayKeepsBasicSwaps() {
+        OneSwapConfig cfg = OneSwapConfig.defaults();
+        assertTrue(cfg.hudActive() && cfg.maceGuide && cfg.pearlGuide && cfg.arrowGuide && cfg.landingGuide && cfg.enemyMarks);
+        cfg.landingMode = LandingMode.WATER_FIRST;
+        cfg.autoTotem = true;
+        assertNormal(cfg);
+        cfg.hudEnabled = false;
+        assertFalse(cfg.hudActive());
+        assertTrue(cfg.maceSwap && cfg.spearSwap);
+        cfg.cheatsEnabled = true;
+        assertTrue(cfg.autoLanding() && cfg.autoRefill() && cfg.autoDiagonalPearl());
+        cfg.hudEnabled = true;
+        cfg.enabled = false;
+        assertFalse(cfg.hudActive());
+        assertNormal(cfg);
+    }
+
     private static void assertNormal(OneSwapConfig cfg) {
         assertFalse(cfg.cheatsActive());
         assertFalse(cfg.directionalLunge());
@@ -42,5 +60,8 @@ class CombatModeTest {
         assertFalse(cfg.autoSlam());
         assertFalse(cfg.autoWindCharge());
         assertFalse(cfg.autoPearlCatch());
+        assertFalse(cfg.autoDiagonalPearl());
+        assertFalse(cfg.autoLanding());
+        assertFalse(cfg.autoRefill());
     }
 }

@@ -3,16 +3,12 @@ package com.oneswap.core;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.PearlBallistics.Intercept;
 import com.oneswap.core.PearlBallistics.Launch;
-import com.oneswap.core.PearlBallistics.Pearl;
-import com.oneswap.core.PearlBallistics.Shot;
-import com.oneswap.core.PearlBallistics.Target;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.Items;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import net.minecraft.util.math.Vec3d;
 
 /** 竖直和斜角共用一条投掷队列。每次延后出手都重读库存、目标及同步后的弹道。 */
 public final class PearlCatch {
@@ -101,7 +97,7 @@ public final class PearlCatch {
         HotbarUse.Aim aim = UP;
         delay = cfg.pearlCatchDelayTicks;
         if (opponent != null) {
-            Launch launch = plan(mc, opponent);
+            Launch launch = PearlAim.plan(mc, opponent);
             if (launch == null) {
                 stop(mc, "oneswap.pearl.noPath");
                 return;
@@ -148,59 +144,12 @@ public final class PearlCatch {
         if (cooldown > 0 || flight.entity() == null || !HotbarUse.canUse(mc, Items.WIND_CHARGE)) {
             return;
         }
-        Intercept solution = solve(mc, flight, opponent, opponent != null || cfg.pearlCatchAimTrack);
+        Intercept solution = PearlAim.solve(mc, flight, opponent, 0, opponent != null || cfg.pearlCatchAimTrack);
         if (solution == null) {
             return;
         }
         reset();
         HotbarUse.perform(mc, Items.WIND_CHARGE, HotbarUse.Aim.toward(solution.direction()), HotbarUse.Return.TIMED);
-    }
-
-    static Launch plan(MinecraftClient mc, PlayerEntity target) {
-        Shot shot = shot(mc.player);
-        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), target(target));
-        if (launch == null) {
-            return null;
-        }
-        int ticks = launch.delay() + launch.intercept().flightTicks();
-        if (!ProjectilePath.pearlClear(mc, shot.launch(launch.direction()), ticks, null)) {
-            return null;
-        }
-        Shot wind = shot;
-        for (int i = 0; i < launch.delay(); i++) {
-            wind = wind.next(!mc.player.isOnGround());
-        }
-        Vec3d end = wind.windPosition(launch.intercept().direction(), launch.intercept().flightTicks());
-        return ProjectilePath.clear(mc, wind.eye(), end, null) ? launch : null;
-    }
-
-    static Intercept solve(MinecraftClient mc, PearlTracker.Flight flight, PlayerEntity target, boolean track) {
-        Pearl pearl = flight.estimate();
-        if (pearl == null) {
-            return null;
-        }
-        Shot shot = shot(mc.player);
-        Intercept solution;
-        if (track) {
-            solution = PearlBallistics.intercept(shot, pearl, target == null ? null : target(target));
-        } else {
-            Vec3d up = new Vec3d(0, 1, 0);
-            int ticks = PearlBallistics.firstHit(pearl, shot, up, 40);
-            solution = ticks <= 0 ? null : new Intercept(up, pearl.advance(ticks).position(), ticks, 1);
-        }
-        if (solution == null || !ProjectilePath.pearlClear(mc, pearl, solution.flightTicks(), flight.entity())) {
-            return null;
-        }
-        Vec3d end = shot.windPosition(solution.direction(), solution.flightTicks());
-        return ProjectilePath.clear(mc, shot.eye(), end, flight.entity()) ? solution : null;
-    }
-
-    private static Shot shot(ClientPlayerEntity player) {
-        return new Shot(player.getEyePos(), Targeting.carry(player));
-    }
-
-    private static Target target(PlayerEntity target) {
-        return new Target(target.getEntityPos(), Targeting.lead(target), OneSwapConfig.get().diagonalHeight);
     }
 
     private void stop(MinecraftClient mc, String message) {

@@ -6,10 +6,8 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.Items;
 import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.Vec3d;
 
 /** 只观察本次下落。实际发出重锤攻击后停止提示，不能从客户端推断服务端伤害。 */
 public final class MaceWindow {
@@ -109,7 +107,7 @@ public final class MaceWindow {
     }
 
     private static Cue observe(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
-        Entity target = mc.crosshairTarget instanceof EntityHitResult hit ? hit.getEntity() : distantTarget(player);
+        Entity target = mc.crosshairTarget instanceof EntityHitResult hit ? hit.getEntity() : Targeting.lookAt(mc, 18);
         if (!(target instanceof LivingEntity living) || !living.isAlive() || living.isSpectator()
                 || player.isTeammate(living) || living.isInvisibleTo(player) || !player.canSee(living)) {
             return null;
@@ -131,14 +129,5 @@ public final class MaceWindow {
             }
         }
         return Cue.READY;
-    }
-
-    private static Entity distantTarget(ClientPlayerEntity player) {
-        Vec3d eye = player.getEyePos();
-        Vec3d ray = player.getRotationVector().multiply(18);
-        EntityHitResult hit = ProjectileUtil.raycast(player, eye, eye.add(ray),
-                player.getBoundingBox().stretch(ray).expand(1),
-                entity -> entity instanceof LivingEntity && entity.isAlive() && !entity.isSpectator(), 18 * 18);
-        return hit == null ? null : hit.getEntity();
     }
 }

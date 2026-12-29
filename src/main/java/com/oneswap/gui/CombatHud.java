@@ -1,6 +1,7 @@
 package com.oneswap.gui;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.AimGuide;
 import com.oneswap.core.MaceWindow;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -12,6 +13,7 @@ public final class CombatHud {
     private static final int MINT = 0xFF74F7BC;
     private static final int GOLD = 0xFFFFD478;
     private static final int RED = 0xFFFF7474;
+    private static final int VIOLET = 0xFFD6ACFF;
     private static final int BLUE = 0xFF85D5FF;
     private static final int INK = 0xC0101520;
 
@@ -27,6 +29,10 @@ public final class CombatHud {
         }
         int cx = draw.getScaledWindowWidth() / 2;
         int cy = draw.getScaledWindowHeight() / 2;
+        AimGuide.Marker marker = AimGuide.current();
+        if (marker != null) {
+            aim(draw, mc, marker);
+        }
         MaceWindow.Cue cue = MaceWindow.current();
         if (cue != null) {
             switch (cue) {
@@ -37,6 +43,70 @@ public final class CombatHud {
                 case DETACH -> caption(draw, mc, cx, cy, "oneswap.hud.detach", BLUE);
             }
         }
+    }
+
+    private static void aim(DrawContext draw, MinecraftClient mc, AimGuide.Marker marker) {
+        int width = draw.getScaledWindowWidth();
+        int height = draw.getScaledWindowHeight();
+        var point = AimProjection.project(mc.gameRenderer, marker.direction(), width, height);
+        if (point == null) {
+            return;
+        }
+        int x = point.x();
+        int y = point.y();
+        Text label = switch (marker.kind()) {
+            case PEARL -> Text.translatable("oneswap.hud.pearl");
+            case CHARGE -> Text.translatable("oneswap.hud.wind");
+            case COUNTDOWN -> Text.translatable("oneswap.hud.countdown", marker.ticks());
+            case ARROW -> Text.translatable("oneswap.hud.arrow");
+            case WATER -> Text.translatable("oneswap.hud.water");
+            case WIND -> Text.translatable("oneswap.hud.landingWind");
+            case SNOW -> Text.translatable("oneswap.hud.snow");
+        };
+        int color = switch (marker.kind()) {
+            case PEARL -> VIOLET;
+            case COUNTDOWN -> GOLD;
+            case ARROW -> MINT;
+            default -> BLUE;
+        };
+        if (point.edge()) {
+            chevron(draw, x, y, Math.atan2(y - height / 2, x - width / 2), color);
+        } else {
+            diamond(draw, x, y, color);
+        }
+        int textWidth = mc.textRenderer.getWidth(label);
+        int left = x + 12 + textWidth <= width - 5 ? x + 12 : x - 12 - textWidth;
+        int top = y - 4;
+        if (left < width / 2 + 20 && left + textWidth > width / 2 - 20 && Math.abs(y - height / 2) < 40) {
+            top = height / 2 - 24;
+        }
+        draw.fill(left - 3, top - 2, left + textWidth + 3, top + 11, INK);
+        draw.drawTextWithShadow(mc.textRenderer, label, left, top, color);
+    }
+
+    private static void diamond(DrawContext draw, int x, int y, int color) {
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(x + 0.5F, y + 0.5F);
+        matrix.rotate((float) Math.PI / 4);
+        for (int i = 0; i < 4; i++) {
+            draw.fill(-5, -5, 5, -2, INK);
+            draw.fill(-4, -4, 4, -3, color);
+            matrix.rotate((float) Math.PI / 2);
+        }
+        matrix.popMatrix();
+    }
+
+    private static void chevron(DrawContext draw, int x, int y, double angle, int color) {
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(x, y);
+        matrix.rotate((float) (angle + Math.PI / 4));
+        draw.fill(-6, -6, 6, -2, INK);
+        draw.fill(2, -6, 6, 6, INK);
+        draw.fill(-5, -5, 5, -3, color);
+        draw.fill(3, -5, 5, 5, color);
+        matrix.popMatrix();
     }
 
     private static void caption(DrawContext draw, MinecraftClient mc, int cx, int cy, String key, int color) {
