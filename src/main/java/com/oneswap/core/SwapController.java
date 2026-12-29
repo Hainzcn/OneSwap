@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.InventorySwapper.HotbarSwap;
 import net.minecraft.client.MinecraftClient;
@@ -46,9 +47,9 @@ public final class SwapController {
         if (slam.pending()) {
             return MeleePlan.VANILLA;
         }
-        ReturnScheduler.Owner owner = ReturnScheduler.pendingOwner(player);
+        ActionTiming owner = ReturnScheduler.beforeCombat(mc);
         if (owner != null) {
-            return owner == ReturnScheduler.Owner.SPEAR ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
+            return owner == ActionTiming.SPEAR ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
         }
         if (mc.crosshairTarget instanceof EntityHitResult hit) {
             MeleePlan melee = MeleePlan.choose(player, hit.getEntity(), cfg);
@@ -69,6 +70,7 @@ public final class SwapController {
         if (fireworks.isFiring()) {
             return false;
         }
+        ActionTiming owner = ReturnScheduler.beforeCombat(mc);
         boolean fireworkTakesPrecedence = GlideFirework.reservesUseKey(player);
         if (fireworkTakesPrecedence && spearPrep != null) {
             disarm(mc, player);
@@ -80,8 +82,7 @@ public final class SwapController {
         if (fireworkTakesPrecedence || !cfg.spearRightClick || !canUseSpear(mc, player, cfg)) {
             return false;
         }
-        ReturnScheduler.Owner owner = ReturnScheduler.pendingOwner(player);
-        return owner == null ? armEmptyHand(mc, player, cfg) : owner == ReturnScheduler.Owner.SPEAR;
+        return owner == null ? armEmptyHand(mc, player, cfg) : owner == ActionTiming.SPEAR;
     }
 
     private boolean canUseSpear(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
@@ -118,7 +119,7 @@ public final class SwapController {
         if (reset ? !lungeReady(cfg) : player.isBelowMinimumAttackCharge(inventory.getStack(spear), 0)) {
             return true;
         }
-        return fireLunge(mc, player, cfg, current, spear);
+        return fireLunge(mc, player, current, spear);
     }
 
     private boolean lungeReady(OneSwapConfig cfg) {
@@ -126,8 +127,7 @@ public final class SwapController {
                 >= TimeUnit.MILLISECONDS.toNanos(cfg.spearLungeIntervalMs);
     }
 
-    private boolean fireLunge(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg,
-                              int origin, int spear) {
+    private boolean fireLunge(MinecraftClient mc, ClientPlayerEntity player, int origin, int spear) {
         PlayerInventory inventory = player.getInventory();
         HotbarSwap stash = null;
         if (PlayerInventory.isValidHotbarIndex(spear)) {
@@ -155,20 +155,20 @@ public final class SwapController {
             }
             return fired;
         } finally {
-            restoreAfterLunge(mc, player, cfg, stash, spear, origin, fired);
+            restoreAfterLunge(mc, player, stash, spear, origin, fired);
         }
     }
 
     /** 前刺用的长矛在手上只停留这一次调用；主背包借位必须立刻换回，快捷栏切换按配置延迟。 */
-    private void restoreAfterLunge(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg,
+    private void restoreAfterLunge(MinecraftClient mc, ClientPlayerEntity player,
                                    HotbarSwap stash, int spear, int origin, boolean fired) {
         if (stash != null) {
             finishInventorySwap(mc, player, stash);
             SlotSwitcher.switchTo(mc, player, origin);
             return;
         }
-        int delay = fired && spearPrep == null ? cfg.spearEffectiveDelayMs() : 0;
-        ReturnScheduler.restore(mc, ReturnScheduler.Owner.SPEAR, spear, origin, delay);
+        ActionTiming timing = fired && spearPrep == null ? ActionTiming.SPEAR : ActionTiming.IMMEDIATE;
+        ReturnScheduler.restore(mc, timing, spear, origin);
     }
 
     public void onEntityAttack(MinecraftClient mc, Entity target, MeleePlan plan, Runnable vanilla) {
@@ -198,7 +198,7 @@ public final class SwapController {
         try {
             vanilla.run();
         } catch (RuntimeException | Error failure) {
-            ReturnScheduler.restore(mc, ReturnScheduler.Owner.MACE, plan.slot(), plan.origin(), 0);
+            ReturnScheduler.restore(mc, ActionTiming.IMMEDIATE, plan.slot(), plan.origin());
             throw failure;
         }
         if (player.getInventory().getSelectedSlot() != plan.slot()) {
@@ -207,7 +207,7 @@ public final class SwapController {
         if (plan.followUp() >= 0 && SlotSwitcher.switchTo(mc, player, plan.followUp())) {
             slam.start(mc, plan, cfg.stunSlamDelayTicks);
         } else if (plan.returnsToSource(cfg)) {
-            ReturnScheduler.restore(mc, ReturnScheduler.Owner.MACE, plan.slot(), plan.origin(), cfg.effectiveDelayMs());
+            ReturnScheduler.restore(mc, ActionTiming.MACE, plan.slot(), plan.origin());
         }
     }
 
@@ -219,6 +219,10 @@ public final class SwapController {
         if (!swap.finish(mc, player)) {
             pendingInventoryReturn = swap;
         }
+    }
+
+    boolean holdsInventory() {
+        return pendingInventoryReturn != null || slam.pending() || spearPrep != null;
     }
 
     public void onElytraEquipped(MinecraftClient mc) {

@@ -19,6 +19,6 @@ public final class PearlThrow {
             return QuickThrow.Result.BLOCKED;
         }
         // 珍珠一次只丢一颗，投完就回原槽，不留在珍珠那一格
-        return QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, null, true);
+        return QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, null, QuickThrow.Return.TIMED);
     }
 }

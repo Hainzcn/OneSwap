@@ -387,6 +387,14 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.enabled", cfg.enabled, defaults.enabled, v -> cfg.enabled = v);
                 toggleRow("oneswap.gui.cheatsEnabled", "oneswap.gui.cheatsEnabled.tip",
                         cfg.cheatsEnabled, defaults.cheatsEnabled, v -> cfg.cheatsEnabled = v);
+                toggleRow("oneswap.gui.jitterEnabled", "oneswap.gui.jitterEnabled.tip",
+                        cfg.jitterEnabled, defaults.jitterEnabled, v -> cfg.jitterEnabled = v);
+                intSliderRow("oneswap.gui.utilityDelay", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityDelayMs, defaults.utilityDelayMs, 0, 150, 5, v -> cfg.utilityDelayMs = v);
+                intSliderRow("oneswap.gui.utilityMin", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityMinDelayMs, defaults.utilityMinDelayMs, 0, 150, 5, v -> cfg.utilityMinDelayMs = v);
+                intSliderRow("oneswap.gui.utilityMax", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityMaxDelayMs, defaults.utilityMaxDelayMs, 0, 150, 5, v -> cfg.utilityMaxDelayMs = v);
                 toggleRow("oneswap.gui.stopUsingItem", cfg.stopUsingItemOnSwap, defaults.stopUsingItemOnSwap,
                         v -> cfg.stopUsingItemOnSwap = v);
                 toggleRow("oneswap.gui.showMessage", cfg.showToggleMessage, defaults.showToggleMessage,

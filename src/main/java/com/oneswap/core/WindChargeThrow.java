@@ -19,7 +19,7 @@ public final class WindChargeThrow {
                 ? QuickThrow.Aim.pitch(cfg.windChargeAimPitch)
                 : null;
         QuickThrow.Result result = QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, aim,
-                cfg.windChargeReturnSlot);
+                cfg.windChargeReturnSlot ? QuickThrow.Return.TIMED : QuickThrow.Return.KEEP);
         // C 在 tick 末尾触发，请求由下一次 tickMovement 消费。
         if (result == QuickThrow.Result.THROWN && aim != null && mc.player.isOnGround()) {
             JumpInjection.request(mc.player, JumpInjection.Source.WIND);

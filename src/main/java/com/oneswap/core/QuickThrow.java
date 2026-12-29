@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -21,6 +22,8 @@ public final class QuickThrow {
 
     /** 同一物品两次发包的最小间隔，避免服务端冷却同步到达前重复发送。 */
     private static final long MIN_INTERVAL_NANOS = 200_000_000L;
+
+    public enum Return { KEEP, NOW, TIMED }
 
     /** 一次投掷的结果，调用方据此决定要不要给提示。 */
     public enum Result {
@@ -91,7 +94,7 @@ public final class QuickThrow {
     }
 
     /** 前置条件通过后投掷；{@code returnSlot} 决定投完是否回到原来那一格。 */
-    public static Result perform(MinecraftClient mc, Item target, Aim aim, boolean returnSlot) {
+    public static Result perform(MinecraftClient mc, Item target, Aim aim, Return returnSlot) {
         if (aim != null && !OneSwapConfig.get().cheatsActive()) {
             return Result.BLOCKED;
         }
@@ -102,7 +105,8 @@ public final class QuickThrow {
 
         ClientPlayerEntity player = mc.player;
         int slot = plan.slot();
-        int current = plan.current();
+        ReturnScheduler.finish(mc);
+        int current = player.getInventory().getSelectedSlot();
         if (slot != current && !SlotSwitcher.switchTo(mc, player, slot)) {
             return Result.BLOCKED;
         }
@@ -117,8 +121,9 @@ public final class QuickThrow {
             player.swingHand(Hand.MAIN_HAND);
             return Result.THROWN;
         } finally {
-            if ((!accepted || returnSlot) && player.getInventory().getSelectedSlot() == slot && slot != current) {
-                SlotSwitcher.switchTo(mc, player, current);
+            if (!accepted || returnSlot != Return.KEEP) {
+                ActionTiming timing = accepted && returnSlot == Return.TIMED ? ActionTiming.UTILITY : ActionTiming.IMMEDIATE;
+                ReturnScheduler.restore(mc, timing, slot, current);
             }
         }
     }
@@ -133,13 +138,13 @@ public final class QuickThrow {
      * <p>{@code failure} 为 null 表示这一发可以出手，此时 {@code slot} 与 {@code current}
      * 就是换槽所需的信息；否则 {@code slot} 无意义，{@code failure} 是静默或提示的依据。</p>
      */
-    private record Plan(int slot, int current, Result failure) {
-        static Plan accept(int slot, int current) {
-            return new Plan(slot, current, null);
+    private record Plan(int slot, Result failure) {
+        static Plan accept(int slot) {
+            return new Plan(slot, null);
         }
 
         static Plan refuse(Result failure) {
-            return new Plan(-1, -1, failure);
+            return new Plan(-1, failure);
         }
 
         boolean accepted() {
@@ -168,7 +173,7 @@ public final class QuickThrow {
         if (player.getItemCooldownManager().isCoolingDown(stack) || withinRepeatInterval(stack)) {
             return Plan.refuse(Result.BLOCKED);
         }
-        return Plan.accept(slot, current);
+        return Plan.accept(slot);
     }
 
     /** 输入是否归本模组使用：任何界面、正在使用物品或挖方块都另有所属。 */
@@ -177,7 +182,7 @@ public final class QuickThrow {
             return false;
         }
         return !player.isSpectator() && player.isAlive() && mc.currentScreen == null && !player.isUsingItem()
-                && !mc.interactionManager.isBreakingBlock();
+                && !mc.interactionManager.isBreakingBlock() && !SwapController.getInstance().holdsInventory();
     }
 
     /** 同一物品在 {@link #MIN_INTERVAL_NANOS} 内已经出去过一发，就不再发第二发。 */

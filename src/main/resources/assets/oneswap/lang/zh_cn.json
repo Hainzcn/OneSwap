@@ -136,5 +136,11 @@
   "oneswap.gui.cheatsEnabled": "作弊模式",
   "oneswap.gui.cheatsEnabled.tip": "仅限个人存档及获准的私人服务器。\n允许临时改向、突进重置、自动补锤及自动操作。\n关闭后保留基础秒切、手动投掷和战斗提示。",
   "oneswap.mode.cheats": "作弊模式已开启",
-  "oneswap.mode.normal": "普通模式"
+  "oneswap.mode.normal": "普通模式",
+  "oneswap.gui.jitterEnabled": "启用延迟抖动",
+  "oneswap.gui.jitterEnabled.tip": "关闭后全部采用固定延迟。重锤与长矛另有独立开关。",
+  "oneswap.gui.utilityDelay": "辅助操作固定延迟",
+  "oneswap.gui.utilityMin": "辅助操作抖动下限",
+  "oneswap.gui.utilityMax": "辅助操作抖动上限",
+  "oneswap.gui.utilityDelay.tip": "用于投掷回切、烟花续发和图腾补位。不会延迟首次攻击或落地操作。"
 }

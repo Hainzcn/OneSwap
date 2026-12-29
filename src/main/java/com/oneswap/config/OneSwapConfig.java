@@ -18,7 +18,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 纯 JSON 配置，不依赖 Cloth Config / Mod Menu，减少运行期依赖。
@@ -33,6 +32,11 @@ public final class OneSwapConfig {
     public boolean enabled = true;
 
     public boolean cheatsEnabled = false;
+
+    public boolean jitterEnabled = true;
+    public int utilityDelayMs = 0;
+    public int utilityMinDelayMs = 0;
+    public int utilityMaxDelayMs = 60;
 
     public boolean cheatsActive() {
         return enabled && cheatsEnabled;
@@ -421,30 +425,6 @@ public final class OneSwapConfig {
     }
 
     /**
-     * 本次攻击实际使用的回切延迟（毫秒）。
-     *
-     * <p>用毫秒而不是 tick：回切不再绑在 tick 边界上，调度器在每一帧检查截止时间，
-     * 实际分辨率是帧率（常见 4–16ms），比 1 tick = 50ms 细得多。</p>
-     */
-    public int effectiveDelayMs() {
-        return pickDelay(randomizeDelay, returnDelayMs, minDelayMs, maxDelayMs);
-    }
-
-    /** 长矛路径实际使用的回切延迟（毫秒），与重锤互不影响。 */
-    public int spearEffectiveDelayMs() {
-        return pickDelay(spearRandomizeDelay, spearReturnDelayMs, spearMinDelayMs, spearMaxDelayMs);
-    }
-
-    private static int pickDelay(boolean randomize, int fixed, int min, int max) {
-        if (!randomize) {
-            return fixed;
-        }
-        int lo = Math.min(min, max);
-        int hi = Math.max(min, max);
-        return lo == hi ? lo : (int) ThreadLocalRandom.current().nextLong(lo, (long) hi + 1);
-    }
-
-    /**
      * 把旧版 tick 字段换算成毫秒（1 tick = 50ms），然后清空，避免重复换算。
      */
     private boolean migrateTicksToMillis() {
@@ -471,7 +451,7 @@ public final class OneSwapConfig {
     }
 
     private static int ticksToMillis(int ticks) {
-        return (int) Math.clamp(ticks * 50L, 0, Integer.MAX_VALUE);
+        return (int) Math.clamp(ticks * 50L, 0, 500);
     }
 
     /**
@@ -504,13 +484,16 @@ public final class OneSwapConfig {
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
         // 补锤隔得再久也不会命中：被挡下的那一击已经给目标上了受击免疫，超过几个 tick 只是白等
         stunSlamDelayTicks = Math.clamp(stunSlamDelayTicks, 0, 5);
-        returnDelayMs = Math.max(0, returnDelayMs);
-        minDelayMs = Math.max(0, minDelayMs);
-        maxDelayMs = Math.max(0, maxDelayMs);
-        spearReturnDelayMs = Math.max(0, spearReturnDelayMs);
-        spearMinDelayMs = Math.max(0, spearMinDelayMs);
-        spearMaxDelayMs = Math.max(0, spearMaxDelayMs);
-        spearLungeIntervalMs = Math.max(0, spearLungeIntervalMs);
+        utilityDelayMs = Math.clamp(utilityDelayMs, 0, 150);
+        utilityMinDelayMs = Math.clamp(utilityMinDelayMs, 0, 150);
+        utilityMaxDelayMs = Math.clamp(utilityMaxDelayMs, 0, 150);
+        returnDelayMs = Math.clamp(returnDelayMs, 0, 500);
+        minDelayMs = Math.clamp(minDelayMs, 0, 500);
+        maxDelayMs = Math.clamp(maxDelayMs, 0, 500);
+        spearReturnDelayMs = Math.clamp(spearReturnDelayMs, 0, 500);
+        spearMinDelayMs = Math.clamp(spearMinDelayMs, 0, 500);
+        spearMaxDelayMs = Math.clamp(spearMaxDelayMs, 0, 500);
+        spearLungeIntervalMs = Math.clamp(spearLungeIntervalMs, 0, 1000);
         takeoffHoldMs = Math.clamp(takeoffHoldMs, 50, 1000);
         takeoffMinEscortMs = Math.clamp(takeoffMinEscortMs, 0, 10000);
         takeoffDeployMs = Math.clamp(takeoffDeployMs, 0, 1000);

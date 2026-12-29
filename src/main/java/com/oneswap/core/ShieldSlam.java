@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -48,8 +49,7 @@ final class ShieldSlam {
                 player.swingHand(Hand.MAIN_HAND);
             }
         } finally {
-            ReturnScheduler.restore(mc, ReturnScheduler.Owner.MACE, plan.followUp(), plan.origin(),
-                    valid ? cfg.effectiveDelayMs() : 0);
+            ReturnScheduler.restore(mc, valid ? ActionTiming.MACE : ActionTiming.IMMEDIATE, plan.followUp(), plan.origin());
         }
     }
 

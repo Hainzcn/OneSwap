@@ -269,7 +269,7 @@ public final class PearlCatch {
             aim = STRAIGHT_UP;
         }
         cancel();
-        if (QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, aim, true) == QuickThrow.Result.NO_ITEM) {
+        if (QuickThrow.perform(mc, QuickThrow.WIND_CHARGE, aim, QuickThrow.Return.TIMED) == QuickThrow.Result.NO_ITEM) {
             Overlay.error(mc, "oneswap.pearl.noCharge");
         }
     }
@@ -277,7 +277,7 @@ public final class PearlCatch {
     /** 抛珍珠；成功才排队风弹，失败清掉整条队列。 */
     private void throwPearl(MinecraftClient mc) {
         ClientPlayerEntity player = mc.player;
-        QuickThrow.Result result = QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, STRAIGHT_UP, true);
+        QuickThrow.Result result = QuickThrow.perform(mc, QuickThrow.ENDER_PEARL, STRAIGHT_UP, QuickThrow.Return.NOW);
         if (result != QuickThrow.Result.THROWN) {
             if (result == QuickThrow.Result.NO_ITEM) {
                 Overlay.error(mc, "oneswap.pearl.noPearl");

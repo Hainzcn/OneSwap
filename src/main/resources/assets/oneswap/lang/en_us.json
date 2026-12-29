@@ -136,5 +136,11 @@
   "oneswap.gui.cheatsEnabled": "Cheat mode",
   "oneswap.gui.cheatsEnabled.tip": "For singleplayer or permitted private servers.\nEnables aim changes, charge reset, follow-up attacks and automatic actions.\nOff keeps normal swaps, manual throws and HUD guides.",
   "oneswap.mode.cheats": "Cheats active",
-  "oneswap.mode.normal": "Normal mode"
+  "oneswap.mode.normal": "Normal mode",
+  "oneswap.gui.jitterEnabled": "Delay jitter",
+  "oneswap.gui.jitterEnabled.tip": "Off uses fixed delays. Mace and spear also have separate switches.",
+  "oneswap.gui.utilityDelay": "Utility delay",
+  "oneswap.gui.utilityMin": "Min utility delay",
+  "oneswap.gui.utilityMax": "Max utility delay",
+  "oneswap.gui.utilityDelay.tip": "Applies to throw returns, rocket repeats and totem refills. First strikes and landing actions are immediate."
 }

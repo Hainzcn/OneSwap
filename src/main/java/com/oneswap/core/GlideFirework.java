@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.OneSwapClient;
+import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
@@ -255,7 +256,7 @@ public final class GlideFirework {
             return;
         }
         active.phase = Phase.GLIDE;
-        active.nextFireNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(flight);
+        active.nextFireNanos = nextFireTime(flight);
     }
 
     private void tickFlight(MinecraftClient mc, ClientPlayerEntity player, Session active) {
@@ -286,7 +287,12 @@ public final class GlideFirework {
                 }
             }
         }
-        active.nextFireNanos = now + TimeUnit.SECONDS.toNanos(flight);
+        active.nextFireNanos = nextFireTime(flight);
+    }
+
+    private static long nextFireTime(int seconds) {
+        int extra = ActionTiming.UTILITY.sampleMs(OneSwapConfig.get());
+        return System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds) + TimeUnit.MILLISECONDS.toNanos(extra);
     }
 
     private static boolean useOffhand(MinecraftClient mc, ClientPlayerEntity player) {
