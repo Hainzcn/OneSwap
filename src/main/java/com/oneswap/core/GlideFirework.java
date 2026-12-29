@@ -352,7 +352,7 @@ public final class GlideFirework {
             return;
         }
 
-        int target = pickRestoreTarget(handler, player.getInventory(), offhand, pending);
+        int target = pickRestoreTarget(handler, player.getInventory(), offhand, pending.sourceIndex, pending.original);
         if (target < 0) {
             if (++pending.waitTicks > RESTORE_WAIT_TICKS) {
                 LOGGER.warn("[OneSwap] No room to restore the offhand swap; leaving the inventory as it is");
@@ -374,12 +374,12 @@ public final class GlideFirework {
         }
     }
 
-    private static int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
-                                         ItemStack moving, OffhandReturn pending) {
-        int stashSlot = SlotLookup.screenSlot(handler, inventory, pending.sourceIndex);
+    static int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
+                                 ItemStack moving, int sourceIndex, ItemStack original) {
+        int stashSlot = SlotLookup.screenSlot(handler, inventory, sourceIndex);
         if (stashSlot >= 0) {
             ItemStack stored = handler.getSlot(stashSlot).getStack();
-            if (stored.isEmpty() || ItemStack.areEqual(stored, pending.original)) {
+            if (stored.isEmpty() || ItemStack.areEqual(stored, original)) {
                 return stashSlot;
             }
         }

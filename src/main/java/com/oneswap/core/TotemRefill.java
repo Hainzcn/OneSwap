@@ -122,7 +122,7 @@ public final class TotemRefill {
         }
     }
 
-    private static int findSpare(PlayerInventory inventory) {
+    static int findSpare(PlayerInventory inventory) {
         int hotbar = -1;
         for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
             if (index == inventory.getSelectedSlot() || !inventory.getStack(index).isOf(Items.TOTEM_OF_UNDYING)) {
