@@ -112,7 +112,7 @@ public final class SwapController {
         }
 
         int spear = WeaponScanner.findSpear(inventory, cfg.inventorySpearSwap);
-        if (spear < 0) {
+        if (spear < 0 || !inventory.getStack(spear).isItemEnabled(mc.world.getEnabledFeatures())) {
             return false;
         }
         boolean reset = cfg.resetLungeCharge();
@@ -245,7 +245,7 @@ public final class SwapController {
         }
         OneSwapConfig cfg = OneSwapConfig.get();
         boolean prepStillValid = cfg.enabled && cfg.spearSwap && cfg.spearRightClick && player.isAlive()
-                && mc.options.useKey.isPressed() && !GlideFirework.reservesUseKey(player)
+                && mc.currentScreen == null && mc.options.useKey.isPressed() && !GlideFirework.reservesUseKey(player)
                 && player.getInventory().getSelectedSlot() == prep.heldSlot();
         if (!prepStillValid) {
             disarm(mc, player);

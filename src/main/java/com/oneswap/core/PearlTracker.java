@@ -46,10 +46,7 @@ public final class PearlTracker {
     private PearlTracker() {
     }
 
-    public static void onUse(MinecraftClient mc, Item item) {
-        if (!OneSwapConfig.get().enabled || mc.player == null) {
-            return;
-        }
+    static void onUse(MinecraftClient mc, Item item) {
         if (item == Items.ENDER_PEARL) {
             current = new Flight(tick, mc.player.getEyePos());
         } else if (item == Items.WIND_CHARGE) {

@@ -26,9 +26,8 @@ public final class AimGuide {
         return marker;
     }
 
-    public static void preview(MinecraftClient mc) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.hudActive() || !cfg.pearlGuide || !cfg.diagonalPearl || mc.player == null || mc.world == null
+    static void preview(MinecraftClient mc) {
+        if (mc.player == null || mc.world == null
                 || mc.currentScreen != null || mc.player.isSpectator() || PearlTracker.current() != null) {
             return;
         }

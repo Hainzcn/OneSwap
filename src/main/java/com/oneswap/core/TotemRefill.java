@@ -103,7 +103,7 @@ public final class TotemRefill {
                 || player.currentScreenHandler != player.playerScreenHandler
                 || !player.playerScreenHandler.getCursorStack().isEmpty()
                 || GlideFirework.getInstance().holdsOffhand() || SwapController.getInstance().holdsInventory()
-                || ReturnScheduler.pending() || HotbarUse.usedThisTick(player);
+                || ReturnScheduler.pending() || HotbarUse.usedThisTick();
     }
 
     private static void refill(MinecraftClient mc, ClientPlayerEntity player) {

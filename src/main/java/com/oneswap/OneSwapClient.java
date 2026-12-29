@@ -6,19 +6,16 @@ import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.JumpInjection;
-import com.oneswap.core.LandingAssist;
 import com.oneswap.core.MaceWindow;
 import com.oneswap.core.Overlay;
-import com.oneswap.core.PearlCatch;
-import com.oneswap.core.PearlThrow;
 import com.oneswap.core.PearlTracker;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
 import com.oneswap.core.ThreatTracker;
+import com.oneswap.core.ThrowController;
 import com.oneswap.core.TotemRefill;
-import com.oneswap.core.WindChargeThrow;
 import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
@@ -172,14 +169,10 @@ public final class OneSwapClient implements ClientModInitializer {
         world = null;
         SwapController.getInstance().reset();
         GlideFirework.getInstance().reset();
-        PearlCatch.getInstance().reset();
-        AimGuide.reset();
+        ThrowController.reset();
         EnemyMarks.reset();
         MaceWindow.reset();
-        LandingAssist.reset();
         TotemRefill.reset();
-        PearlTracker.reset();
-        HotbarUse.reset();
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
         ThreatTracker.reset();
@@ -203,6 +196,7 @@ public final class OneSwapClient implements ClientModInitializer {
         pearlCatchPress.poll();
         diagonalPress.poll();
         totemPress.poll();
+        HotbarUse.beginTick();
         PearlTracker.tick(mc);
         SwapController.getInstance().onStartTick(mc);
     }
@@ -212,13 +206,8 @@ public final class OneSwapClient implements ClientModInitializer {
         SwapController.getInstance().onClientTick(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
-        pollWindChargeKey(mc);
-        pollPearlKey(mc);
-        PearlCatch.getInstance().onClientTick(mc);
-        pollPearlCatchKey(mc);
-        if (!windChargePress.pressed() && !pearlPress.pressed() && !pearlCatchPress.pressed() && !diagonalPress.pressed()) {
-            LandingAssist.tick(mc);
-        }
+        ThrowController.tick(mc, windChargePress.pressed(), pearlPress.pressed(),
+                diagonalPress.pressed(), pearlCatchPress.pressed());
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
@@ -268,38 +257,6 @@ public final class OneSwapClient implements ClientModInitializer {
             TakeoffSequence.getInstance().onElytraRemoved(mc);
         } else if (result == ElytraSwapper.Result.NO_SPACE) {
             Overlay.error(mc, "oneswap.elytra.noSpace");
-        }
-    }
-
-    /** 按下边沿触发风弹投掷。 */
-    private static void pollWindChargeKey(MinecraftClient mc) {
-        if (!windChargePress.pressed()) {
-            return;
-        }
-        if (WindChargeThrow.throwOne(mc) == HotbarUse.Result.NO_ITEM) {
-            Overlay.error(mc, "oneswap.windCharge.noCharge");
-        }
-    }
-
-    /** 按下边沿触发末影珍珠投掷。 */
-    private static void pollPearlKey(MinecraftClient mc) {
-        if (!pearlPress.pressed()) {
-            return;
-        }
-        if (PearlThrow.throwOne(mc) == HotbarUse.Result.NO_ITEM) {
-            Overlay.error(mc, "oneswap.pearl.noPearl");
-        }
-    }
-
-    /** 按下边沿触发珍珠风弹：珍珠先出手，风弹按间隔随后跟上。 */
-    private static void pollPearlCatchKey(MinecraftClient mc) {
-        if (!pearlCatchPress.pressed() && !diagonalPress.pressed()) {
-            return;
-        }
-        if (diagonalPress.pressed() && !OneSwapConfig.get().cheatsActive()) {
-            AimGuide.preview(mc);
-        } else {
-            PearlCatch.getInstance().launch(mc, diagonalPress.pressed());
         }
     }
 }

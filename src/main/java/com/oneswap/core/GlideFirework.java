@@ -333,7 +333,7 @@ public final class GlideFirework {
 
     private void restore(MinecraftClient mc, ClientPlayerEntity player, OffhandReturn pending) {
         PlayerScreenHandler handler = player.playerScreenHandler;
-        if (player.currentScreenHandler != handler) {
+        if (player.currentScreenHandler != handler || !handler.getCursorStack().isEmpty()) {
             return;
         }
 

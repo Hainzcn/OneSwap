@@ -11,7 +11,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
 /** 竖直和斜角共用一条投掷队列。每次延后出手都重读库存、目标及同步后的弹道。 */
-public final class PearlCatch {
+final class PearlCatch {
     private static final PearlCatch INSTANCE = new PearlCatch();
     private static final HotbarUse.Aim UP = HotbarUse.Aim.pitch(-90);
     private static final int MAX_WAIT = 10;
@@ -28,7 +28,7 @@ public final class PearlCatch {
     private PearlCatch() {
     }
 
-    public static PearlCatch getInstance() {
+    static PearlCatch getInstance() {
         return INSTANCE;
     }
 
@@ -36,10 +36,8 @@ public final class PearlCatch {
         return phase != Phase.IDLE;
     }
 
-    public void launch(MinecraftClient mc, boolean diagonal) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (mc.player == null || mc.world == null || mc.currentScreen != null
-                || !(diagonal ? cfg.autoDiagonalPearl() : cfg.autoPearlCatch())) {
+    void launch(MinecraftClient mc, boolean diagonal) {
+        if (mc.player == null || mc.world == null || mc.currentScreen != null) {
             return;
         }
         PlayerEntity target = diagonal ? Targeting.acquire(mc, 60, 18) : null;
@@ -47,16 +45,11 @@ public final class PearlCatch {
             Overlay.error(mc, "oneswap.pearl.noTarget");
             return;
         }
-        if (phase == Phase.CHARGE) {
-            return;
-        }
-        reset();
         opponent = target;
         phase = Phase.READY;
-        onClientTick(mc);
     }
 
-    public void onClientTick(MinecraftClient mc) {
+    void onClientTick(MinecraftClient mc) {
         if (phase == Phase.IDLE) {
             return;
         }
@@ -157,7 +150,7 @@ public final class PearlCatch {
         Overlay.error(mc, message);
     }
 
-    public void reset() {
+    void reset() {
         JumpInjection.cancel(JumpInjection.Source.PEARL);
         phase = Phase.IDLE;
         opponent = null;

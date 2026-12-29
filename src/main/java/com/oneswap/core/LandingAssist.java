@@ -23,7 +23,7 @@ import net.minecraft.world.attribute.EnvironmentAttributes;
 import java.util.List;
 
 /** 只对已预测到的着陆面出手。连续下落中最多使用一次，原版手动输入和未完成的连招优先。 */
-public final class LandingAssist {
+final class LandingAssist {
     private static final int HORIZON = 5;
     private static boolean used;
 
@@ -36,18 +36,18 @@ public final class LandingAssist {
     private LandingAssist() {
     }
 
-    public static void reset() {
+    static void reset() {
         used = false;
     }
 
-    public static void tick(MinecraftClient mc) {
+    static void tick(MinecraftClient mc, boolean available) {
         ClientPlayerEntity player = mc.player;
         OneSwapConfig cfg = OneSwapConfig.get();
         if (player == null || player.isOnGround() || player.isTouchingWater() || player.getVelocity().y >= 0) {
             reset();
             return;
         }
-        if (used || !cfg.autoLanding() || HotbarUse.usedThisTick(player) || PearlCatch.getInstance().active()
+        if (!available || used || !cfg.autoLanding()
                 || mc.options.useKey.isPressed() || mc.options.attackKey.isPressed()) {
             return;
         }

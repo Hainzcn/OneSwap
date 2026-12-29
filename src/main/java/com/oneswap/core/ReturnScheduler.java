@@ -21,7 +21,7 @@ public final class ReturnScheduler {
         }
     }
 
-    private record Pending(ClientPlayerEntity player, World world, ActionTiming timing, Selection selection) {
+    private record Pending(ClientPlayerEntity player, World world, ActionTiming timing, boolean cheats, Selection selection) {
     }
 
     private static Pending pending;
@@ -34,8 +34,10 @@ public final class ReturnScheduler {
         if (player == null || expected == target || player.getInventory().getSelectedSlot() != expected) {
             return;
         }
-        long delay = TimeUnit.MILLISECONDS.toNanos(timing.sampleMs(OneSwapConfig.get()));
-        pending = new Pending(player, mc.world, timing, new Selection(expected, target, System.nanoTime() + delay));
+        OneSwapConfig cfg = OneSwapConfig.get();
+        long delay = TimeUnit.MILLISECONDS.toNanos(timing.sampleMs(cfg));
+        pending = new Pending(player, mc.world, timing, cfg.cheatsActive(),
+                new Selection(expected, target, System.nanoTime() + delay));
         poll(mc);
     }
 
@@ -56,9 +58,7 @@ public final class ReturnScheduler {
     }
 
     public static void poll(MinecraftClient mc) {
-        if (pending != null) {
-            update(mc, !OneSwapConfig.get().enabled);
-        }
+        update(mc, false);
     }
 
     private static ActionTiming update(MinecraftClient mc, boolean finish) {
@@ -71,7 +71,9 @@ public final class ReturnScheduler {
             return null;
         }
         Selection selection = pending.selection();
-        State state = selection.evaluate(player.getInventory().getSelectedSlot(), System.nanoTime(), finish);
+        OneSwapConfig cfg = OneSwapConfig.get();
+        boolean settle = finish || !cfg.enabled || cfg.cheatsActive() != pending.cheats();
+        State state = selection.evaluate(player.getInventory().getSelectedSlot(), System.nanoTime(), settle);
         if (state == State.WAIT || state == State.RESTORE && mc.interactionManager == null) {
             return pending.timing();
         }

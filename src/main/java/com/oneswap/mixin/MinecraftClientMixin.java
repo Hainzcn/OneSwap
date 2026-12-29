@@ -18,7 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MinecraftClient.class)
 public abstract class MinecraftClientMixin {
-    @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+    // 此时原版已检查攻击冷却、射线与骑乘状态，尚未缓存主手物品。
+    @Inject(method = "doAttack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/network/ClientPlayerEntity;getStackInHand(Lnet/minecraft/util/Hand;)Lnet/minecraft/item/ItemStack;"),
+            cancellable = true)
     private void oneswap$planAttack(CallbackInfoReturnable<Boolean> cir,
                                     @Share("oneswapAttack") LocalRef<MeleePlan> attack) {
         MeleePlan plan = SwapController.getInstance().prepareAttack((MinecraftClient) (Object) this);

@@ -9,6 +9,7 @@ import net.minecraft.component.type.UseCooldownComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.hit.BlockHitResult;
@@ -47,10 +48,26 @@ public final class HotbarUse {
     }
 
     private static final Map<Item, Long> lastUse = new IdentityHashMap<>();
-    private static int lastUseAge = -1;
+    private static boolean used;
 
-    static boolean usedThisTick(ClientPlayerEntity player) {
-        return lastUseAge == player.age;
+    public static void beginTick() {
+        used = false;
+    }
+
+    static boolean usedThisTick() {
+        return used;
+    }
+
+    public static void onItemUse(MinecraftClient mc, Item item) {
+        if (OneSwapConfig.get().enabled && (item == Items.ENDER_PEARL || item == Items.WIND_CHARGE || item == Items.WATER_BUCKET)) {
+            recordUse(item);
+            PearlTracker.onUse(mc, item);
+        }
+    }
+
+    private static void recordUse(Item item) {
+        lastUse.put(item, System.nanoTime());
+        used = true;
     }
 
     private HotbarUse() {
@@ -101,7 +118,11 @@ public final class HotbarUse {
         if (!OneSwapConfig.get().cheatsActive()) {
             return Result.BLOCKED;
         }
-        return execute(mc, target, Return.NOW, () -> mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, hit));
+        Result result = execute(mc, target, Return.NOW, () -> mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, hit));
+        if (result == Result.USED) {
+            recordUse(target);
+        }
+        return result;
     }
 
     private static Result execute(MinecraftClient mc, Item target, Return returnSlot, Supplier<ActionResult> use) {
@@ -124,8 +145,6 @@ public final class HotbarUse {
             if (!accepted) {
                 return Result.BLOCKED;
             }
-            lastUse.put(target, System.nanoTime());
-            lastUseAge = player.age;
             player.swingHand(Hand.MAIN_HAND);
             return Result.USED;
         } finally {
@@ -138,7 +157,7 @@ public final class HotbarUse {
 
     public static void reset() {
         lastUse.clear();
-        lastUseAge = -1;
+        used = false;
     }
 
     private record Plan(int slot, Result failure) {

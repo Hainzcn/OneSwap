@@ -33,7 +33,7 @@ final class ShieldSlam {
         ClientPlayerEntity player = mc.player;
         Entity target = plan.target();
         OneSwapConfig cfg = OneSwapConfig.get();
-        boolean valid = cfg.autoSlam() && mc.interactionManager != null && mc.currentScreen == null
+        boolean valid = cfg.autoSlam() && player != null && mc.world != null && mc.interactionManager != null && mc.currentScreen == null
                 && player.isAlive() && !player.isSpectator() && !player.isUsingItem()
                 && player.getInventory().getSelectedSlot() == plan.followUp()
                 && player.getMainHandStack().isOf(Items.MACE) && MaceEvaluator.canSmash(player, cfg)

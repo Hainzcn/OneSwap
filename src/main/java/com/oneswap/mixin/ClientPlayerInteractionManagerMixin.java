@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.oneswap.core.CursorGuard;
 import com.oneswap.core.MaceWindow;
-import com.oneswap.core.PearlTracker;
+import com.oneswap.core.HotbarUse;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.Entity;
@@ -35,7 +35,7 @@ public abstract class ClientPlayerInteractionManagerMixin {
         ActionResult result = original.call(player, hand);
         MinecraftClient mc = MinecraftClient.getInstance();
         if (result.isAccepted() && player == mc.player) {
-            PearlTracker.onUse(mc, item);
+            HotbarUse.onItemUse(mc, item);
         }
         return result;
     }
