@@ -8,6 +8,10 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Items;
 import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.List;
 
 /** 只观察本次下落。实际发出重锤攻击后停止提示，不能从客户端推断服务端伤害。 */
 public final class MaceWindow {
@@ -56,12 +60,18 @@ public final class MaceWindow {
 
     private static final Timeline timeline = new Timeline();
     private static Cue cue;
+    private static AimGuide.Area forecast;
+
+    public static AimGuide.Area forecast() {
+        return forecast;
+    }
 
     private MaceWindow() {
     }
 
     public static void recordAttack() {
         timeline.strike();
+        forecast = null;
         cue = null;
     }
 
@@ -71,6 +81,7 @@ public final class MaceWindow {
 
     public static void reset() {
         timeline.clear();
+        forecast = null;
         cue = null;
     }
 
@@ -83,9 +94,13 @@ public final class MaceWindow {
             reset();
             return;
         }
+        forecast = null;
         boolean falling = !player.isOnGround() && player.getVelocity().y < -0.05;
         Cue visible = falling && hasWeapon(player, cfg) ? observe(mc, player, cfg) : null;
         cue = timeline.update(player.isOnGround(), falling, visible);
+        if (cue == null) {
+            forecast = null;
+        }
     }
 
     private static boolean hasWeapon(ClientPlayerEntity player, OneSwapConfig cfg) {
@@ -106,13 +121,45 @@ public final class MaceWindow {
         return false;
     }
 
+    private static AimGuide.Area project(MinecraftClient mc, LivingEntity target) {
+        var player = mc.player;
+        var track = TargetTrack.get(mc, target);
+        double range = player.getEntityInteractionRange();
+        Box self = player.getBoundingBox();
+        Vec3d velocity = player.getVelocity();
+        Vec3d eye = player.getEyePos();
+        for (int t = 1; t <= TargetTrack.PREVIEW_TICKS; t++) {
+            Vec3d moved = Entity.adjustMovementForCollisions(player, velocity, self, mc.world, List.of());
+            if (moved.y > velocity.y + 1e-6) {
+                break;
+            }
+            eye = eye.add(moved);
+            self = self.offset(moved);
+            Box box = Box.of(track.center(t), track.width(), track.height(), track.width());
+            if (box.squaredMagnitude(eye) <= range * range
+                    && ProjectilePath.clear(mc, eye, box.getCenter(), target)) {
+                return new AimGuide.Area(box, t, 1 / (1 + track.spread(t)));
+            }
+            if (!player.isGliding()) {
+                velocity = LandingPhysics.nextVelocity(moved, player.getFinalGravity());
+            }
+        }
+        return null;
+    }
+
     private static Cue observe(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
         Entity target = mc.crosshairTarget instanceof EntityHitResult hit ? hit.getEntity() : Targeting.lookAt(mc, 18);
         if (!(target instanceof LivingEntity living) || !Targeting.visible(mc, living, 18)) {
             return null;
         }
+        if (player.isGliding() && (!cfg.elytraSwap || target.getY() >= player.getY() - 2)) {
+            return null;
+        }
+        if (cfg.combatForecast) {
+            forecast = project(mc, living);
+        }
         if (player.isGliding()) {
-            return cfg.elytraSwap && target.getY() < player.getY() - 2 ? Cue.DETACH : null;
+            return Cue.DETACH;
         }
         if (!(mc.crosshairTarget instanceof EntityHitResult) || !player.canInteractWithEntity(target, 0)
                 || !MaceEvaluator.canSmash(player, cfg) || player.isUsingItem()) {

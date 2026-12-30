@@ -149,7 +149,7 @@ public final class OneSwapClient implements ClientModInitializer {
         totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
-        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR,
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
                 Identifier.of(MOD_ID, "combat"), CombatHud::render);
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -214,6 +214,7 @@ public final class OneSwapClient implements ClientModInitializer {
         TotemRefill.tick(mc, totemPress.pressed());
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         ThreatTracker.onClientTick(mc);
+        AimGuide.beginTick(mc);
         MaceWindow.tick(mc);
         AimGuide.tick(mc);
     }

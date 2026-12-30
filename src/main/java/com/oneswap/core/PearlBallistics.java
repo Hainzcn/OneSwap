@@ -3,6 +3,8 @@ package com.oneswap.core;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
+import java.util.function.IntFunction;
+
 /** 1.21.11 空气中的逐刻弹道。解算只读位置与速度，投掷和 HUD 共用同一相遇条件。 */
 final class PearlBallistics {
     static final double SPEED = 1.5;
@@ -35,9 +37,13 @@ final class PearlBallistics {
         }
     }
 
-    record Target(Vec3d feet, Vec3d velocity, double height) {
+    record Target(IntFunction<Vec3d> path, double height) {
+        Target(Vec3d feet, Vec3d velocity, double height) {
+            this(t -> feet.add(velocity.x * t, velocity.y * Math.min(t, 4), velocity.z * t), height);
+        }
+
         Vec3d after(int ticks) {
-            return feet.add(velocity.x * ticks, velocity.y * Math.min(ticks, 4), velocity.z * ticks);
+            return path.apply(ticks);
         }
     }
 
@@ -56,7 +62,10 @@ final class PearlBallistics {
         }
     }
 
-    record Intercept(Vec3d direction, Vec3d destination, int flightTicks, int hits) {
+    record Intercept(Vec3d direction, Pearl state, int flightTicks, int hits) {
+        Vec3d destination() {
+            return state.position();
+        }
     }
 
     record Launch(Vec3d direction, int delay, Intercept intercept) {
@@ -104,7 +113,7 @@ final class PearlBallistics {
     private static Intercept straightUp(Shot shot, Pearl pearl) {
         Vec3d up = new Vec3d(0, 1, 0);
         int ticks = firstHit(pearl, shot, up, Math.min(MAX_FLIGHT, MAX_AGE - pearl.age()));
-        return ticks <= 0 ? null : new Intercept(up, pearl.advance(ticks).position(), ticks, 1);
+        return ticks <= 0 ? null : new Intercept(up, pearl.advance(ticks), ticks, 1);
     }
 
     /** 反解珍珠的水平初速，枚举整数相遇刻和出手间隔。偏差超过目标上方窗口则无解。 */
@@ -218,7 +227,7 @@ final class PearlBallistics {
             }
             int hits = sampleHits(box, center, flight, from, to);
             if (best == null || hits > best.hits()) {
-                best = new Intercept(direction, from, flight, hits);
+                best = new Intercept(direction, state, flight, hits);
                 if (hits == 27) {
                     break;
                 }
@@ -242,6 +251,11 @@ final class PearlBallistics {
 
     private static Box collisionBox(int age) {
         return WIND_BOX.expand(Math.clamp((age - 2) / 20.0, 0, 0.3));
+    }
+
+    static int samples(Pearl state, Shot shooter, int flight, Vec3d direction) {
+        return sampleHits(collisionBox(state.age()), shooter.windPosition(direction, flight),
+                flight, state.position(), state.next().position());
     }
 
     private static int sampleHits(Box box, Vec3d center, int flight, Vec3d from, Vec3d to) {

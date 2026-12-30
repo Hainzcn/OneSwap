@@ -30,7 +30,7 @@ final class LandingAssist {
     record Landing(Vec3d feet, int tick, double drop) {
     }
 
-    record Rescue(Tool tool, Vec3d direction, BlockHitResult surface) {
+    record Rescue(Tool tool, Vec3d direction, BlockHitResult surface, Landing landing) {
     }
 
     private LandingAssist() {
@@ -115,7 +115,7 @@ final class LandingAssist {
         if (tool == null) {
             return null;
         }
-        return new Rescue(tool, tool == Tool.WIND ? wind.direction() : delta.normalize(), hit);
+        return new Rescue(tool, tool == Tool.WIND ? wind.direction() : delta.normalize(), hit, landing);
     }
 
     private static Landing landing(MinecraftClient mc, ClientPlayerEntity player) {

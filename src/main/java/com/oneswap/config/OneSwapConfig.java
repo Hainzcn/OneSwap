@@ -37,6 +37,14 @@ public final class OneSwapConfig {
     public boolean maceGuide = true;
     public boolean pearlGuide = true;
     public boolean arrowGuide = true;
+    public boolean aimHeat = true;
+    public boolean aimTrail = true;
+    public boolean releaseRing = true;
+    public boolean aimStats = false;
+    public boolean targetTrail = false;
+    public boolean projectileTrail = false;
+    public boolean combatForecast = false;
+    public int heatOpacity = 75;
     public boolean landingGuide = true;
     public boolean enemyMarks = true;
 
@@ -495,6 +503,7 @@ public final class OneSwapConfig {
         if (landingMode == null) {
             landingMode = LandingMode.OFF;
         }
+        heatOpacity = Math.clamp(heatOpacity, 0, 100);
         landingMinFall = Math.clamp(landingMinFall, 4, 32);
         diagonalHeight = Math.clamp(diagonalHeight, 4, 24);
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);

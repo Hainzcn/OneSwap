@@ -18,9 +18,9 @@ final class PearlAim {
     private PearlAim() {
     }
 
-    static Launch plan(MinecraftClient mc, PlayerEntity target) {
+    static Launch plan(MinecraftClient mc, Target target) {
         Shot shot = shot(mc.player, 0);
-        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), targetOf(target));
+        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), target);
         if (launch == null) {
             return null;
         }
@@ -33,13 +33,13 @@ final class PearlAim {
         return ProjectilePath.clear(mc, wind.eye(), end, null) ? launch : null;
     }
 
-    static Charge solve(MinecraftClient mc, PearlTracker.Flight flight, PlayerEntity target, Window window, boolean track) {
+    static Charge solve(MinecraftClient mc, PearlTracker.Flight flight, Target target, Window window, boolean track) {
         Pearl estimate = flight.estimate();
         if (estimate == null) {
             return null;
         }
         Charge charge = window.find(shot(mc.player, 0), !mc.player.isOnGround(), estimate,
-                target == null ? null : targetOf(target), track);
+                target, track);
         if (charge == null) {
             return null;
         }
@@ -59,7 +59,10 @@ final class PearlAim {
         return shot;
     }
 
-    private static Target targetOf(PlayerEntity player) {
+    static Target targetOf(PlayerEntity player) {
+        if (player == null) {
+            return null;
+        }
         return new Target(player.getEntityPos(), Targeting.lead(player), OneSwapConfig.get().diagonalHeight);
     }
 }

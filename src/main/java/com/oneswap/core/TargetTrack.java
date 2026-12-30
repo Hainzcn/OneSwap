@@ -1,0 +1,88 @@
+package com.oneswap.core;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 同一实体每逻辑刻只有一份预测，渲染帧不参与观测。失去目标后不在后台继续跟踪。 */
+final class TargetTrack {
+    static final int PREVIEW_TICKS = 10;
+    private static final Map<LivingEntity, TargetTrack> ACTIVE = new IdentityHashMap<>();
+    private final MotionFilter filter = new MotionFilter();
+    private int tick = Integer.MIN_VALUE;
+    private Forecast forecast;
+
+    record Forecast(MotionFilter.Estimate estimate, Vec3d[] feet, double width, double height, boolean airborne) {
+        Vec3d center(int time) {
+            return feet[time].add(0, height / 2, 0);
+        }
+
+        double spread(double ticks) {
+            double turn = estimate.maneuver();
+            double drift = (0.003 + turn * 0.008) * ticks * Math.sqrt(ticks);
+            return Math.sqrt(estimate.variance(ticks) + drift * drift);
+        }
+    }
+
+    static void begin(int tick) {
+        ACTIVE.values().removeIf(track -> tick - track.tick > 1 || tick < track.tick);
+    }
+
+    static void clear() {
+        ACTIVE.clear();
+    }
+
+    static Forecast get(MinecraftClient mc, LivingEntity target) {
+        TargetTrack track = ACTIVE.computeIfAbsent(target, key -> new TargetTrack());
+        int now = mc.player.age;
+        if (now != track.tick) {
+            track.tick = now;
+            var interpolation = target.getInterpolator();
+            Vec3d sample = interpolation == null ? target.getEntityPos() : interpolation.getLerpedPos();
+            boolean grounded = target.isOnGround();
+            boolean freeFall = !grounded && !target.isGliding() && !target.isTouchingWater()
+                    && !target.hasVehicle() && !target.isClimbing() && !target.isInLava()
+                    && !target.hasStatusEffect(StatusEffects.LEVITATION);
+            double gravity = freeFall ? target.getFinalGravity() : 0;
+            var observed = track.filter.observe(now, sample, Targeting.movement(target), grounded, gravity);
+            var entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
+            double delay = entry == null ? 0 : Math.clamp(entry.getLatency() / 100.0, 0, 4);
+            var estimate = observed.withDelay(delay);
+            Box box = target.getBoundingBox().offset(estimate.position().subtract(target.getEntityPos()));
+            Vec3d[] points = predict(estimate.position(), estimate.velocity(), gravity,
+                    (velocity, offset) -> Entity.adjustMovementForCollisions(target, velocity, box.offset(offset), mc.world, List.of()));
+            track.forecast = new Forecast(estimate, points, box.getLengthX(), box.getLengthY(), !grounded);
+        }
+        return track.forecast;
+    }
+
+    interface Collision {
+        Vec3d adjust(Vec3d velocity, Vec3d offset);
+    }
+
+    static Vec3d[] predict(Vec3d start, Vec3d velocity, double gravity, Collision collision) {
+        Vec3d[] path = new Vec3d[ArrowBallistics.MAX_TICKS + PREVIEW_TICKS + 1];
+        path[0] = start;
+        for (int i = 1; i < path.length; i++) {
+            if (gravity > 0) {
+                velocity = new Vec3d(velocity.x, (velocity.y - gravity) * 0.98, velocity.z);
+            }
+            Vec3d moved = i <= 40 && velocity.lengthSquared() > 1e-9
+                    ? collision.adjust(velocity, path[i - 1].subtract(start)) : velocity;
+            if (moved.y > velocity.y + 1e-6) {
+                gravity = 0;
+            }
+            path[i] = path[i - 1].add(moved);
+            velocity = new Vec3d(moved.x == velocity.x ? velocity.x : 0,
+                    moved.y == velocity.y ? velocity.y : 0, moved.z == velocity.z ? velocity.z : 0);
+        }
+        return path;
+    }
+}

@@ -94,7 +94,7 @@ class PearlBallisticsTest {
                         assertTrue(at >= plan.delay() - 2 && at <= plan.delay() + 6);
                         var hit = charge.intercept();
                         assertEquals(hit.flightTicks(), PearlBallistics.firstHit(actual.advance(at), shooter, hit.direction(), 40));
-                        assertTrue(hit.destination().subtract(target.feet()).horizontalLength() <= 3);
+                        assertTrue(hit.destination().subtract(target.after(0)).horizontalLength() <= 3);
                         var recheck = Window.diagonal(plan.delay() - at).find(shooter, false, actual.advance(at), target, true);
                         assertNotNull(recheck);
                         assertEquals(0, recheck.waitTicks());
@@ -104,6 +104,17 @@ class PearlBallisticsTest {
             assertTrue(solved >= 24, "range=" + distance + ", solved=" + solved);
         }
         assertTrue(early > 0 && late > 0);
+    }
+
+    @Test
+    void manualWindFieldUsesTheSolvedEncounterAndClipsObstructions() {
+        Pearl rising = shooter.launch(new Vec3d(0, 1, 0));
+        var charge = Window.manual().find(shooter, false, rising.advance(7), null, true);
+        assertNotNull(charge);
+        var field = AimField.wind(charge, (a, b) -> true);
+        assertEquals(charge.intercept().hits() / 27F, field.at(charge.intercept().direction()), 1e-5);
+        assertTrue(field.peak() > 0);
+        assertEquals(0, AimField.wind(charge, (a, b) -> false).peak());
     }
 
     @Test
@@ -129,7 +140,7 @@ class PearlBallisticsTest {
         for (int i = 0; i < launch.delay(); i++) {
             wind = wind.next(airborne);
         }
-        Target moved = new Target(target.after(launch.delay()), target.velocity(), target.height());
+        Target moved = new Target(t -> target.after(t + launch.delay()), target.height());
         Intercept hit = PearlBallistics.intercept(wind, observed, moved, 0);
         assertNotNull(hit, target::toString);
         int first = PearlBallistics.firstHit(observed, wind, hit.direction(), 40);

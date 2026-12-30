@@ -29,7 +29,21 @@ public final class CombatHud {
         }
         int cx = draw.getScaledWindowWidth() / 2;
         int cy = draw.getScaledWindowHeight() / 2;
-        AimGuide.Marker marker = AimGuide.current();
+        float progress = tick.getTickProgress(false);
+        AimGuide.Marker marker = AimGuide.current(progress);
+        var shot = AimGuide.ranged();
+        ForecastHud forecast = new ForecastHud(mc, draw, progress);
+        if (AimGuide.windField() != null) {
+            forecast.heat(AimGuide.windField(), null, OneSwapConfig.get().heatOpacity);
+        }
+        if (AimGuide.area() != null) {
+            forecast.area(AimGuide.area(), marker.kind() == AimGuide.Kind.PEARL ? VIOLET : BLUE);
+        } else if (MaceWindow.forecast() != null && marker == null) {
+            forecast.area(MaceWindow.forecast(), GOLD);
+        }
+        if (shot != null) {
+            forecast.render(shot, marker, OneSwapConfig.get());
+        }
         if (marker != null) {
             aim(draw, mc, marker);
         }
@@ -73,6 +87,9 @@ public final class CombatHud {
             chevron(draw, x, y, Math.atan2(y - height / 2, x - width / 2), color);
         } else {
             diamond(draw, x, y, color);
+            if (marker.kind() == AimGuide.Kind.ARROW) {
+                return;
+            }
         }
         int textWidth = mc.textRenderer.getWidth(label);
         int left = x + 12 + textWidth <= width - 5 ? x + 12 : x - 12 - textWidth;

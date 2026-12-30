@@ -546,6 +546,22 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.pearlGuide, defaults.pearlGuide, v -> cfg.pearlGuide = v);
                 toggleRow("oneswap.gui.arrowGuide", "oneswap.gui.arrowGuide.tip",
                         cfg.arrowGuide, defaults.arrowGuide, v -> cfg.arrowGuide = v);
+                toggleRow("oneswap.gui.aimHeat", "oneswap.gui.aimHeat.tip",
+                        cfg.aimHeat, defaults.aimHeat, v -> cfg.aimHeat = v);
+                toggleRow("oneswap.gui.aimTrail", "oneswap.gui.aimTrail.tip",
+                        cfg.aimTrail, defaults.aimTrail, v -> cfg.aimTrail = v);
+                toggleRow("oneswap.gui.releaseRing", "oneswap.gui.releaseRing.tip",
+                        cfg.releaseRing, defaults.releaseRing, v -> cfg.releaseRing = v);
+                toggleRow("oneswap.gui.aimStats", "oneswap.gui.aimStats.tip",
+                        cfg.aimStats, defaults.aimStats, v -> cfg.aimStats = v);
+                toggleRow("oneswap.gui.targetTrail", "oneswap.gui.targetTrail.tip",
+                        cfg.targetTrail, defaults.targetTrail, v -> cfg.targetTrail = v);
+                toggleRow("oneswap.gui.projectileTrail", "oneswap.gui.projectileTrail.tip",
+                        cfg.projectileTrail, defaults.projectileTrail, v -> cfg.projectileTrail = v);
+                toggleRow("oneswap.gui.combatForecast", "oneswap.gui.combatForecast.tip",
+                        cfg.combatForecast, defaults.combatForecast, v -> cfg.combatForecast = v);
+                intSliderRow("oneswap.gui.heatOpacity", "oneswap.gui.heatOpacity.tip", "oneswap.unit.percent",
+                        cfg.heatOpacity, defaults.heatOpacity, 0, 100, 5, v -> cfg.heatOpacity = v);
                 toggleRow("oneswap.gui.landingGuide", "oneswap.gui.landingGuide.tip",
                         cfg.landingGuide, defaults.landingGuide, v -> cfg.landingGuide = v);
                 toggleRow("oneswap.gui.enemyMarks", "oneswap.gui.enemyMarks.tip",

@@ -20,6 +20,16 @@ class CombatModeTest {
     }
 
     @Test
+    void oldProfileGetsReadOnlyDefaultsAndOpacityIsBounded() {
+        var cfg = OneSwapConfig.decode(JsonParser.parseString("{\"heatOpacity\":120}")).config();
+        assertTrue(cfg.aimHeat && cfg.aimTrail && cfg.releaseRing);
+        assertFalse(cfg.aimStats || cfg.projectileTrail || cfg.targetTrail || cfg.combatForecast);
+        assertEquals(100, cfg.heatOpacity);
+        assertEquals(75, OneSwapConfig.defaults().heatOpacity);
+        assertNormal(cfg);
+    }
+
+    @Test
     void changingModesDoesNotDestroyFeaturePreferences() {
         OneSwapConfig cfg = OneSwapConfig.defaults();
         assertNormal(cfg);

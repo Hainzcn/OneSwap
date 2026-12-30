@@ -1,58 +1,133 @@
 package com.oneswap.core;
 
+import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ChargedProjectilesComponent;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.BowItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-/** 对应原版弓和弩的中心箭，不包含随机散度。 */
-final class ArrowAim {
-    private ArrowAim() {
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiPredicate;
+
+/** 预测只在逻辑刻访问世界。出手虚线保存发射方向，其余两条路径保存世界坐标。 */
+public record ArrowAim(int targetId, RangedShot.Weapon weapon, double charge, double flight, AimField field,
+                       boolean snap, boolean blocked,
+                       List<Vec3d> releases, List<Vec3d> targetPath, List<Vec3d> projectilePath) {
+    public enum Cue { DRAW, READY, RELEASE, UNCERTAIN, BLOCKED }
+
+    public Cue cue(Vec3d look) {
+        if (blocked) {
+            return Cue.BLOCKED;
+        }
+        if (field != null && field.peak() < 0.4) {
+            return Cue.UNCERTAIN;
+        }
+        if (charge < 1) {
+            return Cue.DRAW;
+        }
+        return field != null && field.at(look) >= Math.max(0.4, field.peak() * 0.85)
+                ? Cue.RELEASE : Cue.READY;
     }
 
-    static Vec3d direction(MinecraftClient mc) {
-        ArrowBallistics arrow = equipped(mc.player);
-        if (arrow == null) {
+    static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg) {
+        RangedShot shot = RangedShot.equipped(mc.player);
+        if (shot == null) {
             return null;
         }
-        PlayerEntity target = Targeting.acquire(mc, 96, 22);
-        if (target == null) {
-            return null;
+        ArrowBallistics arrow = shot.projectile();
+        PlayerEntity player = Targeting.acquire(mc, 96, 22);
+        Vec3d look = mc.player.getRotationVector();
+        List<Vec3d> trace = cfg.projectileTrail && arrow.speed() > 0 ? trace(mc, arrow, look) : List.of();
+        int id = player == null ? -1 : player.getId();
+        var target = player == null ? null : TargetTrack.get(mc, player);
+        var solution = target == null ? null : arrow.solve(target::center);
+        if (solution == null) {
+            return new ArrowAim(id, shot.weapon(), shot.charge(), 0, null, true, false,
+                    List.of(), List.of(), trace);
         }
-        var solution = arrow.solve(target.getBoundingBox().getCenter(), Targeting.lead(target));
-        if (solution == null || !arrow.clear(solution, (a, b) -> ProjectilePath.clear(mc, a, b, target))) {
-            return null;
-        }
-        return solution.direction();
+        var clear = ProjectilePath.ranged(mc, player);
+        boolean blocking = player.isBlocking() && player.getRotationVector().dotProduct(solution.direction()) < 0;
+        AimField field = AimField.compute(shot, target, solution, blocking, clear);
+        boolean noPath = field.peak() <= 0;
+        boolean blocked = noPath || !arrow.clear(new ArrowBallistics.Solution(look, solution.ticks()), clear);
+        List<Vec3d> releases = cfg.aimTrail && !noPath ? releases(mc, shot, target, clear) : List.of();
+        List<Vec3d> movement = cfg.targetTrail ? movement(mc, target, clear) : List.of();
+        return new ArrowAim(id, shot.weapon(), shot.charge(), solution.ticks(), noPath ? null : field,
+                target.estimate().snap(), blocked, releases, movement, trace);
     }
 
-    private static ArrowBallistics equipped(ClientPlayerEntity player) {
-        Vec3d origin = player.getEyePos().add(0, -0.1, 0);
-        if (player.isUsingItem()) {
-            ItemStack stack = player.getActiveItem();
-            if (!stack.isOf(Items.BOW) || player.getProjectileType(stack).isEmpty()) {
-                return null;
+    boolean blendsFrom(ArrowAim old) {
+        return old != null && old.targetId == targetId && old.weapon == weapon && !snap && old.field != null
+                && field != null && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
+    }
+
+    private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,
+                                        BiPredicate<Vec3d, Vec3d> clear) {
+        var self = mc.player;
+        Vec3d velocity = self.isOnGround() ? shot.carry() : self.getVelocity();
+        Box box = self.getBoundingBox();
+        List<Vec3d> path = new ArrayList<>();
+        for (int wait = 1; wait <= TargetTrack.PREVIEW_TICKS; wait++) {
+            Vec3d moved = Entity.adjustMovementForCollisions(self, velocity, box, mc.world, List.of());
+            box = box.offset(moved);
+            shot = shot.next(moved);
+            if (!self.isOnGround() && !self.isGliding() && !self.isTouchingWater()) {
+                velocity = LandingPhysics.nextVelocity(moved, self.getFinalGravity());
             }
-            float pull = BowItem.getPullProgress(player.getItemUseTime());
-            return pull < 0.1F ? null : new ArrowBallistics(origin, Targeting.carry(player), pull * 3F);
+            if (wait % 2 == 0) {
+                var solution = delayed(shot, target, wait, clear);
+                if (solution == null) {
+                    break;
+                }
+                path.add(solution.direction());
+            }
         }
-        ItemStack main = player.getMainHandStack();
-        ItemStack stack = main.isOf(Items.CROSSBOW) ? main : player.getOffHandStack();
-        if (!stack.isOf(Items.CROSSBOW) || player.getItemCooldownManager().isCoolingDown(stack)) {
-            return null;
+        return List.copyOf(path);
+    }
+
+    static ArrowBallistics.Solution delayed(RangedShot shot, TargetTrack.Forecast target, int wait,
+                                             BiPredicate<Vec3d, Vec3d> clear) {
+        ArrowBallistics arrow = shot.projectile();
+        var result = arrow.solve(tick -> target.center(wait + tick));
+        return result != null && arrow.clear(result, clear) ? result : null;
+    }
+
+    private static List<Vec3d> movement(MinecraftClient mc, TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> clear) {
+        var path = new ArrayList<Vec3d>();
+        for (int i = 0; i <= TargetTrack.PREVIEW_TICKS; i += 2) {
+            Vec3d next = target.center(i);
+            if (!clear.test(mc.player.getEyePos(), next)) {
+                break;
+            }
+            path.add(next);
         }
-        ChargedProjectilesComponent ammo = stack.getOrDefault(DataComponentTypes.CHARGED_PROJECTILES,
-                ChargedProjectilesComponent.DEFAULT);
-        if (ammo.contains(Items.FIREWORK_ROCKET) || ammo.getProjectiles().stream().noneMatch(s -> s.isIn(ItemTags.ARROWS))) {
-            return null;
+        return List.copyOf(path);
+    }
+
+    private static List<Vec3d> trace(MinecraftClient mc, ArrowBallistics arrow, Vec3d look) {
+        List<Vec3d> path = new ArrayList<>();
+        Vec3d velocity = arrow.carry().add(look.multiply(arrow.speed()));
+        Vec3d from = arrow.origin();
+        for (int i = 1; i <= ArrowBallistics.MAX_TICKS; i++) {
+            Vec3d to = from.add(velocity);
+            if (!ProjectilePath.clear(mc, from, to, null)) {
+                for (int j = 0; j < 8; j++) {
+                    Vec3d mid = from.lerp(to, 0.5);
+                    if (ProjectilePath.clear(mc, from, mid, null)) {
+                        from = mid;
+                    } else {
+                        to = mid;
+                    }
+                }
+                path.add(from);
+                break;
+            }
+            path.add(to);
+            from = to;
+            velocity = ArrowBallistics.nextVelocity(velocity);
         }
-        // CrossbowItem.shoot 使用方向向量重载，不叠加射手的本刻位移。
-        return new ArrowBallistics(origin, Vec3d.ZERO, 3.15F);
+        return List.copyOf(path);
     }
 }

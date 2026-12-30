@@ -27,22 +27,22 @@ class ArrowBallisticsTest {
     void lessDrawNeedsMoreElevationAndLead() {
         var target = new Vec3d(2, 65, 27);
         var motion = new Vec3d(0.2, 0, 0);
-        var full = new ArrowBallistics(EYE, Vec3d.ZERO, 3).solve(target, motion);
-        var partial = new ArrowBallistics(EYE, Vec3d.ZERO, 1.8).solve(target, motion);
+        var full = new ArrowBallistics(EYE, Vec3d.ZERO, 3).solve(i -> target.add(motion.multiply(i)));
+        var partial = new ArrowBallistics(EYE, Vec3d.ZERO, 1.8).solve(i -> target.add(motion.multiply(i)));
         assertNotNull(full);
         assertNotNull(partial);
         assertTrue(full.ticks() < partial.ticks());
         assertTrue(full.direction().x < partial.direction().x);
         assertTrue(full.direction().y < partial.direction().y);
-        assertNull(new ArrowBallistics(EYE, Vec3d.ZERO, 0.3).solve(target, motion));
-        assertNull(new ArrowBallistics(EYE, Vec3d.ZERO, 3).solve(EYE, motion));
+        assertNull(new ArrowBallistics(EYE, Vec3d.ZERO, 0.3).solve(i -> target.add(motion.multiply(i))));
+        assertNull(new ArrowBallistics(EYE, Vec3d.ZERO, 3).solve(i -> EYE.add(motion.multiply(i))));
     }
 
     @Test
     void obstacleRejectsPathAndLastSegmentEndsAtImpact() {
         var arrow = new ArrowBallistics(EYE, Vec3d.ZERO, 3);
         var target = new Vec3d(2, 65, 27);
-        var solution = arrow.solve(target, Vec3d.ZERO);
+        var solution = arrow.solve(i -> target);
         assertNotNull(solution);
         assertFalse(arrow.clear(solution, (a, b) -> b.z < 10));
         var trace = new ArrayList<Vec3d>();
@@ -52,7 +52,7 @@ class ArrowBallisticsTest {
     }
 
     private void verify(ArrowBallistics arrow, Vec3d target, Vec3d motion) {
-        var shot = arrow.solve(target, motion);
+        var shot = arrow.solve(i -> target.add(motion.multiply(i)));
         assertNotNull(shot);
         assertEquals(1, shot.direction().length(), 1e-7);
         Vec3d position = arrow.origin();
@@ -61,7 +61,7 @@ class ArrowBallisticsTest {
             position = position.add(velocity.multiply(Math.min(remaining, 1)));
             velocity = velocity.multiply(0.99F).add(0, -0.05, 0);
         }
-        Vec3d intercept = target.add(motion.x * shot.ticks(), motion.y * Math.min(4, shot.ticks()), motion.z * shot.ticks());
+        Vec3d intercept = target.add(motion.x * shot.ticks(), motion.y * shot.ticks(), motion.z * shot.ticks());
         assertEquals(0, position.distanceTo(intercept), 1e-5);
     }
 }

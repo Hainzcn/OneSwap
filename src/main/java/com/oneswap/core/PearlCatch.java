@@ -90,7 +90,7 @@ final class PearlCatch {
         HotbarUse.Aim aim = UP;
         delay = cfg.pearlCatchDelayTicks;
         if (opponent != null) {
-            Launch launch = PearlAim.plan(mc, opponent);
+            Launch launch = PearlAim.plan(mc, PearlAim.targetOf(opponent));
             if (launch == null) {
                 stop(mc, "oneswap.pearl.noPath");
                 return;
@@ -139,7 +139,7 @@ final class PearlCatch {
         if (cooldown > 0 || flight.entity() == null || !HotbarUse.canUse(mc, Items.WIND_CHARGE)) {
             return;
         }
-        Charge charge = PearlAim.solve(mc, flight, opponent, window, opponent != null || cfg.pearlCatchAimTrack);
+        Charge charge = PearlAim.solve(mc, flight, PearlAim.targetOf(opponent), window, opponent != null || cfg.pearlCatchAimTrack);
         if (charge == null || charge.waitTicks() > 0) {
             return;
         }
