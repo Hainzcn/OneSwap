@@ -14,8 +14,9 @@ import java.util.UUID;
 public final class EnemyMarks {
     enum Change { NONE, ADDED, REMOVED }
 
+    static final long DOUBLE_CLICK = 350_000_000L;
+
     static final class Book {
-        private static final long DOUBLE_CLICK = 350_000_000L;
         private final Set<UUID> marked = new HashSet<>();
         private UUID pending;
         private long firstPress;
@@ -62,13 +63,12 @@ public final class EnemyMarks {
         return cfg.hudActive() && cfg.enemyMarks && book.contains(player.getUuid());
     }
 
-    static Change press(MinecraftClient mc, PlayerEntity target) {
-        Change change = book.press(target == null ? null : target.getUuid(), System.nanoTime());
+    static void press(MinecraftClient mc, PlayerEntity target, long now) {
+        Change change = book.press(target == null ? null : target.getUuid(), now);
         if (change != Change.NONE) {
             boolean added = change == Change.ADDED;
             Overlay.show(mc, Text.translatable(added ? "oneswap.mark.added" : "oneswap.mark.removed", target.getName())
                     .formatted(added ? Formatting.RED : Formatting.GRAY));
         }
-        return change;
     }
 }

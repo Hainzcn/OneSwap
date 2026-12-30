@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.Vec3d;
@@ -98,13 +99,20 @@ public final class MaceWindow {
         this.mc = mc;
         this.cfg = cfg;
         var player = mc.player;
-        boolean active = cfg.maceGuide && !player.isTouchingWater() && !player.hasVehicle()
-                && !player.getAbilities().flying && !player.isClimbing();
+        boolean active = cfg.maceGuide && canFall(player);
         if (!active) reset();
-        descending = active && !player.isOnGround() && player.getVelocity().y < 0;
+        descending = active && descending(player);
         WeaponKind hand = descending ? WeaponScanner.kindOf(player.getMainHandStack()) : WeaponKind.OTHER;
         armed = descending && hasWeapon(player, cfg, hand);
         approach = new Approach(cfg.maceLeadMs / 50.0, hand, player.isGliding(), timeline.elapsed);
+    }
+
+    static boolean descending(PlayerEntity player) {
+        return !player.isOnGround() && player.getVelocity().y < 0;
+    }
+
+    static boolean canFall(ClientPlayerEntity player) {
+        return !player.isTouchingWater() && !player.hasVehicle() && !player.getAbilities().flying && !player.isClimbing();
     }
 
     public static void recordAttack() {

@@ -1,6 +1,7 @@
 package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.AimAssist;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.AttackMemory;
 import com.oneswap.core.TargetLock;
@@ -91,6 +92,7 @@ public final class OneSwapClient implements ClientModInitializer {
     private ClientWorld world;
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
+    private static KeyBinding assistKey;
     private static KeyBinding takeoffKey;
     private static KeyBinding detachKey;
     private static Press takeoffPress;
@@ -134,11 +136,14 @@ public final class OneSwapClient implements ClientModInitializer {
                 InputUtil.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, category) {
             @Override
             public void setPressed(boolean pressed) {
-                boolean edge = pressed && !isPressed();
+                if (pressed == isPressed()) return;
                 super.setPressed(pressed);
-                if (edge) TargetLock.press(MinecraftClient.getInstance());
+                var mc = MinecraftClient.getInstance();
+                if (pressed) TargetLock.press(mc, CombatHud.frameHits());
+                else TargetLock.release(mc);
             }
         });
+        assistKey = register("key.oneswap.aimAssist", GLFW.GLFW_KEY_LEFT_ALT, category);
         toggleKey = register("key.oneswap.toggle", GLFW.GLFW_KEY_P, category);
         configKey = register("key.oneswap.config", GLFW.GLFW_KEY_O, category);
         // F：点按穿鞘翅，长按起飞并接护航。原版「换副手」被整键接管，见 KeyBindingMixin
@@ -162,7 +167,10 @@ public final class OneSwapClient implements ClientModInitializer {
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
-                Identifier.of(MOD_ID, "combat"), CombatHud::render);
+                Identifier.of(MOD_ID, "combat"), (draw, tick) -> {
+                    CombatHud.render(draw, tick);
+                    TargetLock.drag(MinecraftClient.getInstance(), CombatHud.frameHits());
+                });
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
@@ -170,6 +178,10 @@ public final class OneSwapClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetSession());
 
         LOGGER.info("[OneSwap] Loaded");
+    }
+
+    public static boolean assistKeyDown() {
+        return assistKey != null && assistKey.isPressed();
     }
 
     private static KeyBinding register(String translationKey, int code, KeyBinding.Category category) {
@@ -185,6 +197,7 @@ public final class OneSwapClient implements ClientModInitializer {
         EnemyMarks.reset();
         TargetLock.reset();
         AttackMemory.reset();
+        AimAssist.reset();
         AimGuide.reset();
         CombatHud.reset();
         TotemRefill.reset();
@@ -230,6 +243,7 @@ public final class OneSwapClient implements ClientModInitializer {
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         DamageLedger.onClientTick(mc);
         AimGuide.tick(mc);
+        AimAssist.tick(mc);
     }
 
     private void pollToggleKeys(MinecraftClient mc) {

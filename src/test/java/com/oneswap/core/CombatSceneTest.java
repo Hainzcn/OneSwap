@@ -5,6 +5,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -139,9 +140,9 @@ class CombatSceneTest {
         var imminent = new CombatScene.Mark(2, SECOND, 0xffffff, false, false, true, false,
                 false, false, false, null, new MaceWindow.Timing(4, 4, false, false, false, 0));
         var red = player(true, false);
-        assertTrue(actual.priority(FIRST) < red.priority(FIRST));
-        assertTrue(red.priority(FIRST) < imminent.priority(FIRST));
-        assertTrue(imminent.priority(null) < red.priority(null));
+        assertTrue(actual.priority(Set.of(FIRST)) < red.priority(Set.of(FIRST)));
+        assertTrue(red.priority(Set.of(FIRST)) < imminent.priority(Set.of(FIRST)));
+        assertTrue(imminent.priority(Set.of()) < red.priority(Set.of()));
     }
 
     private CombatScene.Mark player(boolean visible, boolean full) {

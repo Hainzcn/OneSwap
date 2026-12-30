@@ -42,7 +42,7 @@ class AimFocusTest {
         var first = hit == null ? null : new ProjectilePath.Hit(ProjectilePath.Type.ENTITY, hit, look(angle), 5);
         var trace = new ProjectilePath.Trace(first, List.of(), Map.of());
         var input = new AimFocus.Observation(Vec3d.ZERO, look(angle), charge, solutions, trace, null);
-        var pool = focus.shortlist(List.of(targets), lock, memory, tick, Set.of());
+        var pool = focus.shortlist(List.of(targets), lock == null ? Set.of() : Set.of(lock), memory, tick, Set.of());
         return focus.select(pool, lock, input, memory, tick++, Set.of(), 3).main();
     }
 
@@ -113,37 +113,32 @@ class AimFocusTest {
     }
 
     @Test
-    void lockControlsFocusWithoutGrantingVisibilityOrChangingMarks() {
-        var book = new EnemyMarks.Book();
+    void marksAccumulateAndOnlyAVisiblePrimaryControlsFocus() {
         var manual = new TargetLock();
-        manual.click(A, book.press(A, 0));
-        manual.click(A, book.press(A, 100));
-        assertTrue(book.contains(A));
-        lock = manual.selected();
-        assertEquals(A, lock);
+        manual.begin(Set.of(A), 0, true);
+        manual.finish();
         var a = mob(A, 40, false);
         var b = mob(B, 0, true);
+        lock = TargetLock.primary(List.of(a, b), manual.selected());
+        assertEquals(A, lock);
         for (int i = 0; i < 12; i++) assertSame(a, step(0, B, b, a));
         assertEquals(LOCKED, focus.state());
-        assertNull(step(0, B, b));
-        manual.click(B, EnemyMarks.Change.NONE);
-        assertEquals(B, manual.selected());
-        manual.click(B, EnemyMarks.Change.NONE);
-        assertNull(manual.selected());
-        manual.click(A, EnemyMarks.Change.NONE);
-        manual.click(null, EnemyMarks.Change.NONE);
-        lock = manual.selected();
-        assertNull(lock);
-        assertTrue(book.contains(A));
+        manual.begin(Set.of(B), 1, true);
+        manual.finish();
+        assertEquals(Set.of(A, B), manual.selected());
+        lock = TargetLock.primary(List.of(a, b), manual.selected());
+        assertEquals(B, lock);
         assertSame(b, step(0, B, b, a));
+        assertEquals(A, TargetLock.primary(List.of(a), manual.selected()));
+        assertNull(TargetLock.primary(List.of(), manual.selected()));
     }
 
     @Test
     void attackMemoryDecaysIndependentlyAndAllowsRecentPassiveTargets() {
         var a = new Candidate(A, null, TargetScan.Kind.FRIEND, true, false, false, 12, 4, true, false, false, null);
-        assertTrue(focus.shortlist(List.of(a), null, memory, 0, Set.of()).isEmpty());
+        assertTrue(focus.shortlist(List.of(a), Set.of(), memory, 0, Set.of()).isEmpty());
         memory.intent(A, 0);
-        assertEquals(List.of(a), focus.shortlist(List.of(a), null, memory, 1, Set.of()));
+        assertEquals(List.of(a), focus.shortlist(List.of(a), Set.of(), memory, 1, Set.of()));
         assertTrue(memory.strength(A, 20) < memory.strength(A, 1));
         assertEquals(0, memory.strength(A, 40));
         memory.damage(A, 41);
@@ -175,9 +170,9 @@ class AimFocusTest {
                 targets.add(mob(id, i * 0.1, i == 1));
                 solutions.put(id, aim(i));
             }
-            var pool = focus.shortlist(targets, A, memory, 0, Set.of());
+            var pool = focus.shortlist(targets, Set.of(A), memory, 0, Set.of());
             assertEquals(8, pool.size());
-            assertEquals(pool, focus.shortlist(targets.reversed(), A, memory, 0, Set.of()));
+            assertEquals(pool, focus.shortlist(targets.reversed(), Set.of(A), memory, 0, Set.of()));
             var input = new AimFocus.Observation(Vec3d.ZERO, look(0), 1, solutions, ProjectilePath.Trace.EMPTY, null);
             for (int limit : new int[] {0, 3, 7}) {
                 var selection = focus.select(pool, A, input, memory, 0, Set.of(), limit);

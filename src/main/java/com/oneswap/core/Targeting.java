@@ -5,12 +5,14 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileUtil;
-import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
 /** 提供客户端视线、碰撞箱角度和位移查询。珍珠锁定只接受可见的非队友玩家。 */
 final class Targeting {
@@ -38,17 +40,41 @@ final class Targeting {
         return result;
     }
 
-    static Entity lookAt(MinecraftClient mc, int range) {
+    record Hits(Set<UUID> ids, LivingEntity nearest) {}
+
+    /** 前排实体不截断后排候选。投影标注框可能已偏离当前碰撞箱。 */
+    static Hits crosshairHits(MinecraftClient mc, Set<UUID> frames) {
         var player = mc.player;
         Vec3d eye = player.getEyePos();
-        Vec3d ray = player.getRotationVector().multiply(range);
-        EntityHitResult hit = ProjectileUtil.raycast(player, eye, eye.add(ray),
-                player.getBoundingBox().stretch(ray).expand(1),
-                entity -> entity instanceof LivingEntity && entity.isAlive() && !entity.isSpectator(), range * range);
-        if (hit == null) {
-            return null;
+        Vec3d end = eye.add(player.getRotationVector().multiply(TargetScan.RANGE));
+        var bounds = new Box(eye, end).expand(1e-5);
+        var candidates = mc.world.getEntitiesByClass(LivingEntity.class, bounds, e -> e != player);
+        for (UUID id : frames) {
+            if (mc.world.getEntity(id) instanceof LivingEntity e && !bounds.intersects(e.getBoundingBox())) {
+                candidates.add(e);
+            }
         }
-        return open(mc, eye, hit.getPos()) ? hit.getEntity() : null;
+        var hits = new HashSet<UUID>();
+        LivingEntity nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var e : candidates) {
+            if (!e.canHit() || player.isTeammate(e)) continue;
+            var box = e.getBoundingBox();
+            var point = hitPoint(eye, end, box, frames.contains(e.getUuid()));
+            if (point == null || !TargetScan.renderable(mc, e) || !open(mc, eye, point)) continue;
+            hits.add(e.getUuid());
+            double distance = box.squaredMagnitude(eye);
+            if (distance < best) {
+                best = distance;
+                nearest = e;
+            }
+        }
+        return new Hits(hits, nearest);
+    }
+
+    static Vec3d hitPoint(Vec3d eye, Vec3d end, Box box, boolean frame) {
+        if (box.contains(eye)) return eye;
+        return box.raycast(eye, end).orElseGet(() -> frame ? box.getCenter() : null);
     }
 
     static boolean opponent(PlayerEntity observer, Entity target) {

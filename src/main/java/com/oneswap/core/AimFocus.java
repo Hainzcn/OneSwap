@@ -44,13 +44,14 @@ final class AimFocus {
         challenger = null;
     }
 
-    List<Candidate> shortlist(List<Candidate> all, UUID lock, AttackMemory memory, int tick, Set<UUID> displayed) {
+    List<Candidate> shortlist(List<Candidate> all, Set<UUID> locks, AttackMemory memory, int tick, Set<UUID> displayed) {
         return all.stream().filter(a -> a.visible() && a.enemy())
-                .filter(a -> a.id().equals(lock) || a.id().equals(current) || a.hovered()
+                .filter(a -> locks.contains(a.id()) || a.id().equals(current) || a.hovered()
                         || a.angle() <= 22 && (a.automatic() || memory.strength(a.id(), tick) > 0 || displayed.contains(a.id())))
-                .sorted(Comparator.comparingInt((Candidate a) -> a.id().equals(lock) ? 0
+                .sorted(Comparator.comparingInt((Candidate a) -> locks.contains(a.id()) ? 0
                                 : a.id().equals(current) ? 1 : a.hovered() ? 2 : 3)
-                        .thenComparingDouble(a -> a.angle() - memory.strength(a.id(), tick) * 8
+                        .thenComparingDouble(a -> locks.contains(a.id()) ? a.angle()
+                                : a.angle() - memory.strength(a.id(), tick) * 8
                                 - (a.red() ? 3 : 0) - (displayed.contains(a.id()) ? 2 : 0))
                         .thenComparing(Candidate::id))
                 .limit(8).toList();

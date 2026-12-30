@@ -2,6 +2,7 @@ package com.oneswap.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.oneswap.core.AimAssist;
 import com.oneswap.core.AttackMemory;
 import com.oneswap.core.CursorGuard;
 import com.oneswap.core.HotbarUse;
@@ -25,15 +26,16 @@ public abstract class ClientPlayerInteractionManagerMixin {
 
     @Inject(method = "attackEntity", at = @At("HEAD"))
     private void oneswap$observeAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+        AimAssist.onAttack(player);
         AttackMemory.melee(player, target);
         if (player == MinecraftClient.getInstance().player && !player.isOnGround() && player.getMainHandStack().isOf(Items.MACE)) {
             MaceWindow.recordAttack();
         }
     }
 
-    @Inject(method = "stopUsingItem", at = @At("HEAD"))
-    private void oneswap$observeRelease(PlayerEntity player, CallbackInfo ci) {
-        AttackMemory.release(player);
+    @WrapMethod(method = "stopUsingItem")
+    private void oneswap$release(PlayerEntity player, Operation<Void> original) {
+        AimAssist.release(player, () -> original.call(player));
     }
 
     @WrapMethod(method = "interactItem")

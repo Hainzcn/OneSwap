@@ -17,6 +17,19 @@ import java.util.function.Predicate;
 public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, double charge, double flight, AimSolution solution,
                        boolean snap, Vec3d nextDrawAxis, Vec3d impact,
                        List<Vec3d> releases, List<Vec3d> targetPath) {
+    record Prediction(TargetTrack.Forecast target, ArrowBallistics.Solution hit, AimModel model, AimSolution solution) {}
+
+    static Prediction solve(MinecraftClient mc, RangedShot shot, LivingEntity entity,
+                            BiPredicate<Vec3d, Vec3d> clear) {
+        var target = TargetTrack.get(mc, entity);
+        var arrow = shot.projectile();
+        var hit = arrow.solve(target::center);
+        if (hit == null) return null;
+        var model = AimModel.of(arrow, hit, target);
+        var solution = AimSolution.solve(model, arrow, hit, target, clear);
+        return solution == null ? null : new Prediction(target, hit, model, solution);
+    }
+
     static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity,
                             TargetTrack.Forecast target, double flight, AimSolution solution,
                             BiPredicate<Vec3d, Vec3d> clear) {

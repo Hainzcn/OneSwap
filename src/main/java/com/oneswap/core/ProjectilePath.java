@@ -29,14 +29,28 @@ final class ProjectilePath {
         static final Trace EMPTY = new Trace(null, List.of(), Map.of());
     }
 
-    private record Body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast track) {
+    record Launch(Vec3d direction, UUID target, TargetTrack.Forecast forecast) {
+        static Launch of(Vec3d look, UUID target, ArrowAim.Prediction prediction) {
+            return prediction == null ? new Launch(look, null, null)
+                    : new Launch(prediction.solution().direction(), target, prediction.target());
+        }
+
+        Body body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast previous) {
+            if (!id.equals(target)) return new Body(id, box, velocity, previous, 1);
+            // 本刻辅助解与碰撞箱共用滤波后的起点，上一刻的预测则以本刻实测位置重新对齐。
+            var aligned = box.offset(forecast.center(0).subtract(box.getCenter()));
+            return new Body(id, aligned, velocity, forecast, 0);
+        }
+    }
+
+    record Body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast track, int age) {
         Box at(int tick) {
             return track == null ? box.offset(velocity.multiply(tick))
-                    : box.offset(track.center(tick + 1).subtract(track.center(1)));
+                    : box.offset(track.center(tick + age).subtract(track.center(age)));
         }
 
         Vec3d step(int tick) {
-            return track == null ? velocity : track.center(tick + 2).subtract(track.center(tick + 1));
+            return track == null ? velocity : track.center(tick + age + 1).subtract(track.center(tick + age));
         }
     }
 
@@ -110,9 +124,9 @@ final class ProjectilePath {
         }
     }
 
-    static Trace trace(MinecraftClient mc, ArrowBallistics arrow, boolean draw, Set<UUID> targets) {
+    static Trace trace(MinecraftClient mc, ArrowBallistics arrow, Launch launch, boolean draw, Set<UUID> targets) {
         if (arrow.speed() <= 0) return Trace.EMPTY;
-        Vec3d velocity = arrow.carry().add(mc.player.getRotationVector().multiply(arrow.speed()));
+        Vec3d velocity = arrow.carry().add(launch.direction.multiply(arrow.speed()));
         var corridor = Corridor.of(arrow.origin(), velocity);
         var bodies = new ArrayList<Body>();
         var watched = new ArrayList<Body>();
@@ -122,8 +136,9 @@ final class ProjectilePath {
             var motion = Targeting.movement(e);
             var forecast = TargetTrack.previous(e, mc.player.age);
             boolean scoring = targets.contains(e.getUuid());
-            if (!scoring && forecast == null && !corridor.intersects(e.getBoundingBox(), motion)) continue;
-            var body = new Body(e.getUuid(), e.getBoundingBox(), motion, forecast);
+            if (!scoring && !e.getUuid().equals(launch.target) && forecast == null
+                    && !corridor.intersects(e.getBoundingBox(), motion)) continue;
+            var body = launch.body(e.getUuid(), e.getBoundingBox(), motion, forecast);
             bodies.add(body);
             if (scoring) watched.add(body);
         }

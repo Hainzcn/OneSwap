@@ -97,11 +97,17 @@ public final class AimGuide {
         int tick = mc.player.age;
         TargetTrack.begin(tick);
         AttackMemory.INSTANCE.prune(tick);
-        UUID lock = TargetLock.current(mc);
+        var locks = TargetLock.current(mc);
         RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
+        var mode = AimAssist.mode(mc, cfg);
         var descent = new MaceWindow(mc, cfg);
-        var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc, lock), budget.ordinary(),
-                shot != null, descent);
+        boolean freeSmash = AimAssist.freeSmash(mode, cfg);
+        var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc), locks, budget.ordinary(),
+                shot != null || mode != null && !freeSmash, freeSmash, descent);
+        var pick = AimAssist.acquire(mc, mode, candidates, locks, current, cfg);
+        var assist = pick == null ? null : new AimAssist.Focus(mode, pick.id(), pick.entity().getId());
+        var bowTarget = mode == AimAssist.Mode.BOW && pick != null ? pick.entity() : null;
+        if (bowTarget != null) TargetTrack.motion(mc, bowTarget);
         var mace = descent.evaluate(candidates, current);
         Snapshot pearl = null;
         if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
@@ -109,11 +115,11 @@ public final class AimGuide {
         } else {
             clearPreview();
         }
-        var ranged = intent.update(mc, cfg, candidates, lock, shot, pearl == null, current, budget);
+        var ranged = intent.update(mc, cfg, candidates, locks, shot, pearl == null, bowTarget, current, budget);
         Snapshot prompt = pearl != null ? pearl : ranged.prompt();
         if (prompt == null) prompt = landing(mc, cfg, mace.cue());
         previous = current;
-        current = CombatScene.publish(mc, session, prompt, candidates, mace, ranged, lock, budget.lines());
+        current = CombatScene.publish(mc, session, prompt, candidates, mace, ranged, locks, assist, budget.lines());
         budget.record(System.nanoTime() - start);
     }
 

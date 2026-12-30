@@ -43,6 +43,9 @@ public final class OneSwapConfig {
     public int aimWidth = 10;
     public int aimThickness = 1;
     public boolean redThroughWalls = false;
+    public boolean aimAssist = false;
+    public boolean assistKeyRequired = true;
+    public int assistAngle = 5;
     public boolean aimStats = false;
     public boolean targetTrail = false;
     public boolean projectileTrail = false;
@@ -74,6 +77,10 @@ public final class OneSwapConfig {
 
     public boolean cheatsActive() {
         return enabled && cheatsEnabled;
+    }
+
+    public boolean assistActive(boolean keyDown) {
+        return cheatsActive() && hudEnabled && aimAssist && (!assistKeyRequired || keyDown);
     }
 
     public boolean autoWindCharge() {
@@ -520,6 +527,7 @@ public final class OneSwapConfig {
         }
         secondaryCount = Math.clamp(secondaryCount, 0, 7);
         markerView = Math.clamp(markerView, 30, 100);
+        assistAngle = Math.clamp(assistAngle, 1, 15);
         maceLeadMs = Math.clamp(maceLeadMs, 0, 500);
         aimWidth = Math.clamp(aimWidth, 4, 24);
         aimThickness = Math.clamp(aimThickness, 1, 3);

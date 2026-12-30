@@ -171,6 +171,17 @@ public final class SwapController {
         ReturnScheduler.restore(mc, timing, spear, origin);
     }
 
+    void assistedClick(MinecraftClient mc, Entity target) {
+        var player = mc.player;
+        var held = player.getMainHandStack();
+        if (!AimAssist.active(mc, OneSwapConfig.get()) || holdsInventory() || ReturnScheduler.beforeCombat(mc) != null
+                || mc.interactionManager.isBreakingBlock() || !held.isItemEnabled(mc.world.getEnabledFeatures())
+                || player.isBelowMinimumAttackCharge(held, 0)) return;
+        var plan = MeleePlan.choose(player, target, OneSwapConfig.get());
+        onEntityAttack(mc, target, plan, () -> mc.interactionManager.attackEntity(player, target));
+        player.swingHand(Hand.MAIN_HAND);
+    }
+
     public void onEntityAttack(MinecraftClient mc, Entity target, MeleePlan plan, Runnable vanilla) {
         ClientPlayerEntity player = mc.player;
         if (plan == null || plan.target() != target || player == null

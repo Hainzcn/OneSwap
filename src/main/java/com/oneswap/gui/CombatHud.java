@@ -11,6 +11,9 @@ import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /** HUD 只消费 tick 生成的状态，按原版缩放后的窗口坐标绘制。 */
 public final class CombatHud {
@@ -23,6 +26,10 @@ public final class CombatHud {
     private static final int INK = 0xC0101520;
 
     private CombatHud() {
+    }
+
+    public static Set<UUID> frameHits() {
+        return TARGETS.frameHits();
     }
 
     public static void reset() {
@@ -60,8 +67,9 @@ public final class CombatHud {
                 forecast.area(frame.area(), frame.marker().kind() == AimGuide.Kind.PEARL ? VIOLET : BLUE);
             }
         }
-        if (cfg.arrowGuide && cfg.projectileTrail) {
-            forecast.path(scene.path(), old == null ? List.of() : old.path(), 0xFFE9B4, t);
+        if (cfg.arrowGuide && !scene.path().isEmpty()) {
+            boolean continuous = old != null && Objects.equals(scene.assist(), old.assist());
+            forecast.path(scene.path(), continuous ? old.path() : List.of(), 0xFFE9B4, t);
         }
         TARGETS.draw(mc, draw, forecast, scene, old, t, now, cfg);
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);

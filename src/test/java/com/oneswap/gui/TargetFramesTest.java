@@ -1,5 +1,6 @@
 package com.oneswap.gui;
 
+import com.oneswap.core.AimAssist;
 import com.oneswap.core.AimSolution;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.MaceWindow;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -16,6 +18,26 @@ class TargetFramesTest {
     private CombatScene.Mark mark(int uuid, double x) {
         return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, false, false, true, false,
                 false, false, false, new Vec3d(x, 0, 3), null);
+    }
+
+    @Test
+    void onlyTheCurrentAssistedMarkerGetsAGreenTriangle() {
+        var first = new UUID(0, 1);
+        var other = new UUID(0, 2);
+        for (var mode : AimAssist.Mode.values()) {
+            var focus = new AimAssist.Focus(mode, first, 12);
+            assertEquals(0xFF60FF87, TargetFrames.indicatorColor(0xFF425A, focus.matches(12, first)));
+            assertEquals(0xFFFF425A, TargetFrames.indicatorColor(0xFF425A, focus.matches(13, other)));
+            assertEquals(0xFFFFD65A, TargetFrames.indicatorColor(0xFFD65A, focus.matches(12, other)));
+        }
+    }
+
+    @Test
+    void cursorHitsIncludeTheWholeInnerSquareAtItsRenderedSize() {
+        assertTrue(TargetFrames.intersectsCursor(new AimProjection.Pixel(200, 100), 5, 400, 200));
+        assertTrue(TargetFrames.intersectsCursor(new AimProjection.Pixel(203.5f, 96.5f), 7, 401, 201));
+        assertFalse(TargetFrames.intersectsCursor(new AimProjection.Pixel(203.5f, 96.5f), 5, 401, 201));
+        assertFalse(TargetFrames.intersectsCursor(new AimProjection.Pixel(200, 105), 9, 400, 200));
     }
 
     @Test
@@ -109,7 +131,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, null, List.of(), Map.of(), null, null, Map.of(id, guide), null, true);
+        var old = new CombatScene(1, 1, null, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true);
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {

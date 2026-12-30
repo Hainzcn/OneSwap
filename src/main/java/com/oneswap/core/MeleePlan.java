@@ -6,7 +6,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
 
-/** 一次 doAttack 内的武器决策。只有原版实际调用 attackEntity 时才执行换槽。 */
+/** 单次实体攻击的武器决策。只有原版实际调用 attackEntity 时才执行换槽。 */
 public record MeleePlan(Action action, Entity target, int origin, WeaponKind source, int slot, int followUp) {
     public enum Action { VANILLA, CONSUMED, AXE, MACE }
 

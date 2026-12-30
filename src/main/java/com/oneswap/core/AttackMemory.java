@@ -44,13 +44,6 @@ public final class AttackMemory {
                 && Targeting.opponent(player, target)) INSTANCE.intent(target.getUuid(), player.age);
     }
 
-    public static void release(PlayerEntity player) {
-        var mc = MinecraftClient.getInstance();
-        if (player != mc.player || !player.isUsingItem() || !OneSwapConfig.get().hudActive()) return;
-        var shot = RangedShot.equipped(mc.player);
-        if (shot != null && shot.projectile().speed() > 0) rememberShot(mc);
-    }
-
     public static boolean chargedCrossbow(PlayerEntity player, Hand hand) {
         var mc = MinecraftClient.getInstance();
         if (player != mc.player || !player.getStackInHand(hand).isOf(Items.CROSSBOW)) return false;

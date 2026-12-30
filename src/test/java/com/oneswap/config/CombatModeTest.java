@@ -56,6 +56,28 @@ class CombatModeTest {
     }
 
     @Test
+    void assistRequiresExplicitConsentAndAVisibleHud() {
+        var cfg = OneSwapConfig.decode(JsonParser.parseString("{\"cheatsEnabled\":true}")).config();
+        assertFalse(cfg.aimAssist);
+        assertTrue(cfg.assistKeyRequired);
+        assertEquals(5, cfg.assistAngle);
+        for (int mask = 0; mask < 16; mask++) {
+            cfg.enabled = (mask & 1) != 0;
+            cfg.cheatsEnabled = (mask & 2) != 0;
+            cfg.hudEnabled = (mask & 4) != 0;
+            cfg.aimAssist = (mask & 8) != 0;
+            cfg.assistKeyRequired = true;
+            assertEquals(mask == 15, cfg.assistActive(true));
+            assertFalse(cfg.assistActive(false));
+            cfg.assistKeyRequired = false;
+            assertEquals(mask == 15, cfg.assistActive(false));
+            assertEquals(mask == 15, cfg.assistActive(true));
+        }
+        assertEquals(1, OneSwapConfig.decode(JsonParser.parseString("{\"assistAngle\":-5}")).config().assistAngle);
+        assertEquals(15, OneSwapConfig.decode(JsonParser.parseString("{\"assistAngle\":180}")).config().assistAngle);
+    }
+
+    @Test
     void changingModesDoesNotDestroyFeaturePreferences() {
         OneSwapConfig cfg = OneSwapConfig.defaults();
         assertNormal(cfg);
@@ -131,6 +153,7 @@ class CombatModeTest {
 
     private static void assertNormal(OneSwapConfig cfg) {
         assertFalse(cfg.cheatsActive());
+        assertFalse(cfg.assistActive(true));
         assertFalse(cfg.directionalLunge());
         assertFalse(cfg.resetLungeCharge());
         assertFalse(cfg.autoSlam());
