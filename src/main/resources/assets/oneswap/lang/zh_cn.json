@@ -196,6 +196,8 @@
   "oneswap.mark.added": "已标记敌方玩家 %s",
   "oneswap.mark.removed": "已取消标记 %s",
   "oneswap.mode.disabled": "OneSwap 已停用",
+  "oneswap.gui.aimSmoothing": "瞄点平滑强度",
+  "oneswap.gui.aimSmoothing.tip": "提高强度可减少微小抖动，跟随稍慢。设为 0 关闭一欧元滤波，保留帧间插值。",
   "oneswap.gui.aimHeat": "命中热区",
   "oneswap.gui.aimHeat.tip": "按目标走位、散度、遮挡和预计伤害着色。颜色表示相对收益。",
   "oneswap.gui.aimTrail": "未来出手虚线",

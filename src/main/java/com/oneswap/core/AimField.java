@@ -18,6 +18,7 @@ public final class AimField {
     private final double halfX;
     private final double halfY;
     private final float[] scores = new float[SIZE * SIZE];
+    private int occluded;
     private int best = MID * SIZE + MID;
 
     private AimField(Vec3d axis, double halfX, double halfY) {
@@ -30,6 +31,10 @@ public final class AimField {
 
     private static Vec3d rightOf(Vec3d axis) {
         return axis.horizontalLength() > 1e-6 ? new Vec3d(-axis.z, 0, axis.x).normalize() : new Vec3d(1, 0, 0);
+    }
+
+    boolean compatible(AimField old) {
+        return old != null && occluded == old.occluded && right.dotProduct(old.right) > 0.9;
     }
 
     public Vec3d axis() { return axis; }
@@ -188,6 +193,7 @@ public final class AimField {
                 int y0 = y * SIZE / cells, y1 = (y + 1) * SIZE / cells;
                 int peak = strongest(x0, y0, x1, y1);
                 if (scores[peak] > 0 && !clear.test(direction(peak % SIZE, peak / SIZE))) {
+                    occluded |= 1 << (y * cells + x);
                     for (int row = y0; row < y1; row++) {
                         Arrays.fill(scores, row * SIZE + x0, row * SIZE + x1, 0);
                     }

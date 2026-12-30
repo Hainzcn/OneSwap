@@ -5,7 +5,7 @@ import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
 
 /** 屏内使用原版投影。屏外沿准星到目标的方向裁到边缘，保留转向提示。 */
-record AimProjection(int x, int y, boolean edge) {
+record AimProjection(float x, float y, boolean edge) {
     record Pixel(float x, float y) {
     }
 
@@ -43,13 +43,13 @@ record AimProjection(int x, int y, boolean edge) {
         int cx = width / 2;
         int cy = height / 2;
         if (!behind && Math.abs(dx) < cx - 9 && Math.abs(dy) < cy - 9) {
-            return new AimProjection(cx + (int) Math.round(dx), cy + (int) Math.round(dy), false);
+            return new AimProjection((float) (cx + dx), (float) (cy + dy), false);
         }
         if (Math.abs(dx) + Math.abs(dy) < 1e-6) {
             dx = 1;
         }
         int margin = dy > 0 ? Math.min(52, cy / 2) : 16;
         double scale = Math.max(Math.abs(dx) / (cx - 16), Math.abs(dy) / (cy - margin));
-        return new AimProjection(cx + (int) Math.round(dx / scale), cy + (int) Math.round(dy / scale), true);
+        return new AimProjection((float) (cx + dx / scale), (float) (cy + dy / scale), true);
     }
 }

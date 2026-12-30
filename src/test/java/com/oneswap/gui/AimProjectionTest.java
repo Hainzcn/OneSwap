@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class AimProjectionTest {
     @Test
     void heatNeverNormalizesAnUnreliablePeakToRed() {
-        assertEquals(0, ForecastHud.color(0));
-        int low = ForecastHud.color(0.12), high = ForecastHud.color(0.9);
+        assertEquals(0, HeatTextures.color(0));
+        int low = HeatTextures.color(0.12), high = HeatTextures.color(0.9);
         assertTrue((low >>> 24) < (high >>> 24));
         assertTrue((low >> 8 & 255) > (high >> 8 & 255));
-        assertEquals(255, ForecastHud.color(1) >>> 24);
+        assertEquals(255, HeatTextures.color(1) >>> 24);
     }
 
     @Test

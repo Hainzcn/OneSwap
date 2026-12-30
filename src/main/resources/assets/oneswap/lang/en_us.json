@@ -196,6 +196,8 @@
   "oneswap.mark.added": "Marked %s as an enemy",
   "oneswap.mark.removed": "Unmarked %s",
   "oneswap.mode.disabled": "OneSwap disabled",
+  "oneswap.gui.aimSmoothing": "Aim smoothing",
+  "oneswap.gui.aimSmoothing.tip": "Higher values reduce jitter at the cost of some lag. Set to 0 to disable One Euro filtering and keep frame interpolation.",
   "oneswap.gui.aimHeat": "Aim heatmap",
   "oneswap.gui.aimHeat.tip": "Colors reflect motion, spread, obstructions and estimated damage.",
   "oneswap.gui.aimTrail": "Release forecast",

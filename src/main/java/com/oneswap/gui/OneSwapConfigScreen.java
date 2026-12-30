@@ -546,6 +546,8 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.pearlGuide, defaults.pearlGuide, v -> cfg.pearlGuide = v);
                 toggleRow("oneswap.gui.arrowGuide", "oneswap.gui.arrowGuide.tip",
                         cfg.arrowGuide, defaults.arrowGuide, v -> cfg.arrowGuide = v);
+                intSliderRow("oneswap.gui.aimSmoothing", "oneswap.gui.aimSmoothing.tip", "oneswap.unit.percent",
+                        cfg.aimSmoothing, defaults.aimSmoothing, 0, 100, 5, v -> cfg.aimSmoothing = v);
                 toggleRow("oneswap.gui.aimHeat", "oneswap.gui.aimHeat.tip",
                         cfg.aimHeat, defaults.aimHeat, v -> cfg.aimHeat = v);
                 toggleRow("oneswap.gui.aimTrail", "oneswap.gui.aimTrail.tip",

@@ -59,8 +59,14 @@ public record ArrowAim(int targetId, RangedShot.Weapon weapon, double charge, do
     }
 
     boolean blendsFrom(ArrowAim old) {
-        return old != null && old.targetId == targetId && old.weapon == weapon && !snap && old.field != null
-                && field != null && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
+        if (old == null || old.targetId != targetId || old.weapon != weapon) {
+            return false;
+        }
+        if (field == null || old.field == null) {
+            return field == old.field && !projectilePath.isEmpty() && !old.projectilePath.isEmpty();
+        }
+        return !snap && field.compatible(old.field)
+                && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
     }
 
     private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,

@@ -60,6 +60,9 @@ class AimFieldTest {
         assertTrue(partial.recommendation().x > 0);
         assertEquals(0, partial.at(partial.axis()));
         assertTrue(calls.get() <= 25 * 7);
+        var open = field(enemy, false, CLEAR);
+        assertFalse(partial.compatible(open));
+        assertFalse(preview(partial, 3, 1, false, false).blendsFrom(preview(open, 3, 1, false, false)));
     }
 
     private ArrowAim preview(AimField field, int id, double charge, boolean blocked, boolean snap) {

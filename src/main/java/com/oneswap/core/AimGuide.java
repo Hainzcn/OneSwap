@@ -4,6 +4,7 @@ import com.oneswap.config.LandingMode;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
@@ -17,11 +18,32 @@ public final class AimGuide {
     public record Area(Box bounds, int ticks, double confidence) {
     }
 
-    private static Area area;
-    private static AimField windField;
-    private static Marker marker;
-    private static ArrowAim ranged;
-    private static ArrowAim previous;
+    /** 一刻的完整显示结果。来源标识只在同类提示之间比较，不保留世界或实体引用。 */
+    public record Snapshot(Marker marker, Area area, ArrowAim shot, AimField heat, long source, boolean snap) {
+        public boolean blendsFrom(Snapshot old) {
+            if (old == null || snap) {
+                return false;
+            }
+            if (shot != null) {
+                return shot.blendsFrom(old.shot);
+            }
+            if (old.shot != null || old.source != source) {
+                return false;
+            }
+            if (area != null && old.area != null
+                    && area.bounds.getCenter().squaredDistanceTo(old.area.bounds.getCenter()) >= 4) {
+                return false;
+            }
+            if (marker == null || old.marker == null) {
+                return marker == null && old.marker == null && area != null && old.area != null;
+            }
+            return marker.kind == old.marker.kind && marker.direction.dotProduct(old.marker.direction) > 0.995
+                    && (heat == null || heat.compatible(old.heat));
+        }
+    }
+
+    private static Snapshot current;
+    private static Snapshot previous;
     private static PlayerEntity pinned;
     private static int previewTicks;
     private static int delay;
@@ -30,30 +52,11 @@ public final class AimGuide {
     private AimGuide() {
     }
 
-    public static AimField windField() {
-        return windField;
+    public static Snapshot current() {
+        return current;
     }
 
-    public static Area area() {
-        return area;
-    }
-
-    public static Marker current(float progress) {
-        if (ranged == null || ranged.field() == null) {
-            return marker;
-        }
-        Vec3d aim = ranged.field().recommendation();
-        if (previous != null) {
-            aim = previous.field().recommendation().lerp(aim, progress).normalize();
-        }
-        return new Marker(Kind.ARROW, aim, 0);
-    }
-
-    public static ArrowAim ranged() {
-        return ranged;
-    }
-
-    public static ArrowAim previous() {
+    public static Snapshot previous() {
         return previous;
     }
 
@@ -87,21 +90,26 @@ public final class AimGuide {
             reset();
             return;
         }
-        windField = null;
-        area = null;
-        marker = null;
+        Snapshot next = predict(mc, cfg);
+        previous = next != null && next.blendsFrom(current) ? current : null;
+        current = next;
+    }
+
+    private static Snapshot predict(MinecraftClient mc, OneSwapConfig cfg) {
         if (!cfg.pearlGuide || PearlCatch.getInstance().active()) {
             clearPreview();
         } else {
-            marker = pearlMarker(mc, cfg);
+            Snapshot pearl = pearlMarker(mc, cfg);
+            if (pearl != null) {
+                return pearl;
+            }
         }
-        ArrowAim next = marker == null && cfg.arrowGuide ? ArrowAim.predict(mc, cfg) : null;
-        previous = next != null && next.blendsFrom(ranged) ? ranged : null;
-        ranged = next;
-        if (ranged != null && ranged.field() != null) {
-            return;
+        ArrowAim shot = cfg.arrowGuide ? ArrowAim.predict(mc, cfg) : null;
+        if (shot != null && shot.field() != null) {
+            Marker marker = new Marker(Kind.ARROW, shot.field().recommendation(), 0);
+            return new Snapshot(marker, null, shot, shot.field(), shot.targetId(), false);
         }
-        if (marker == null && cfg.landingGuide && !cfg.autoLanding() && MaceWindow.current() != MaceWindow.Cue.READY) {
+        if (cfg.landingGuide && !cfg.autoLanding() && MaceWindow.current() != MaceWindow.Cue.READY) {
             LandingMode mode = cfg.landingMode == LandingMode.OFF ? LandingMode.WATER_FIRST : cfg.landingMode;
             LandingAssist.Rescue rescue = LandingAssist.predict(mc, mode);
             if (rescue != null) {
@@ -110,18 +118,18 @@ public final class AimGuide {
                     case WIND -> Kind.WIND;
                     case SNOW -> Kind.SNOW;
                 };
-                ranged = null;
-                marker = new Marker(kind, rescue.direction(), 0);
-                if (cfg.combatForecast) {
-                    var feet = rescue.landing().feet();
-                    double x = Math.floor(feet.x), z = Math.floor(feet.z);
-                    area = new Area(new Box(x, feet.y, z, x + 1, feet.y, z + 1), rescue.landing().tick(), 1);
-                }
+                var feet = rescue.landing().feet();
+                double x = Math.floor(feet.x), z = Math.floor(feet.z);
+                Area area = cfg.combatForecast ? new Area(new Box(x, feet.y, z, x + 1, feet.y, z + 1),
+                        rescue.landing().tick(), 1) : null;
+                return new Snapshot(new Marker(kind, rescue.direction(), 0), area, null, null,
+                        BlockPos.ofFloored(feet).asLong(), rescue.landing().tick() <= 1);
             }
         }
+        return shot == null ? MaceWindow.forecast() : new Snapshot(null, null, shot, null, shot.targetId(), false);
     }
 
-    private static Marker pearlMarker(MinecraftClient mc, OneSwapConfig cfg) {
+    private static Snapshot pearlMarker(MinecraftClient mc, OneSwapConfig cfg) {
         PearlTracker.Flight flight = PearlTracker.current();
         if (pinned != null && (cfg.cheatsActive() || !cfg.diagonalPearl || tracked != null && tracked != flight)) {
             clearPreview();
@@ -152,16 +160,17 @@ public final class AimGuide {
                 return null;
             }
             delay = plan.delay();
-            if (cfg.combatForecast) {
-                area = interceptArea(plan.intercept(), delay, forecast);
-            }
-            return new Marker(Kind.PEARL, plan.direction(), delay);
+            Area area = cfg.combatForecast ? interceptArea(plan.intercept(), delay, forecast) : null;
+            return new Snapshot(new Marker(Kind.PEARL, plan.direction(), delay), area, null, null,
+                    pinned.getId(), forecast.estimate().snap());
         }
         var window = pinned == null ? PearlBallistics.Window.manual() : PearlBallistics.Window.diagonal(delay - flight.elapsed());
         var charge = PearlAim.solve(mc, flight, target, window, true);
         if (charge == null) {
             return null;
         }
+        Area area = null;
+        AimField windField = null;
         if (cfg.combatForecast) {
             area = interceptArea(charge.intercept(), charge.waitTicks(), forecast);
             if (cfg.aimHeat && cfg.heatOpacity > 0) {
@@ -169,8 +178,10 @@ public final class AimGuide {
                         (a, b) -> ProjectilePath.clear(mc, a, b, flight.entity()));
             }
         }
-        return new Marker(charge.waitTicks() == 0 ? Kind.CHARGE : Kind.COUNTDOWN,
+        Marker marker = new Marker(charge.waitTicks() == 0 ? Kind.CHARGE : Kind.COUNTDOWN,
                 charge.intercept().direction(), charge.waitTicks());
+        return new Snapshot(marker, area, null, windField, flight.entity().getId(),
+                charge.waitTicks() == 0 || forecast != null && forecast.estimate().snap());
     }
 
     private static Area interceptArea(PearlBallistics.Intercept hit, int wait, TargetTrack.Forecast target) {
@@ -189,9 +200,6 @@ public final class AimGuide {
     public static void reset() {
         clearPreview();
         TargetTrack.clear();
-        previous = ranged = null;
-        windField = null;
-        area = null;
-        marker = null;
+        previous = current = null;
     }
 }

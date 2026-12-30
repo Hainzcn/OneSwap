@@ -45,6 +45,7 @@ public final class OneSwapConfig {
     public boolean projectileTrail = false;
     public boolean combatForecast = false;
     public int heatOpacity = 75;
+    public int aimSmoothing = 50;
     public boolean landingGuide = true;
     public boolean enemyMarks = true;
 
@@ -503,6 +504,7 @@ public final class OneSwapConfig {
         if (landingMode == null) {
             landingMode = LandingMode.OFF;
         }
+        aimSmoothing = Math.clamp(aimSmoothing, 0, 100);
         heatOpacity = Math.clamp(heatOpacity, 0, 100);
         landingMinFall = Math.clamp(landingMinFall, 4, 32);
         diagonalHeight = Math.clamp(diagonalHeight, 4, 24);

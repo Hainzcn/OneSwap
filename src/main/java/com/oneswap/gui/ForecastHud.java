@@ -6,11 +6,8 @@ import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
@@ -20,21 +17,18 @@ import static com.oneswap.core.AimField.SIZE;
 
 /** 只在同一目标的连续预测之间插值，所有坐标在当前帧重新投影。 */
 final class ForecastHud {
-    private static final Identifier HEAT = Identifier.of("oneswap", "dynamic/aim_heat");
-    private static NativeImageBackedTexture texture;
-    private static AimField uploaded;
-
+    private static final HeatTextures HEAT = new HeatTextures();
+    private final AimMotion.Frame frame;
     private final MinecraftClient mc;
     private final DrawContext draw;
     private final int width, height;
-    private final float progress;
 
-    ForecastHud(MinecraftClient mc, DrawContext draw, float progress) {
+    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame) {
         this.mc = mc;
         this.draw = draw;
         this.width = draw.getScaledWindowWidth();
         this.height = draw.getScaledWindowHeight();
-        this.progress = progress;
+        this.frame = frame;
     }
 
     private Pixel pixel(Vec3d direction) {
@@ -45,23 +39,25 @@ final class ForecastHud {
         return pixel(position.subtract(mc.gameRenderer.getCamera().getCameraPos()).normalize());
     }
 
-    void render(ArrowAim shot, AimGuide.Marker marker, OneSwapConfig cfg) {
-        ArrowAim old = AimGuide.previous();
-        AimField field = shot.field();
-        path(shot.targetPath(), 0x72DDFF);
-        path(shot.projectilePath(), 0xFFE9B4);
-        if (field != null) {
-            if (cfg.aimHeat && cfg.heatOpacity > 0) {
-                heat(field, old == null ? null : old.field(), cfg.heatOpacity);
-            }
-            Pixel from = pixel(marker.direction());
+    void render(OneSwapConfig cfg) {
+        var current = frame.current();
+        var previous = frame.previous();
+        if (cfg.aimHeat && cfg.heatOpacity > 0 && current.heat() != null) {
+            heat(current.heat(), previous == null ? null : previous.heat(), cfg.heatOpacity);
+        }
+        ArrowAim shot = current.shot();
+        if (shot == null) {
+            return;
+        }
+        ArrowAim old = previous == null ? null : previous.shot();
+        path(shot.targetPath(), old == null ? List.of() : old.targetPath(), 0x72DDFF);
+        path(shot.projectilePath(), old == null ? List.of() : old.projectilePath(), 0xFFE9B4);
+        if (shot.field() != null) {
+            Pixel from = pixel(frame.marker().direction());
             for (int i = 0; i < shot.releases().size(); i++) {
-                Vec3d next = shot.releases().get(i);
-                if (old != null && i < old.releases().size()) {
-                    next = old.releases().get(i).lerp(next, progress);
-                }
-                Pixel to = pixel(next);
-                int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * field.peak()));
+                Vec3d before = old != null && i < old.releases().size() ? old.releases().get(i) : null;
+                Pixel to = pixel(frame.direction(before, shot.releases().get(i)));
+                int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * shot.field().peak()));
                 segment(from, to, alpha << 24 | 0xFFDC87, true);
                 from = to;
             }
@@ -74,37 +70,13 @@ final class ForecastHud {
         }
     }
 
-    static int color(double score) {
-        if (score < 0.015) {
-            return 0;
-        }
-        int alpha = (int) Math.round(255 * Math.pow(score, 0.68));
-        int green = (int) Math.round(213 - 176 * Math.clamp((score - 0.12) / 0.68, 0, 1));
-        return alpha << 24 | 0xFF0028 | green << 8;
-    }
-
-    void heat(AimField field, AimField old, int opacity) {
-        Vec3d center = old == null ? field.axis() : old.axis().lerp(field.axis(), progress);
-        Vec3d right = old == null ? field.rightEdge() : old.rightEdge().lerp(field.rightEdge(), progress);
-        Vec3d top = old == null ? field.topEdge() : old.topEdge().lerp(field.topEdge(), progress);
+    private void heat(AimField field, AimField old, int opacity) {
+        Vec3d center = frame.direction(old == null ? null : old.axis(), field.axis());
+        Vec3d right = frame.direction(old == null ? null : old.rightEdge(), field.rightEdge());
+        Vec3d top = frame.direction(old == null ? null : old.topEdge(), field.topEdge());
         Pixel origin = pixel(center), r = pixel(right), u = pixel(top);
         if (origin == null || r == null || u == null) {
             return;
-        }
-        if (texture == null || texture.getImage() == null) {
-            texture = new NativeImageBackedTexture("OneSwap aim heat", SIZE, SIZE, false);
-            mc.getTextureManager().registerTexture(HEAT, texture);
-            uploaded = null;
-        }
-        if (uploaded != field) {
-            var image = texture.getImage();
-            for (int y = 0; y < SIZE; y++) {
-                for (int x = 0; x < SIZE; x++) {
-                    image.setColorArgb(x, SIZE - y - 1, color(field.score(x, y)));
-                }
-            }
-            texture.upload();
-            uploaded = field;
         }
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
@@ -113,8 +85,7 @@ final class ForecastHud {
         matrix.mul(new org.joml.Matrix3x2f((r.x() - origin.x()) * scale, (r.y() - origin.y()) * scale,
                 (origin.x() - u.x()) * scale, (origin.y() - u.y()) * scale, 0, 0));
         matrix.translate(-SIZE * 0.5F, -SIZE * 0.5F);
-        draw.drawTexture(RenderPipelines.GUI_TEXTURED, HEAT, 0, 0, 0, 0, SIZE, SIZE, SIZE, SIZE,
-                (opacity * 255 / 100) << 24 | 0xFFFFFF);
+        HEAT.draw(mc, draw, field, old, frame.progress(), opacity);
         matrix.popMatrix();
     }
 
@@ -139,10 +110,16 @@ final class ForecastHud {
         }
     }
 
-    private void path(List<Vec3d> path, int rgb) {
+    private void path(List<Vec3d> path, List<Vec3d> old, int rgb) {
         Pixel previous = null;
+        int shared = Math.min(old.size(), path.size());
+        boolean continuous = shared > 0 && old.get(shared - 1).squaredDistanceTo(path.get(shared - 1)) < 4;
         for (int i = 0; i < path.size(); i++) {
-            Pixel point = world(path.get(i));
+            Vec3d next = path.get(i);
+            if (continuous && i < shared && (i < shared - 1 || old.size() == path.size())) {
+                next = old.get(i).lerp(next, frame.progress());
+            }
+            Pixel point = world(next);
             int alpha = 205 - 135 * i / path.size();
             segment(previous, point, alpha << 24 | rgb, i == path.size() - 1);
             previous = point;
@@ -162,9 +139,13 @@ final class ForecastHud {
         matrix.pushMatrix();
         matrix.translate(from.x(), from.y());
         matrix.rotate((float) Math.atan2(dy, dx));
-        int step = Math.max(6, (int) length / 32);
-        for (int i = 0; i < length; i += step) {
-            draw.fill(i, 0, Math.min(Math.round(length), i + step / 2), 1, color);
+        float step = Math.max(6, length / 32);
+        for (float i = 0; i < length; i += step) {
+            matrix.pushMatrix();
+            matrix.translate(i, 0);
+            matrix.scale(Math.min(length - i, step * 0.5f), 1);
+            draw.fill(0, 0, 1, 1, color);
+            matrix.popMatrix();
         }
         if (node) {
             matrix.translate(length, 0);

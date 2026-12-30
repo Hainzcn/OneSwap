@@ -26,6 +26,9 @@ class CombatModeTest {
         assertFalse(cfg.aimStats || cfg.projectileTrail || cfg.targetTrail || cfg.combatForecast);
         assertEquals(100, cfg.heatOpacity);
         assertEquals(75, OneSwapConfig.defaults().heatOpacity);
+        assertEquals(50, cfg.aimSmoothing);
+        assertEquals(0, OneSwapConfig.decode(JsonParser.parseString("{\"aimSmoothing\":-10}")).config().aimSmoothing);
+        assertEquals(100, OneSwapConfig.decode(JsonParser.parseString("{\"aimSmoothing\":101}")).config().aimSmoothing);
         assertNormal(cfg);
     }
 

@@ -60,9 +60,9 @@ public final class MaceWindow {
 
     private static final Timeline timeline = new Timeline();
     private static Cue cue;
-    private static AimGuide.Area forecast;
+    private static AimGuide.Snapshot forecast;
 
-    public static AimGuide.Area forecast() {
+    static AimGuide.Snapshot forecast() {
         return forecast;
     }
 
@@ -121,7 +121,7 @@ public final class MaceWindow {
         return false;
     }
 
-    private static AimGuide.Area project(MinecraftClient mc, LivingEntity target) {
+    private static AimGuide.Snapshot project(MinecraftClient mc, LivingEntity target) {
         var player = mc.player;
         var track = TargetTrack.get(mc, target);
         double range = player.getEntityInteractionRange();
@@ -138,7 +138,8 @@ public final class MaceWindow {
             Box box = Box.of(track.center(t), track.width(), track.height(), track.width());
             if (box.squaredMagnitude(eye) <= range * range
                     && ProjectilePath.clear(mc, eye, box.getCenter(), target)) {
-                return new AimGuide.Area(box, t, 1 / (1 + track.spread(t)));
+                var area = new AimGuide.Area(box, t, 1 / (1 + track.spread(t)));
+                return new AimGuide.Snapshot(null, area, null, null, target.getId(), track.estimate().snap());
             }
             if (!player.isGliding()) {
                 velocity = LandingPhysics.nextVelocity(moved, player.getFinalGravity());

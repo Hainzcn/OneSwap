@@ -10,6 +10,7 @@ import net.minecraft.text.Text;
 
 /** HUD 只消费 tick 生成的状态，按原版缩放后的窗口坐标绘制。 */
 public final class CombatHud {
+    private static final AimMotion MOTION = new AimMotion();
     private static final int MINT = 0xFF74F7BC;
     private static final int GOLD = 0xFFFFD478;
     private static final int RED = 0xFFFF7474;
@@ -22,30 +23,28 @@ public final class CombatHud {
 
     public static void render(DrawContext draw, RenderTickCounter tick) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!OneSwapConfig.get().hudActive() || mc.options.hudHidden || mc.currentScreen != null
+        var cfg = OneSwapConfig.get();
+        if (!cfg.hudActive() || mc.options.hudHidden || mc.currentScreen != null
                 || mc.player == null || !mc.player.isAlive() || mc.player.isSpectator()
                 || mc.getCameraEntity() != mc.player) {
+            MOTION.reset();
             return;
         }
         int cx = draw.getScaledWindowWidth() / 2;
         int cy = draw.getScaledWindowHeight() / 2;
-        float progress = tick.getTickProgress(false);
-        AimGuide.Marker marker = AimGuide.current(progress);
-        var shot = AimGuide.ranged();
-        ForecastHud forecast = new ForecastHud(mc, draw, progress);
-        if (AimGuide.windField() != null) {
-            forecast.heat(AimGuide.windField(), null, OneSwapConfig.get().heatOpacity);
-        }
-        if (AimGuide.area() != null) {
-            forecast.area(AimGuide.area(), marker.kind() == AimGuide.Kind.PEARL ? VIOLET : BLUE);
-        } else if (MaceWindow.forecast() != null && marker == null) {
-            forecast.area(MaceWindow.forecast(), GOLD);
-        }
-        if (shot != null) {
-            forecast.render(shot, marker, OneSwapConfig.get());
-        }
-        if (marker != null) {
-            aim(draw, mc, marker);
+        var frame = MOTION.sample(AimGuide.current(), AimGuide.previous(), tick.getTickProgress(false),
+                cfg.aimSmoothing, System.nanoTime());
+        if (frame != null) {
+            var marker = frame.marker();
+            ForecastHud forecast = new ForecastHud(mc, draw, frame);
+            forecast.render(cfg);
+            if (frame.area() != null) {
+                int color = marker == null ? GOLD : marker.kind() == AimGuide.Kind.PEARL ? VIOLET : BLUE;
+                forecast.area(frame.area(), color);
+            }
+            if (marker != null) {
+                aim(draw, mc, marker);
+            }
         }
         MaceWindow.Cue cue = MaceWindow.current();
         if (cue != null) {
@@ -66,8 +65,8 @@ public final class CombatHud {
         if (point == null) {
             return;
         }
-        int x = point.x();
-        int y = point.y();
+        float x = point.x();
+        float y = point.y();
         Text label = switch (marker.kind()) {
             case PEARL -> Text.translatable("oneswap.hud.pearl");
             case CHARGE -> Text.translatable("oneswap.hud.wind");
@@ -92,8 +91,8 @@ public final class CombatHud {
             }
         }
         int textWidth = mc.textRenderer.getWidth(label);
-        int left = x + 12 + textWidth <= width - 5 ? x + 12 : x - 12 - textWidth;
-        int top = y - 4;
+        int left = Math.round(x + 12 + textWidth <= width - 5 ? x + 12 : x - 12 - textWidth);
+        int top = Math.round(y) - 4;
         if (left < width / 2 + 20 && left + textWidth > width / 2 - 20 && Math.abs(y - height / 2) < 40) {
             top = height / 2 - 24;
         }
@@ -101,10 +100,10 @@ public final class CombatHud {
         draw.drawTextWithShadow(mc.textRenderer, label, left, top, color);
     }
 
-    private static void diamond(DrawContext draw, int x, int y, int color) {
+    private static void diamond(DrawContext draw, float x, float y, int color) {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
-        matrix.translate(x + 0.5F, y + 0.5F);
+        matrix.translate(x, y);
         matrix.rotate((float) Math.PI / 4);
         for (int i = 0; i < 4; i++) {
             draw.fill(-5, -5, 5, -2, INK);
@@ -114,7 +113,7 @@ public final class CombatHud {
         matrix.popMatrix();
     }
 
-    private static void chevron(DrawContext draw, int x, int y, double angle, int color) {
+    private static void chevron(DrawContext draw, float x, float y, double angle, int color) {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(x, y);
