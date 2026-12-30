@@ -8,6 +8,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
+import java.util.List;
+
 /** 仅发布预测结果，不持有输入权限。V 的手动预览只在本次锁定和随后一颗珍珠内有效。 */
 public final class AimGuide {
     public enum Kind { PEARL, CHARGE, COUNTDOWN, ARROW, WATER, WIND, SNOW }
@@ -18,7 +20,7 @@ public final class AimGuide {
     public record Area(Box bounds, int ticks, double confidence) {
     }
 
-    /** 一刻的完整显示结果。来源标识只在同类提示之间比较，不保留世界或实体引用。 */
+    /** 主操作提示。来源标识只在同类提示之间比较，不保留世界或实体引用。 */
     public record Snapshot(Marker marker, Area area, ArrowAim shot, AimField heat, long source, boolean snap) {
         public boolean blendsFrom(Snapshot old) {
             if (old == null || snap) {
@@ -34,16 +36,17 @@ public final class AimGuide {
                     && area.bounds.getCenter().squaredDistanceTo(old.area.bounds.getCenter()) >= 4) {
                 return false;
             }
-            if (marker == null || old.marker == null) {
-                return marker == null && old.marker == null && area != null && old.area != null;
-            }
             return marker.kind == old.marker.kind && marker.direction.dotProduct(old.marker.direction) > 0.995
                     && (heat == null || heat.compatible(old.heat));
         }
     }
 
-    private static Snapshot current;
-    private static Snapshot previous;
+    private static CombatScene current;
+    private static CombatScene previous;
+    private static long session;
+    private static final AimFocus focus = new AimFocus();
+    private static final SecondaryAim secondary = new SecondaryAim();
+    private static HudBudget budget = new HudBudget();
     private static PlayerEntity pinned;
     private static int previewTicks;
     private static int delay;
@@ -52,11 +55,11 @@ public final class AimGuide {
     private AimGuide() {
     }
 
-    public static Snapshot current() {
+    public static CombatScene current() {
         return current;
     }
 
-    public static Snapshot previous() {
+    public static CombatScene previous() {
         return previous;
     }
 
@@ -66,7 +69,7 @@ public final class AimGuide {
             return;
         }
         if (pinned != null) {
-            reset();
+            clearPreview();
             return;
         }
         pinned = Targeting.acquire(mc, 60, 18);
@@ -77,39 +80,54 @@ public final class AimGuide {
         previewTicks = 80;
     }
 
-    public static void beginTick(MinecraftClient mc) {
-        if (mc.player != null) {
-            TargetTrack.begin(mc.player.age);
-        }
-    }
-
     public static void tick(MinecraftClient mc) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.hudActive() || mc.player == null || mc.world == null || mc.currentScreen != null
-                || mc.player.isSpectator() || !mc.player.isAlive()) {
-            reset();
+        if (!CombatScene.active(mc)) {
+            if (current != null || pinned != null) reset();
             return;
         }
-        Snapshot next = predict(mc, cfg);
-        previous = next != null && next.blendsFrom(current) ? current : null;
-        current = next;
+        long start = System.nanoTime();
+        var cfg = OneSwapConfig.get();
+        TargetTrack.begin(mc.player.age);
+        var candidates = TargetScan.collect(mc, cfg, current, focus.current(), budget.ordinary());
+        var mace = MaceWindow.evaluate(mc, cfg, candidates);
+        Snapshot pearl = null;
+        if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
+            pearl = pearlMarker(mc, cfg);
+        } else {
+            clearPreview();
+        }
+        RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
+        ArrowAim arrow = null;
+        TargetScan.Candidate main = null;
+        TargetTrack.Forecast forecast = null;
+        List<TargetScan.Candidate> others = List.of();
+        if (pearl == null && shot != null && shot.projectile().speed() > 0) {
+            ArrowAim last = current == null || current.prompt() == null ? null : current.prompt().shot();
+            main = focus.select(candidates, mc.player.getEyePos(), mc.player.getRotationVector(), last);
+            if (main != null) {
+                forecast = TargetTrack.get(mc, main.entity());
+                arrow = ArrowAim.predict(mc, cfg, shot, main.entity(), forecast);
+            }
+            if (cfg.targetTrail) others = focus.secondary(candidates, secondary, budget.secondary());
+        } else {
+            focus.choose(null, null);
+        }
+        var trace = shot == null ? ProjectilePath.Trace.EMPTY
+                : ProjectilePath.trace(mc, shot.projectile(), cfg.projectileTrail,
+                        main == null ? null : main.entity(), forecast);
+        var leads = secondary.update(mc, shot, others);
+        Snapshot prompt = pearl != null ? pearl : primary(mc, cfg, arrow, mace.cue());
+        previous = current;
+        current = CombatScene.publish(mc, session, prompt, candidates, mace, trace, leads, budget.lines());
+        budget.record(System.nanoTime() - start);
     }
 
-    private static Snapshot predict(MinecraftClient mc, OneSwapConfig cfg) {
-        if (!cfg.pearlGuide || PearlCatch.getInstance().active()) {
-            clearPreview();
-        } else {
-            Snapshot pearl = pearlMarker(mc, cfg);
-            if (pearl != null) {
-                return pearl;
-            }
-        }
-        ArrowAim shot = cfg.arrowGuide ? ArrowAim.predict(mc, cfg) : null;
-        if (shot != null && shot.field() != null) {
+    private static Snapshot primary(MinecraftClient mc, OneSwapConfig cfg, ArrowAim shot, MaceWindow.Cue cue) {
+        if (shot != null) {
             Marker marker = new Marker(Kind.ARROW, shot.field().recommendation(), 0);
-            return new Snapshot(marker, null, shot, shot.field(), shot.targetId(), false);
+            return new Snapshot(marker, null, shot, shot.field(), 0, false);
         }
-        if (cfg.landingGuide && !cfg.autoLanding() && MaceWindow.current() != MaceWindow.Cue.READY) {
+        if (cfg.landingGuide && !cfg.autoLanding() && cue != MaceWindow.Cue.READY) {
             LandingMode mode = cfg.landingMode == LandingMode.OFF ? LandingMode.WATER_FIRST : cfg.landingMode;
             LandingAssist.Rescue rescue = LandingAssist.predict(mc, mode);
             if (rescue != null) {
@@ -126,7 +144,7 @@ public final class AimGuide {
                         BlockPos.ofFloored(feet).asLong(), rescue.landing().tick() <= 1);
             }
         }
-        return shot == null ? MaceWindow.forecast() : new Snapshot(null, null, shot, null, shot.targetId(), false);
+        return null;
     }
 
     private static Snapshot pearlMarker(MinecraftClient mc, OneSwapConfig cfg) {
@@ -199,6 +217,11 @@ public final class AimGuide {
 
     public static void reset() {
         clearPreview();
+        session++;
+        focus.choose(null, null);
+        secondary.clear();
+        budget = new HudBudget();
+        MaceWindow.reset();
         TargetTrack.clear();
         previous = current = null;
     }

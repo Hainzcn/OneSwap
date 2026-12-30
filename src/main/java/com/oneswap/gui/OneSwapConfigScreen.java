@@ -412,6 +412,8 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.enabled", cfg.enabled, defaults.enabled, v -> cfg.enabled = v);
                 toggleRow("oneswap.gui.cheatsEnabled", "oneswap.gui.cheatsEnabled.tip",
                         cfg.cheatsEnabled, defaults.cheatsEnabled, v -> cfg.cheatsEnabled = v);
+                toggleRow("oneswap.gui.redThroughWalls", "oneswap.gui.redThroughWalls.tip",
+                        cfg.redThroughWalls, defaults.redThroughWalls, v -> cfg.redThroughWalls = v);
                 toggleRow("oneswap.gui.jitterEnabled", "oneswap.gui.jitterEnabled.tip",
                         cfg.jitterEnabled, defaults.jitterEnabled, v -> cfg.jitterEnabled = v);
                 intSliderRow("oneswap.gui.utilityDelay", "oneswap.gui.utilityDelay.tip",
@@ -552,8 +554,10 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.aimHeat, defaults.aimHeat, v -> cfg.aimHeat = v);
                 toggleRow("oneswap.gui.aimTrail", "oneswap.gui.aimTrail.tip",
                         cfg.aimTrail, defaults.aimTrail, v -> cfg.aimTrail = v);
-                toggleRow("oneswap.gui.releaseRing", "oneswap.gui.releaseRing.tip",
-                        cfg.releaseRing, defaults.releaseRing, v -> cfg.releaseRing = v);
+                intSliderRow("oneswap.gui.aimWidth", "oneswap.gui.aimWidth.tip", "oneswap.unit.pixels",
+                        cfg.aimWidth, defaults.aimWidth, 4, 24, 1, v -> cfg.aimWidth = v);
+                intSliderRow("oneswap.gui.aimThickness", "oneswap.gui.aimThickness.tip", "oneswap.unit.pixels",
+                        cfg.aimThickness, defaults.aimThickness, 1, 3, 1, v -> cfg.aimThickness = v);
                 toggleRow("oneswap.gui.aimStats", "oneswap.gui.aimStats.tip",
                         cfg.aimStats, defaults.aimStats, v -> cfg.aimStats = v);
                 toggleRow("oneswap.gui.targetTrail", "oneswap.gui.targetTrail.tip",

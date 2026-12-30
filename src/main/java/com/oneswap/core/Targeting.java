@@ -8,10 +8,11 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 
-/** 在本地可见玩家中按准星夹角选择，排除旁观者、队友与被遮挡的目标。 */
+/** 提供客户端视线、碰撞箱角度和位移查询。珍珠锁定只接受可见的非队友玩家。 */
 final class Targeting {
     private Targeting() {
     }
@@ -47,9 +48,7 @@ final class Targeting {
         if (hit == null) {
             return null;
         }
-        RaycastContext path = new RaycastContext(eye, hit.getPos(), RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, player);
-        return mc.world.raycast(path).getType() == HitResult.Type.MISS ? hit.getEntity() : null;
+        return open(mc, eye, hit.getPos()) ? hit.getEntity() : null;
     }
 
     static boolean opponent(PlayerEntity observer, Entity target) {
@@ -76,5 +75,49 @@ final class Targeting {
     static Vec3d lead(PlayerEntity target) {
         Vec3d motion = movement(target);
         return motion.horizontalLengthSquared() <= 1 ? motion : Vec3d.ZERO;
+    }
+
+    static boolean open(MinecraftClient mc, Vec3d eye, Vec3d point) {
+        return mc.world.raycast(new RaycastContext(eye, point, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, mc.player)).getType() == HitResult.Type.MISS;
+    }
+
+    /** 整身轮廓没有深度裁剪。用分段包围盒保守覆盖从眼位到整个目标的视锥。 */
+    static boolean unobstructed(MinecraftClient mc, Entity e) {
+        Vec3d eye = mc.player.getEyePos();
+        Box box = e.getBoundingBox();
+        int count = (int) Math.ceil(eye.distanceTo(box.getCenter()) / 2);
+        Box before = new Box(eye, eye);
+        for (int i = 1; i <= count; i++) {
+            double f = (double) i / count;
+            Box next = new Box(eye.lerp(box.getMinPos(), f), eye.lerp(box.getMaxPos(), f));
+            if (mc.world.getBlockCollisions(mc.player, before.union(next)).iterator().hasNext()) return false;
+            before = next;
+        }
+        return true;
+    }
+
+    /** 射线未入箱时，最大方向余弦在十二条棱的端点或驻点。 */
+    static double angle(Vec3d eye, Vec3d look, Box box) {
+        if (box.contains(eye) || box.raycast(eye, eye.add(look.multiply(128))).isPresent()) return 0;
+        double best = -1;
+        for (int i = 0; i < 8; i++) {
+            double x = ((i & 1) == 0 ? box.minX : box.maxX) - eye.x;
+            double y = ((i & 2) == 0 ? box.minY : box.maxY) - eye.y;
+            double z = ((i & 4) == 0 ? box.minZ : box.maxZ) - eye.z;
+            double dot = x * look.x + y * look.y + z * look.z;
+            double length = x * x + y * y + z * z;
+            if (length < 1e-14) return 0;
+            best = Math.max(best, dot / Math.sqrt(length));
+            if ((i & 1) == 0) best = Math.max(best, edge(dot, length, look.x, x, box.getLengthX()));
+            if ((i & 2) == 0) best = Math.max(best, edge(dot, length, look.y, y, box.getLengthY()));
+            if ((i & 4) == 0) best = Math.max(best, edge(dot, length, look.z, z, box.getLengthZ()));
+        }
+        return Math.toDegrees(Math.acos(Math.clamp(best, -1, 1)));
+    }
+
+    private static double edge(double dot, double length, double axis, double start, double size) {
+        double t = (axis * length - start * dot) / (dot - start * axis);
+        return t > 0 && t < size ? (dot + t * axis) / Math.sqrt(length + t * (2 * start + t)) : -1;
     }
 }

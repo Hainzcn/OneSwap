@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 public final class AimField {
     public static final int SIZE = 65;
     private static final int MID = SIZE / 2;
+    private static final int CELLS = 5;
     private final Vec3d axis;
     private final Vec3d right;
     private final Vec3d up;
@@ -19,6 +20,7 @@ public final class AimField {
     private final double halfY;
     private final float[] scores = new float[SIZE * SIZE];
     private int occluded;
+    private double radius;
     private int best = MID * SIZE + MID;
 
     private AimField(Vec3d axis, double halfX, double halfY) {
@@ -33,13 +35,32 @@ public final class AimField {
         return axis.horizontalLength() > 1e-6 ? new Vec3d(-axis.z, 0, axis.x).normalize() : new Vec3d(1, 0, 0);
     }
 
+    public boolean sameMask(AimField old) {
+        return old != null && occluded == old.occluded;
+    }
+
     boolean compatible(AimField old) {
-        return old != null && occluded == old.occluded && right.dotProduct(old.right) > 0.9;
+        return sameMask(old) && right.dotProduct(old.right) > 0.9;
+    }
+
+    boolean continuousDraw(AimField old) {
+        // 边缘分区可能随弓的仰角变化触地。两个推荐点所在分区必须在前后两刻都畅通。
+        int peaks = peakCell() | old.peakCell();
+        return right.dotProduct(old.right) > 0.9 && ((occluded | old.occluded) & peaks) == 0;
+    }
+
+    private int peakCell() {
+        int row = best / SIZE * CELLS / SIZE;
+        int column = best % SIZE * CELLS / SIZE;
+        return 1 << (row * CELLS + column);
     }
 
     public Vec3d axis() { return axis; }
     public Vec3d rightEdge() { return axis.add(right.multiply(halfX)); }
     public Vec3d topEdge() { return axis.add(up.multiply(halfY)); }
+    public double radius() { return radius; }
+    public Vec3d radiusRight() { return recommendation().add(right.multiply(radius)); }
+    public Vec3d radiusUp() { return recommendation().add(up.multiply(radius)); }
     public float peak() { return scores[best]; }
     public float score(int x, int y) { return scores[y * SIZE + x]; }
 
@@ -81,8 +102,7 @@ public final class AimField {
         double sx = Math.hypot(scatter, target.spread(t));
         double sy = Math.hypot(scatter, Math.hypot(target.spread(t) * axis.y,
                 (target.airborne() ? 0.065 : 0.007) * t * up.y));
-        int tick = (int) t;
-        Vec3d arrival = target.center(tick).lerp(target.center(tick + 1), t - tick);
+        Vec3d arrival = target.centerAt(t);
         Vec3d travel = arrival.subtract(target.center(0)).multiply(1, 0, 1);
         double turn = target.estimate().maneuver();
         double change = Math.min(0.62, (turn * 0.65 + 0.004 * t) * Math.min(1, travel.length()));
@@ -104,6 +124,7 @@ public final class AimField {
         field.accumulate(modes, width, height, sx, sy, rx, ry);
         field.weight(shot, hit, blocking);
         field.mask(direction -> arrow.clear(new ArrowBallistics.Solution(direction, t), clear));
+        field.radius = field.inscribedRadius();
         return field;
     }
 
@@ -186,14 +207,13 @@ public final class AimField {
 
     /** 每个分区沿本区收益峰值检测遮挡。无法确认通路时不发布推荐点。 */
     private void mask(Predicate<Vec3d> clear) {
-        int cells = 5;
-        for (int y = 0; y < cells; y++) {
-            for (int x = 0; x < cells; x++) {
-                int x0 = x * SIZE / cells, x1 = (x + 1) * SIZE / cells;
-                int y0 = y * SIZE / cells, y1 = (y + 1) * SIZE / cells;
+        for (int y = 0; y < CELLS; y++) {
+            for (int x = 0; x < CELLS; x++) {
+                int x0 = x * SIZE / CELLS, x1 = (x + 1) * SIZE / CELLS;
+                int y0 = y * SIZE / CELLS, y1 = (y + 1) * SIZE / CELLS;
                 int peak = strongest(x0, y0, x1, y1);
                 if (scores[peak] > 0 && !clear.test(direction(peak % SIZE, peak / SIZE))) {
-                    occluded |= 1 << (y * cells + x);
+                    occluded |= 1 << (y * CELLS + x);
                     for (int row = y0; row < y1; row++) {
                         Arrays.fill(scores, row * SIZE + x0, row * SIZE + x1, 0);
                     }
@@ -201,6 +221,25 @@ public final class AimField {
             }
         }
         best = strongest(0, 0, SIZE, SIZE);
+    }
+
+    /** 到最近低分格的曼哈顿距离界定内接菱形，遮挡和分离峰之间的低谷都视为边界。 */
+    private double inscribedRadius() {
+        if (peak() <= 0) return 0;
+        int x0 = best % SIZE, y0 = best / SIZE;
+        double dx = halfX / MID, dy = halfY / MID;
+        double limit = Math.min((MID - Math.abs(x0 - MID)) * dx, (MID - Math.abs(y0 - MID)) * dy);
+        double threshold = peak() * 0.85;
+        for (int y = 0; y < SIZE; y++) {
+            double v = Math.max(0, Math.abs(y - y0) - 0.5) * dy;
+            if (v >= limit) continue;
+            for (int x = 0; x < SIZE; x++) {
+                if (score(x, y) < threshold) {
+                    limit = Math.min(limit, v + Math.max(0, Math.abs(x - x0) - 0.5) * dx);
+                }
+            }
+        }
+        return limit / Math.sqrt(1 + Math.pow((x0 - MID) * dx, 2) + Math.pow((y0 - MID) * dy, 2));
     }
 
     private int strongest(int x0, int y0, int x1, int y1) {

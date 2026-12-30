@@ -2,18 +2,17 @@ package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimGuide;
+import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.GlideFirework;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
-import com.oneswap.core.MaceWindow;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlTracker;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
-import com.oneswap.core.ThreatTracker;
 import com.oneswap.core.ThrowController;
 import com.oneswap.core.TotemRefill;
 import com.oneswap.gui.CombatHud;
@@ -171,11 +170,12 @@ public final class OneSwapClient implements ClientModInitializer {
         GlideFirework.getInstance().reset();
         ThrowController.reset();
         EnemyMarks.reset();
-        MaceWindow.reset();
+        AimGuide.reset();
+        CombatHud.reset();
         TotemRefill.reset();
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
-        ThreatTracker.reset();
+        DamageLedger.reset();
     }
 
     private void syncSession(MinecraftClient mc) {
@@ -213,9 +213,7 @@ public final class OneSwapClient implements ClientModInitializer {
         ReturnScheduler.poll(mc);
         TotemRefill.tick(mc, totemPress.pressed());
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
-        ThreatTracker.onClientTick(mc);
-        AimGuide.beginTick(mc);
-        MaceWindow.tick(mc);
+        DamageLedger.onClientTick(mc);
         AimGuide.tick(mc);
     }
 

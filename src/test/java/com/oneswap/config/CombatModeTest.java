@@ -22,7 +22,16 @@ class CombatModeTest {
     @Test
     void oldProfileGetsReadOnlyDefaultsAndOpacityIsBounded() {
         var cfg = OneSwapConfig.decode(JsonParser.parseString("{\"heatOpacity\":120}")).config();
-        assertTrue(cfg.aimHeat && cfg.aimTrail && cfg.releaseRing);
+        assertFalse(cfg.aimHeat);
+        assertTrue(cfg.aimTrail);
+        assertEquals(10, cfg.aimWidth);
+        assertEquals(1, cfg.aimThickness);
+        var saved = OneSwapConfig.decode(JsonParser.parseString("""
+                {"aimHeat":true,"aimWidth":25,"aimThickness":-2}
+                """)).config();
+        assertTrue(saved.aimHeat);
+        assertEquals(24, saved.aimWidth);
+        assertEquals(1, saved.aimThickness);
         assertFalse(cfg.aimStats || cfg.projectileTrail || cfg.targetTrail || cfg.combatForecast);
         assertEquals(100, cfg.heatOpacity);
         assertEquals(75, OneSwapConfig.defaults().heatOpacity);

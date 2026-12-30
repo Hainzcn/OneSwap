@@ -62,28 +62,98 @@ class AimFieldTest {
         assertTrue(calls.get() <= 25 * 7);
         var open = field(enemy, false, CLEAR);
         assertFalse(partial.compatible(open));
-        assertFalse(preview(partial, 3, 1, false, false).blendsFrom(preview(open, 3, 1, false, false)));
+        assertFalse(preview(partial, 3, 1, false).blendsFrom(preview(open, 3, 1, false)));
     }
 
-    private ArrowAim preview(AimField field, int id, double charge, boolean blocked, boolean snap) {
-        return new ArrowAim(id, RangedShot.Weapon.BOW, charge, 6, field, snap, blocked,
-                List.of(), List.of(), List.of());
+    private ArrowAim preview(AimField field, int id, double charge, boolean snap) {
+        return new ArrowAim(id, new java.util.UUID(0, id), RangedShot.Weapon.BOW, charge, 6, field, snap, null,
+                Vec3d.ZERO, List.of(), List.of());
+    }
+
+    private ArrowAim drawing(int ticks, double distance, BiPredicate<Vec3d, Vec3d> clear) {
+        var bow = new RangedShot(RangedShot.Weapon.BOW, ticks, 0, new Vec3d(0, 0.62, 0), Vec3d.ZERO);
+        var enemy = target(distance, 0, 0);
+        var solution = bow.projectile().solve(enemy::center);
+        if (solution == null) {
+            return null;
+        }
+        var field = AimField.compute(bow, enemy, solution, false, clear);
+        return new ArrowAim(3, new java.util.UUID(0, 3), bow.weapon(), bow.charge(), solution.ticks(), field, false,
+                ArrowAim.nextDrawAxis(bow, enemy), enemy.centerAt(solution.ticks()), List.of(), List.of());
     }
 
     @Test
-    void releaseRequiresChargeOpenPathAndStrongLocalScore() {
+    void earlyDrawKeepsContinuousAimThroughLargePitchChanges() {
+        int largeSteps = 0;
+        for (int distance : new int[] {3, 5, 10, 15, 20, 30, 40, 60, 80, 96}) {
+            ArrowAim old = null;
+            for (int tick = 1; tick <= 20; tick++) {
+                var now = drawing(tick, distance, CLEAR);
+                if (old != null) {
+                    assertNotNull(now);
+                    double dot = old.field().recommendation().dotProduct(now.field().recommendation());
+                    if (dot < 0.995) {
+                        largeSteps++;
+                    }
+                    assertTrue(now.blendsFrom(old), "distance=" + distance + ", tick=" + tick);
+                }
+                old = now;
+            }
+            assertNotNull(old);
+            assertNull(old.nextDrawAxis());
+        }
+        assertTrue(largeSteps >= 5);
+    }
+
+    @Test
+    void drawingOnFlatGround() {
+        for (int distance : new int[] {3, 5, 10, 15, 20, 30, 40, 60, 80, 96}) {
+            ArrowAim old = null;
+            for (int tick = 3; tick <= 20; tick++) {
+                var now = drawing(tick, distance, (a, b) -> b.y > -0.9);
+                if (old != null) {
+                    assertTrue(now.blendsFrom(old), "distance=" + distance + ", tick=" + tick);
+                }
+                old = now;
+            }
+        }
+    }
+
+    @Test
+    void drawCompensationDoesNotBridgeNewShotsOrObstructions() {
+        var early = drawing(9, 20, CLEAR);
+        var later = drawing(10, 20, CLEAR);
+        assertTrue(later.blendsFrom(early));
+        assertFalse(early.blendsFrom(later));
+        var edge = drawing(10, 20, (a, b) -> b.x >= 0);
+        assertFalse(edge.field().sameMask(early.field()));
+        assertTrue(edge.blendsFrom(early));
+        var blocked = drawing(10, 20, (a, b) -> b.z < 5 || b.x > 0.01);
+        assertTrue(blocked.field().peak() > 0);
+        assertEquals(0, blocked.field().at(blocked.field().axis()));
+        assertFalse(blocked.blendsFrom(early));
+        assertFalse(drawing(10, 5, CLEAR).blendsFrom(early));
+        var trident = new RangedShot(RangedShot.Weapon.TRIDENT, 5, 0, Vec3d.ZERO, Vec3d.ZERO);
+        assertNull(ArrowAim.nextDrawAxis(trident, target(20, 0, 0)));
+    }
+
+    @Test
+    void recommendationRetainsIdentityAndUsesConnectedHighScores() {
         var bright = field(target(18, 0, 0), false, CLEAR);
-        var aim = bright.recommendation();
-        var ready = preview(bright, 5, 1, false, false);
-        assertEquals(ArrowAim.Cue.RELEASE, ready.cue(aim));
-        assertEquals(ArrowAim.Cue.READY, ready.cue(aim.negate()));
-        assertEquals(ArrowAim.Cue.DRAW, preview(bright, 5, 0.8, false, false).cue(aim));
-        assertEquals(ArrowAim.Cue.BLOCKED, preview(bright, 5, 1, true, false).cue(aim));
-        var dim = field(target(18, 0, 0), true, CLEAR);
-        assertEquals(ArrowAim.Cue.UNCERTAIN, preview(dim, 5, 1, false, false).cue(dim.recommendation()));
-        assertTrue(ready.blendsFrom(preview(bright, 5, 1, false, false)));
-        assertFalse(ready.blendsFrom(preview(bright, 7, 1, false, false)));
-        assertFalse(preview(bright, 5, 1, false, true).blendsFrom(ready));
+        var distant = field(target(80, 0, 0), false, CLEAR);
+        assertTrue(distant.radius() > 0 && distant.radius() < bright.radius());
+        var partial = field(target(18, 0, 0), false, (a, b) -> b.z < 8 || b.x > 0.01);
+        assertTrue(partial.radius() < bright.radius());
+        for (var area : List.of(bright, distant, partial)) {
+            for (int i = 0; i <= 40; i++) {
+                Vec3d point = area.radiusRight().lerp(area.radiusUp(), i / 40.0);
+                assertTrue(area.at(point.lerp(area.recommendation(), 0.01)) >= area.peak() * 0.85);
+            }
+        }
+        var ready = preview(bright, 5, 1, false);
+        assertTrue(ready.blendsFrom(preview(bright, 5, 1, false)));
+        assertFalse(ready.blendsFrom(preview(bright, 7, 1, false)));
+        assertFalse(preview(bright, 5, 1, true).blendsFrom(ready));
     }
 
     @Test
@@ -139,5 +209,58 @@ class AimFieldTest {
         assertEquals(8, BOW.damage(3));
         assertTrue(BOW.damage(3) > BOW.damage(2));
         assertEquals(8, trident.damage(1));
+    }
+
+    @Test
+    void trajectoryEndsExactlyAtFractionalInterceptBeyondPreview() {
+        var enemy = target(60, 0.13, 0);
+        double time = BOW.projectile().solve(enemy::center).ticks();
+        assertTrue(time > 10);
+        var path = ArrowAim.movement(enemy, time, p -> true);
+        assertEquals(enemy.centerAt(time), path.getLast());
+        assertTrue(ArrowAim.movement(enemy, time, p -> p.x < 1).isEmpty());
+        var secondary = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity(), CLEAR);
+        assertEquals(0, secondary.distanceTo(path.getLast()), 1e-6);
+        assertNull(SecondaryAim.predict(BOW.projectile(), enemy.center(0), Vec3d.ZERO, (a, b) -> false));
+    }
+
+    @Test
+    void leadingKeepsFocusAndExtraPredictionsUseOnlyCenterPaths() {
+        var enemy = target(30, 0.15, 0);
+        var shot = BOW.projectile().solve(enemy::center);
+        var rays = new AtomicInteger();
+        var field = AimField.compute(BOW, enemy, shot, false, (a, b) -> {
+            rays.incrementAndGet();
+            return true;
+        });
+        assertTrue(rays.get() > 0 && rays.get() <= 25 * Math.ceil(shot.ticks()));
+        var last = preview(field, 4, 1, false);
+        var focus = new AimFocus();
+        focus.choose(last.target(), null);
+        var held = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
+                30, 32, true, false, false);
+        assertSame(held, focus.select(List.of(held), Vec3d.ZERO, field.recommendation(), last));
+        assertNull(focus.select(List.of(held), Vec3d.ZERO, field.recommendation().negate(), last));
+        for (int count : new int[] {0, 3, 7}) {
+            var calls = new AtomicInteger();
+            for (int i = 0; i < count; i++) {
+                assertNotNull(SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity(),
+                        (a, b) -> { calls.incrementAndGet(); return true; }));
+            }
+            assertEquals(count * Math.ceil(shot.ticks()), calls.get());
+            System.out.printf("targets=%d primarySegments=%d secondarySegments=%d%n",
+                    count + 1, rays.get(), calls.get());
+        }
+    }
+
+    @Test
+    void secondaryCacheIsStaggeredAndExpiresAfterOneTick() {
+        var saved = new SecondaryAim.Estimate(Vec3d.ZERO, Vec3d.ZERO, Vec3d.ZERO, 4, 3, BOW.weapon());
+        assertTrue(saved.reusable(5, 0, Vec3d.ZERO, BOW));
+        assertFalse(saved.reusable(5, 1, Vec3d.ZERO, BOW));
+        assertFalse(saved.reusable(7, 0, Vec3d.ZERO, BOW));
+        assertFalse(saved.reusable(5, 0, new Vec3d(5, 0, 0), BOW));
+        var crossbow = new RangedShot(RangedShot.Weapon.CROSSBOW, 0, 0, Vec3d.ZERO, Vec3d.ZERO);
+        assertFalse(saved.reusable(5, 0, Vec3d.ZERO, crossbow));
     }
 }

@@ -16,9 +16,27 @@ class AimMotionTest {
         return new Snapshot(new Marker(kind, direction, 3), null, null, null, source, snap);
     }
 
-    private static Snapshot mace(double x, int id) {
+    private static Snapshot intercept(double x, int id) {
         var area = new Area(Box.of(new Vec3d(x, 68, 10), 0.6, 1.8, 0.6), 4, 0.8);
-        return new Snapshot(null, area, null, null, id, false);
+        return new Snapshot(new Marker(Kind.PEARL, new Vec3d(0, 0, 1), 0), area, null, null, id, false);
+    }
+
+    @Test
+    void bowFadesFromFirstValidSolutionToFullDraw() {
+        for (double first : new double[] {0.1, 0.4, 0.85, 0.96}) {
+            assertEquals(0.2f, AimMotion.drawOpacity(first, first));
+            float last = 0;
+            for (int i = 0; i <= 100; i++) {
+                double charge = first + (1 - first) * i / 100.0;
+                float opacity = AimMotion.drawOpacity(first, charge);
+                assertTrue(opacity > last && opacity <= 1);
+                last = opacity;
+            }
+            assertEquals(1, last);
+        }
+        assertEquals(1, AimMotion.drawOpacity(1, 1));
+        var nonBow = new AimMotion().sample(point(Kind.PEARL, 1, 0, false), null, 0, 50, 0);
+        assertEquals(0xC0101520, nonBow.tint(0xC0101520));
     }
 
     @Test
@@ -147,13 +165,13 @@ class AimMotionTest {
     }
 
     @Test
-    void maceUsesWorldUnitsAndRetainsBoxDimensions() {
+    void interceptUsesWorldUnitsAndRetainsBoxDimensions() {
         var motion = new AimMotion();
-        var from = mace(3000000, 6);
-        var to = mace(3000000.2, 6);
+        var from = intercept(3000000, 6);
+        var to = intercept(3000000.2, 6);
         assertTrue(to.blendsFrom(from));
-        assertFalse(to.blendsFrom(mace(3000000, 5)));
-        assertFalse(to.blendsFrom(mace(3000010, 6)));
+        assertFalse(to.blendsFrom(intercept(3000000, 5)));
+        assertFalse(to.blendsFrom(intercept(3000010, 6)));
         motion.sample(from, null, 0, 50, 0);
         var mid = motion.sample(to, from, 0.5f, 50, 25_000_000L);
         assertEquals(3000000.1, mid.area().bounds().getCenter().x, 0.025001);

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ThreatTrackerTest {
     @Test
     void hostileThresholdIsStrictAndRenewalDoesNotKeepPreviousDamage() {
-        var suspect = new ThreatTracker.Suspect();
+        var suspect = new DamageLedger.Suspect();
         suspect.record(1, 5);
         assertFalse(suspect.hostile(1));
         suspect.record(2, 0.5F);
@@ -21,7 +21,7 @@ class ThreatTrackerTest {
 
     @Test
     void damageOutsideTheWindowDoesNotAccumulate() {
-        var suspect = new ThreatTracker.Suspect();
+        var suspect = new DamageLedger.Suspect();
         suspect.record(10, 3);
         suspect.record(1211, 3);
         assertFalse(suspect.hostile(1211));

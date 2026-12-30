@@ -3,70 +3,62 @@ package com.oneswap.core;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
-/** 预测只在逻辑刻访问世界。出手虚线保存发射方向，其余两条路径保存世界坐标。 */
-public record ArrowAim(int targetId, RangedShot.Weapon weapon, double charge, double flight, AimField field,
-                       boolean snap, boolean blocked,
-                       List<Vec3d> releases, List<Vec3d> targetPath, List<Vec3d> projectilePath) {
-    public enum Cue { DRAW, READY, RELEASE, UNCERTAIN, BLOCKED }
-
-    public Cue cue(Vec3d look) {
-        if (blocked) {
-            return Cue.BLOCKED;
-        }
-        if (field != null && field.peak() < 0.4) {
-            return Cue.UNCERTAIN;
-        }
-        if (charge < 1) {
-            return Cue.DRAW;
-        }
-        return field != null && field.at(look) >= Math.max(0.4, field.peak() * 0.85)
-                ? Cue.RELEASE : Cue.READY;
+/** 预测只在逻辑刻访问世界。出手虚线保存发射方向，目标轨迹保存世界坐标。 */
+public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, double charge, double flight, AimField field,
+                       boolean snap, Vec3d nextDrawAxis, Vec3d impact,
+                       List<Vec3d> releases, List<Vec3d> targetPath) {
+    static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity,
+                            TargetTrack.Forecast target) {
+        ArrowBallistics arrow = shot.projectile();
+        var solution = arrow.solve(target::center);
+        if (solution == null) return null;
+        var clear = ProjectilePath.ranged(mc, entity);
+        boolean blocking = entity.isBlocking() && entity.getRotationVector().dotProduct(solution.direction()) < 0;
+        AimField field = AimField.compute(shot, target, solution, blocking, clear);
+        if (field.peak() <= 0) return null;
+        List<Vec3d> releases = cfg.aimTrail ? releases(mc, shot, target, clear) : List.of();
+        List<Vec3d> movement = cfg.targetTrail ? movement(target, solution.ticks(),
+                b -> Targeting.open(mc, mc.player.getEyePos(), b)) : List.of();
+        return new ArrowAim(entity.getId(), entity.getUuid(), shot.weapon(), shot.charge(), solution.ticks(), field,
+                target.estimate().snap(), nextDrawAxis(shot, target), target.centerAt(solution.ticks()), releases, movement);
     }
 
-    static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg) {
-        RangedShot shot = RangedShot.equipped(mc.player);
-        if (shot == null) {
+    public boolean bow() {
+        return weapon == RangedShot.Weapon.BOW;
+    }
+
+    /** 固定射手、目标轨迹和继承速度，只估计下一刻蓄力增加导致的轴向变化。 */
+    static Vec3d nextDrawAxis(RangedShot shot, TargetTrack.Forecast target) {
+        if (shot.weapon() != RangedShot.Weapon.BOW || shot.charge() >= 1) {
             return null;
         }
-        ArrowBallistics arrow = shot.projectile();
-        PlayerEntity player = Targeting.acquire(mc, 96, 22);
-        Vec3d look = mc.player.getRotationVector();
-        List<Vec3d> trace = cfg.projectileTrail && arrow.speed() > 0 ? trace(mc, arrow, look) : List.of();
-        int id = player == null ? -1 : player.getId();
-        var target = player == null ? null : TargetTrack.get(mc, player);
-        var solution = target == null ? null : arrow.solve(target::center);
-        if (solution == null) {
-            return new ArrowAim(id, shot.weapon(), shot.charge(), 0, null, true, false,
-                    List.of(), List.of(), trace);
-        }
-        var clear = ProjectilePath.ranged(mc, player);
-        boolean blocking = player.isBlocking() && player.getRotationVector().dotProduct(solution.direction()) < 0;
-        AimField field = AimField.compute(shot, target, solution, blocking, clear);
-        boolean noPath = field.peak() <= 0;
-        boolean blocked = noPath || !arrow.clear(new ArrowBallistics.Solution(look, solution.ticks()), clear);
-        List<Vec3d> releases = cfg.aimTrail && !noPath ? releases(mc, shot, target, clear) : List.of();
-        List<Vec3d> movement = cfg.targetTrail ? movement(mc, target, clear) : List.of();
-        return new ArrowAim(id, shot.weapon(), shot.charge(), solution.ticks(), noPath ? null : field,
-                target.estimate().snap(), blocked, releases, movement, trace);
+        var next = new RangedShot(shot.weapon(), shot.ticks() + 1, shot.power(), shot.origin(), shot.carry());
+        var solution = next.projectile().solve(target::center);
+        return solution == null ? null : solution.direction();
     }
 
     boolean blendsFrom(ArrowAim old) {
-        if (old == null || old.targetId != targetId || old.weapon != weapon) {
+        if (old == null || entityId != old.entityId || !old.target.equals(target) || old.weapon != weapon) {
             return false;
         }
-        if (field == null || old.field == null) {
-            return field == old.field && !projectilePath.isEmpty() && !old.projectilePath.isEmpty();
+        if (snap || bow() && charge < old.charge) {
+            return false;
         }
-        return !snap && field.compatible(old.field)
-                && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
+        if (charge > old.charge && old.nextDrawAxis != null) {
+            // 近距离蓄力时，伤害取整也可能改变最高分格。用弹道轴识别连续蓄力。
+            return field.continuousDraw(old.field) && old.nextDrawAxis.dotProduct(field.axis()) > 0.995;
+        }
+        return field.compatible(old.field) && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
     }
 
     private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,
@@ -100,40 +92,16 @@ public record ArrowAim(int targetId, RangedShot.Weapon weapon, double charge, do
         return result != null && arrow.clear(result, clear) ? result : null;
     }
 
-    private static List<Vec3d> movement(MinecraftClient mc, TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> clear) {
+    static List<Vec3d> movement(TargetTrack.Forecast target, double ticks, Predicate<Vec3d> visible) {
         var path = new ArrayList<Vec3d>();
-        for (int i = 0; i <= TargetTrack.PREVIEW_TICKS; i += 2) {
+        for (int i = 0; i < ticks; i += 2) {
             Vec3d next = target.center(i);
-            if (!clear.test(mc.player.getEyePos(), next)) {
-                break;
-            }
+            if (!visible.test(next)) return List.of();
             path.add(next);
         }
-        return List.copyOf(path);
-    }
-
-    private static List<Vec3d> trace(MinecraftClient mc, ArrowBallistics arrow, Vec3d look) {
-        List<Vec3d> path = new ArrayList<>();
-        Vec3d velocity = arrow.carry().add(look.multiply(arrow.speed()));
-        Vec3d from = arrow.origin();
-        for (int i = 1; i <= ArrowBallistics.MAX_TICKS; i++) {
-            Vec3d to = from.add(velocity);
-            if (!ProjectilePath.clear(mc, from, to, null)) {
-                for (int j = 0; j < 8; j++) {
-                    Vec3d mid = from.lerp(to, 0.5);
-                    if (ProjectilePath.clear(mc, from, mid, null)) {
-                        from = mid;
-                    } else {
-                        to = mid;
-                    }
-                }
-                path.add(from);
-                break;
-            }
-            path.add(to);
-            from = to;
-            velocity = ArrowBallistics.nextVelocity(velocity);
-        }
+        Vec3d impact = target.centerAt(ticks);
+        if (!visible.test(impact)) return List.of();
+        path.add(impact);
         return List.copyOf(path);
     }
 }

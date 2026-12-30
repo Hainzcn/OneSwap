@@ -24,6 +24,11 @@ final class TargetTrack {
             return feet[time].add(0, height / 2, 0);
         }
 
+        Vec3d centerAt(double time) {
+            int t = (int) time;
+            return center(t).lerp(center(t + 1), time - t);
+        }
+
         double spread(double ticks) {
             double turn = estimate.maneuver();
             double drift = (0.003 + turn * 0.008) * ticks * Math.sqrt(ticks);

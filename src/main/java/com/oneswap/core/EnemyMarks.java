@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -63,22 +62,9 @@ public final class EnemyMarks {
         return cfg.hudActive() && cfg.enemyMarks && book.contains(player.getUuid());
     }
 
-    private static boolean available(MinecraftClient mc) {
-        return mc.world != null && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()
-                && mc.currentScreen == null && !mc.options.hudHidden && mc.getCameraEntity() == mc.player;
-    }
-
-    public static boolean highlight(Entity entity) {
-        if (!(entity instanceof PlayerEntity target) || !preferred(target)) {
-            return false;
-        }
-        MinecraftClient mc = MinecraftClient.getInstance();
-        return available(mc) && Targeting.visible(mc, target, 96);
-    }
-
     public static void press(MinecraftClient mc) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.hudActive() || !cfg.enemyMarks || !available(mc) || !mc.mouse.isCursorLocked()
+        if (!cfg.enemyMarks || !CombatScene.active(mc) || !mc.mouse.isCursorLocked()
                 || !(Targeting.lookAt(mc, 64) instanceof PlayerEntity target) || !Targeting.visible(mc, target, 64)) {
             book.press(null, 0);
             return;

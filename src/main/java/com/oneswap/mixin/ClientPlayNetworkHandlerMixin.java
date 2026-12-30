@@ -1,6 +1,6 @@
 package com.oneswap.mixin;
 
-import com.oneswap.core.ThreatTracker;
+import com.oneswap.core.DamageLedger;
 import com.oneswap.core.TotemRefill;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
@@ -26,6 +26,6 @@ public class ClientPlayNetworkHandlerMixin {
     // 原版先切到客户端线程，再处理伤害包。RETURN 只观察实际处理的那一次。
     @Inject(method = "onEntityDamage", at = @At("RETURN"))
     private void oneswap$captureEntityDamage(EntityDamageS2CPacket packet, CallbackInfo ci) {
-        ThreatTracker.onDamagePacket(MinecraftClient.getInstance(), packet.entityId(), packet.sourceCauseId());
+        DamageLedger.onDamagePacket(MinecraftClient.getInstance(), packet.entityId(), packet.sourceCauseId());
     }
 }

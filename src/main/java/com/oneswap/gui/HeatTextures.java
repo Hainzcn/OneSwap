@@ -33,7 +33,7 @@ final class HeatTextures {
         return PALETTE[(int) Math.round(Math.clamp(score, 0, 1) * (PALETTE.length - 1))];
     }
 
-    void draw(MinecraftClient mc, DrawContext draw, AimField field, AimField previous, float t, int opacity) {
+    void draw(MinecraftClient mc, DrawContext draw, AimField field, AimField previous, float t, float opacity) {
         if (front.field != field) {
             Slot swap = back;
             back = front;
@@ -44,7 +44,7 @@ final class HeatTextures {
             overlap = overlap(back.pixels, front.pixels);
         }
         float alpha = opacity / 100f;
-        if (previous != null && back.field == previous && back.valid() && t < 1 && overlap >= 0) {
+        if (field.sameMask(previous) && back.field == previous && back.valid() && t < 1 && overlap >= 0) {
             float weight = t * alpha;
             back.draw(draw, previousOpacity(alpha, t, overlap));
             front.draw(draw, weight);

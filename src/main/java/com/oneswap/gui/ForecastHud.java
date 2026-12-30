@@ -35,42 +35,42 @@ final class ForecastHud {
         return AimProjection.pixel(mc.gameRenderer, direction, width, height);
     }
 
-    private Pixel world(Vec3d position) {
+    Pixel world(Vec3d position) {
         return pixel(position.subtract(mc.gameRenderer.getCamera().getCameraPos()).normalize());
+    }
+
+    boolean blendsPrimary() {
+        return frame != null && frame.previous() != null;
     }
 
     void render(OneSwapConfig cfg) {
         var current = frame.current();
         var previous = frame.previous();
         if (cfg.aimHeat && cfg.heatOpacity > 0 && current.heat() != null) {
-            heat(current.heat(), previous == null ? null : previous.heat(), cfg.heatOpacity);
+            heat(current.heat(), previous == null ? null : previous.heat(), cfg.heatOpacity * frame.opacity());
         }
         ArrowAim shot = current.shot();
         if (shot == null) {
             return;
         }
         ArrowAim old = previous == null ? null : previous.shot();
-        path(shot.targetPath(), old == null ? List.of() : old.targetPath(), 0x72DDFF);
-        path(shot.projectilePath(), old == null ? List.of() : old.projectilePath(), 0xFFE9B4);
-        if (shot.field() != null) {
-            Pixel from = pixel(frame.marker().direction());
-            for (int i = 0; i < shot.releases().size(); i++) {
-                Vec3d before = old != null && i < old.releases().size() ? old.releases().get(i) : null;
-                Pixel to = pixel(frame.direction(before, shot.releases().get(i)));
-                int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * shot.field().peak()));
-                segment(from, to, alpha << 24 | 0xFFDC87, true);
-                from = to;
-            }
-            if (cfg.aimStats) {
-                stats(shot);
-            }
+        if (cfg.targetTrail) {
+            path(shot.targetPath(), old == null ? List.of() : old.targetPath(), 0x72DDFF, frame.progress());
         }
-        if (cfg.releaseRing) {
-            ring(shot);
+        Pixel from = pixel(frame.marker().direction());
+        for (int i = 0; i < shot.releases().size(); i++) {
+            Vec3d before = old != null && i < old.releases().size() ? old.releases().get(i) : null;
+            Pixel to = pixel(frame.direction(before, shot.releases().get(i)));
+            int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * shot.field().peak()));
+            segment(from, to, frame.tint(alpha << 24 | 0xFFDC87), true);
+            from = to;
+        }
+        if (cfg.aimStats) {
+            stats(shot);
         }
     }
 
-    private void heat(AimField field, AimField old, int opacity) {
+    private void heat(AimField field, AimField old, float opacity) {
         Vec3d center = frame.direction(old == null ? null : old.axis(), field.axis());
         Vec3d right = frame.direction(old == null ? null : old.rightEdge(), field.rightEdge());
         Vec3d top = frame.direction(old == null ? null : old.topEdge(), field.topEdge());
@@ -110,14 +110,16 @@ final class ForecastHud {
         }
     }
 
-    private void path(List<Vec3d> path, List<Vec3d> old, int rgb) {
+    void path(List<Vec3d> path, List<Vec3d> old, int rgb, float progress) {
         Pixel previous = null;
         int shared = Math.min(old.size(), path.size());
         boolean continuous = shared > 0 && old.get(shared - 1).squaredDistanceTo(path.get(shared - 1)) < 4;
         for (int i = 0; i < path.size(); i++) {
             Vec3d next = path.get(i);
-            if (continuous && i < shared && (i < shared - 1 || old.size() == path.size())) {
-                next = old.get(i).lerp(next, frame.progress());
+            if (i == path.size() - 1 && !old.isEmpty() && old.getLast().squaredDistanceTo(next) < 4) {
+                next = old.getLast().lerp(next, progress);
+            } else if (continuous && i < shared - 1) {
+                next = old.get(i).lerp(next, progress);
             }
             Pixel point = world(next);
             int alpha = 205 - 135 * i / path.size();
@@ -126,7 +128,7 @@ final class ForecastHud {
         }
     }
 
-    private void segment(Pixel from, Pixel to, int color, boolean node) {
+    void segment(Pixel from, Pixel to, int color, boolean node) {
         if (from == null || to == null) {
             return;
         }
@@ -164,27 +166,5 @@ final class ForecastHud {
         }
         var time = Text.translatable("oneswap.hud.flight", String.format(Locale.ROOT, "%.2f", shot.flight() / 20));
         draw.drawCenteredTextWithShadow(mc.textRenderer, time, cx, y + 4, 0xFFE9F3FE);
-    }
-
-    private void ring(ArrowAim shot) {
-        var cue = shot.cue(mc.player.getRotationVector());
-        int color = switch (cue) {
-            case DRAW -> 0xFFF0F6FF;
-            case READY -> 0xFFFFB653;
-            case RELEASE -> 0xFF6DFFC8;
-            case UNCERTAIN -> 0xFFFFDE69;
-            case BLOCKED -> 0xFFFF6565;
-        };
-        int radius = cue == ArrowAim.Cue.RELEASE ? 10 : 12;
-        var matrix = draw.getMatrices();
-        matrix.pushMatrix();
-        matrix.translate(width / 2, height / 2);
-        for (int i = 0; i < 24; i++) {
-            if (cue != ArrowAim.Cue.UNCERTAIN || i % 2 == 0) {
-                draw.fill(-1, -radius, 1, -radius + 1, i < shot.charge() * 24 ? color : 0x80465160);
-            }
-            matrix.rotate((float) Math.PI / 12);
-        }
-        matrix.popMatrix();
     }
 }

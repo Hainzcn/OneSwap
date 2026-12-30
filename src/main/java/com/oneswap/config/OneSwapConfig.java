@@ -37,9 +37,11 @@ public final class OneSwapConfig {
     public boolean maceGuide = true;
     public boolean pearlGuide = true;
     public boolean arrowGuide = true;
-    public boolean aimHeat = true;
+    public boolean aimHeat = false;
     public boolean aimTrail = true;
-    public boolean releaseRing = true;
+    public int aimWidth = 10;
+    public int aimThickness = 1;
+    public boolean redThroughWalls = false;
     public boolean aimStats = false;
     public boolean targetTrail = false;
     public boolean projectileTrail = false;
@@ -51,6 +53,10 @@ public final class OneSwapConfig {
 
     public boolean hudActive() {
         return enabled && hudEnabled;
+    }
+
+    public boolean showHiddenEnemies() {
+        return hudActive() && cheatsActive() && redThroughWalls;
     }
 
     public boolean jitterEnabled = true;
@@ -396,7 +402,7 @@ public final class OneSwapConfig {
     /** 群怪判定的阈值：半径内敌对生物数达到这个值就算身处怪群。 */
     public int crowdThreshold = 2;
 
-    /** 仅用于围攻判断，与战斗提示的手动标记互相独立。 */
+    /** 围攻判断与 HUD 共用玩家伤害记录，手动标记不计入围攻。 */
     public boolean hostilePlayerTracking = false;
 
     /** 换槽时中断正在使用的物品（拉弓、举盾），避免动作卡住。 */
@@ -504,6 +510,8 @@ public final class OneSwapConfig {
         if (landingMode == null) {
             landingMode = LandingMode.OFF;
         }
+        aimWidth = Math.clamp(aimWidth, 4, 24);
+        aimThickness = Math.clamp(aimThickness, 1, 3);
         aimSmoothing = Math.clamp(aimSmoothing, 0, 100);
         heatOpacity = Math.clamp(heatOpacity, 0, 100);
         landingMinFall = Math.clamp(landingMinFall, 4, 32);

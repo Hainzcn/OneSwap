@@ -74,7 +74,6 @@ public final class ThrowController {
     public static void reset() {
         PearlCatch.getInstance().reset();
         PearlTracker.reset();
-        AimGuide.reset();
         LandingAssist.reset();
         HotbarUse.reset();
     }

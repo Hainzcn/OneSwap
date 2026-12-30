@@ -1,5 +1,6 @@
 package com.oneswap.gui;
 
+import com.oneswap.core.AimField;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
@@ -34,6 +35,17 @@ record AimProjection(float x, float y, boolean edge) {
             return null;
         }
         return new Pixel((float) (width / 2 + pos.x), (float) (height / 2 + pos.y));
+    }
+
+    static float diameter(GameRenderer renderer, AimField field, int width, int height) {
+        var center = pixel(renderer, field.recommendation(), width, height);
+        var right = pixel(renderer, field.radiusRight(), width, height);
+        var up = pixel(renderer, field.radiusUp(), width, height);
+        if (center == null || right == null || up == null) return 0;
+        float x = right.x - center.x, y = right.y - center.y;
+        float u = up.x - center.x, v = up.y - center.y;
+        float norm = Math.max(Math.abs(v) + Math.abs(y), Math.abs(x) + Math.abs(u));
+        return norm > 0 ? 2 * Math.abs(x * v - u * y) / norm : 0;
     }
 
     static AimProjection place(double dx, double dy, boolean behind, int width, int height) {
