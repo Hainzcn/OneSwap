@@ -35,6 +35,7 @@ public final class OneSwapConfig {
     public boolean cheatsEnabled = false;
     public boolean hudEnabled = true;
     public boolean maceGuide = true;
+    public int maceLeadMs = 200;
     public boolean pearlGuide = true;
     public boolean arrowGuide = true;
     public boolean aimHeat = false;
@@ -519,6 +520,7 @@ public final class OneSwapConfig {
         }
         secondaryCount = Math.clamp(secondaryCount, 0, 7);
         markerView = Math.clamp(markerView, 30, 100);
+        maceLeadMs = Math.clamp(maceLeadMs, 0, 500);
         aimWidth = Math.clamp(aimWidth, 4, 24);
         aimThickness = Math.clamp(aimThickness, 1, 3);
         aimSmoothing = Math.clamp(aimSmoothing, 0, 100);

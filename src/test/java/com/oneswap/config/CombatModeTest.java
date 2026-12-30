@@ -29,6 +29,9 @@ class CombatModeTest {
         assertTrue(cfg.targetLock);
         assertEquals(3, cfg.secondaryCount);
         assertEquals(85, cfg.markerView);
+        assertEquals(200, cfg.maceLeadMs);
+        assertEquals(0, OneSwapConfig.decode(JsonParser.parseString("{\"maceLeadMs\":-1}")).config().maceLeadMs);
+        assertEquals(500, OneSwapConfig.decode(JsonParser.parseString("{\"maceLeadMs\":510}")).config().maceLeadMs);
         assertEquals(30, OneSwapConfig.decode(JsonParser.parseString("{\"markerView\":-1}")).config().markerView);
         assertEquals(100, OneSwapConfig.decode(JsonParser.parseString("{\"markerView\":120}")).config().markerView);
         assertEquals(0, OneSwapConfig.decode(JsonParser.parseString("{\"secondaryCount\":-1}")).config().secondaryCount);

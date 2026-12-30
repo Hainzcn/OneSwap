@@ -21,7 +21,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
                        boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
-                       Double arrival, MaceWindow.Cue timing) {
+                       MaceWindow.Timing timing) {
         public boolean shown(OneSwapConfig cfg) {
             return visible || red && cfg.showHiddenEnemies();
         }
@@ -30,7 +30,14 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
             return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!red || !mc.player.isTeammate(e));
         }
 
-        int priority() { return primary ? 0 : hover ? 1 : red ? 2 : 3; }
+        int priority(UUID lock) {
+            if (timing != null && timing.actual()) return 0;
+            if (visible && uuid.equals(lock)) return 1;
+            if (timing != null && Double.isFinite(timing.enter())) return 2;
+            if (primary) return 3;
+            if (hover) return 4;
+            return red ? 5 : 6;
+        }
     }
 
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
@@ -61,11 +68,13 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
             };
             var mark = new Mark(e.getId(), a.id(), rgb, a.red(), player, a.visible(), full, a.hovered(),
                     a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
-                    primary, point, mace.windows().get(a.id()), a.actual() ? mace.cue() : null);
+                    primary, point, mace.windows().get(a.id()));
             list.add(mark);
             byId.put(e.getId(), mark);
         }
-        list.sort(Comparator.comparingInt(a -> a.uuid.equals(lock) && a.visible ? -1 : a.priority()));
+        list.sort(Comparator.comparingInt((Mark a) -> a.priority(lock))
+                .thenComparingDouble(a -> a.timing == null ? Double.POSITIVE_INFINITY : a.timing.enter())
+                .thenComparingInt(a -> a.red ? 0 : 1));
         return new CombatScene(session, mc.player.age, prompt, mace.cue(), List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, lock, lines);
     }

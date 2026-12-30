@@ -2,6 +2,7 @@ package com.oneswap.gui;
 
 import com.oneswap.core.AimSolution;
 import com.oneswap.core.CombatScene;
+import com.oneswap.core.MaceWindow;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TargetFramesTest {
     private CombatScene.Mark mark(int uuid, double x) {
         return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, false, false, true, false,
-                false, false, false, new Vec3d(x, 0, 3), null, null);
+                false, false, false, new Vec3d(x, 0, 3), null);
     }
 
     @Test
@@ -38,19 +39,57 @@ class TargetFramesTest {
     }
 
     @Test
-    void cornersCloseAtOnePixelGapAndNeverInvert() {
-        assertEquals(32, TargetFrames.outerSize(7, Double.POSITIVE_INFINITY));
-        assertEquals(24, TargetFrames.outerSize(7, 6));
-        assertEquals(17, TargetFrames.outerSize(7, 3));
-        assertEquals(11, TargetFrames.outerSize(5, 1));
-        for (int inner = 5; inner <= 7; inner++) {
-            assertEquals(inner + 4, TargetFrames.outerSize(inner, 0));
-            float size = inner + 4;
-            for (int i = 1; i <= 100; i++) {
-                float next = TargetFrames.outerSize(inner, i * 0.1);
-                assertTrue(next >= size);
-                size = next;
+    void meleeTriggersImmediatelyAtAnyHoverStateAndKeepsIdentityOpacity() {
+        for (float size : new float[] {5, 6, 7, 9}) {
+            for (boolean hover : new boolean[] {false, true}) {
+                assertEquals(9, TargetFrames.innerSize(size, hover, true, 0));
+                assertEquals(9, TargetFrames.innerSize(size, hover, true, 1));
             }
+        }
+        assertEquals(153, TargetFrames.opacity(9, false));
+        assertEquals(255, TargetFrames.opacity(9, true));
+        assertEquals(7, TargetFrames.innerSize(9, true, false, 1));
+        assertEquals(5, TargetFrames.innerSize(9, false, false, 1));
+        assertEquals(6, TargetFrames.innerSize(5, true, false, 0.5f));
+        assertEquals(77, TargetFrames.opacity(5, false));
+    }
+
+    @Test
+    void meleeStaysOnTheBodyEvenWhenARangedPredictionExists() {
+        var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, false, false, true, false,
+                false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 4, false, false, false, 0));
+        assertNull(TargetFrames.prediction(target, mark(1, 4), 0.5f));
+    }
+
+    @Test
+    void cornersConvergeUntilTheSignalAndCloseFlushOnThatFrame() {
+        assertEquals(32, TargetFrames.outerSize(1));
+        assertEquals(21.5, TargetFrames.outerSize(0.5));
+        float inner = TargetFrames.innerSize(5, false, true, 0);
+        float size = TargetFrames.outerSize(0);
+        assertEquals(inner + 2, size);
+        for (int i = 1; i <= 100; i++) {
+            float next = TargetFrames.outerSize(i * 0.01);
+            assertEquals(0.21, next - size, 1e-5);
+            size = next;
+        }
+        for (boolean shield : new boolean[] {false, true}) {
+            var timing = new MaceWindow.Timing(4.5, 4, shield, false, false, 0.05);
+            assertFalse(timing.signal(0.25f));
+            assertTrue(TargetFrames.outerSize(timing.opening(0.25f)) > inner + 2);
+            assertTrue(timing.signal(0.5f));
+            assertFalse(timing.inRange());
+            assertEquals(inner + 2, TargetFrames.outerSize(timing.opening(0.5f)));
+        }
+    }
+
+    @Test
+    void glideRequiresDetachingBeforeEitherSmashColorAppears() {
+        for (boolean shield : new boolean[] {false, true}) {
+            var diving = new MaceWindow.Timing(4, 4, shield, false, true, 0);
+            var released = new MaceWindow.Timing(3, 4, shield, false, false, 0);
+            assertEquals(0xFF85D5FF, TargetFrames.signalColor(diving));
+            assertEquals(shield ? 0xFFFFD65A : 0xFF60FF87, TargetFrames.signalColor(released));
         }
     }
 

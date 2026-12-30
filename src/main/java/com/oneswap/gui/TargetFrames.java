@@ -17,6 +17,11 @@ import java.util.UUID;
 
 /** 方框按显示优先级占用屏幕位置。悬停动画不延长触发和就绪状态。 */
 final class TargetFrames {
+    private static final float BASE = 5;
+    private static final float HOVER = 7;
+    private static final float MELEE = 9;
+    private static final float CLOSED = MELEE + 2;
+
     private final Map<UUID, Float> animation = new HashMap<>();
     private final LongOpenHashSet occupied = new LongOpenHashSet();
     private final Set<UUID> active = new HashSet<>();
@@ -51,38 +56,36 @@ final class TargetFrames {
             Vec3d point = cfg.targetTrail && cfg.arrowGuide ? prediction(mark, prior, progress) : null;
             var pixel = hud.world(point == null ? center : point);
             boolean locked = mark.visible() && mark.uuid().equals(scene.lock());
-            int range = locked || mark.primary() || mark.hover() ? 100 : cfg.markerView;
+            int range = locked || mark.primary() || mark.hover() || mark.timing() != null ? 100 : cfg.markerView;
             if (!inside(pixel, draw.getScaledWindowWidth(), draw.getScaledWindowHeight(), range) || !occupy(pixel)) continue;
             if (point != null && !mark.primary() && scene.lines()) {
                 hud.segment(hud.world(center), pixel, 0x9972DDFF, false);
             }
+            var timing = mark.timing();
             boolean enlarged = locked || mark.hover() || mark.recent();
-            float amount = Math.clamp(animation.getOrDefault(mark.uuid(), 0f) + (enlarged ? step : -step), 0f, 1f);
-            if (amount > 0) {
+            float size = innerSize(animation.getOrDefault(mark.uuid(), BASE), enlarged, timing != null, step);
+            if (size > BASE) {
                 active.add(mark.uuid());
-                animation.put(mark.uuid(), amount);
+                animation.put(mark.uuid(), size);
             }
-            float size = 5 + 2 * amount;
-            int alpha = mark.red() || locked ? 255 : Math.round(76.5f * (1 + amount));
+            int alpha = opacity(size, mark.red() || locked);
             var matrix = draw.getMatrices();
             matrix.pushMatrix();
             matrix.translate(pixel.x(), pixel.y());
             square(draw, size, 1, alpha << 24 | mark.rgb());
             if (locked) {
-                draw.fill(-2, -9, 3, -8, 0xFF000000 | mark.rgb());
-                draw.fill(-1, -8, 2, -7, 0xFF000000 | mark.rgb());
-                draw.fill(0, -7, 1, -6, 0xFF000000 | mark.rgb());
+                int tip = timing == null ? -6 : -7;
+                draw.fill(-2, tip - 3, 3, tip - 2, 0xFF000000 | mark.rgb());
+                draw.fill(-1, tip - 2, 2, tip - 1, 0xFF000000 | mark.rgb());
+                draw.fill(0, tip - 1, 1, tip, 0xFF000000 | mark.rgb());
             }
-            if (cfg.maceGuide && mark.arrival() != null) {
-                double t = mark.arrival();
-                if (prior != null && prior.arrival() != null && Double.isFinite(prior.arrival())
-                        && Double.isFinite(t) && t > 0) {
-                    t = prior.arrival() + (t - prior.arrival()) * progress;
+            if (timing != null) {
+                if (timing.signal(progress)) {
+                    square(draw, CLOSED, 1, signalColor(timing));
+                } else {
+                    int tint = Double.isFinite(timing.enter()) ? 0xDA000000 : 0x66000000;
+                    corners(draw, outerSize(timing.opening(progress)), tint | mark.rgb());
                 }
-                int color = mark.timing() == MaceWindow.Cue.READY ? 0xFF60FF87
-                        : mark.timing() == MaceWindow.Cue.SHIELD ? 0xFFFFD65A
-                        : (Double.isFinite(t) ? 0xDA000000 : 0x66000000) | mark.rgb();
-                corners(draw, outerSize(size, t), color);
             }
             matrix.popMatrix();
         }
@@ -95,6 +98,7 @@ final class TargetFrames {
     }
 
     static Vec3d prediction(Mark mark, Mark prior, float progress) {
+        if (mark.timing() != null) return null;
         Vec3d point = mark.predicted();
         if (point == null || prior == null || prior.primary() != mark.primary() || prior.predicted() == null
                 || !prior.uuid().equals(mark.uuid()) || prior.predicted().squaredDistanceTo(point) >= 4) return point;
@@ -112,11 +116,26 @@ final class TargetFrames {
         return true;
     }
 
-    static float outerSize(float inner, double ticks) {
-        double value = ticks >= 10 ? 32 : ticks >= 6 ? 24 + (ticks - 6) * 2
-                : ticks >= 3 ? 17 + (ticks - 3) * 7 / 3 : ticks >= 1 ? 11 + (ticks - 1) * 3
-                : inner + 4 + (7 - inner) * ticks;
-        return (float) Math.max(inner + 4, value);
+    static float innerSize(float prior, boolean triggered, boolean melee, float step) {
+        if (melee) return MELEE;
+        float target = triggered ? HOVER : BASE;
+        float delta = (prior > HOVER ? MELEE - target : HOVER - BASE) * step;
+        return Math.clamp(target, prior - delta, prior + delta);
+    }
+
+    static int opacity(float size, boolean solid) {
+        if (solid) return 255;
+        float amount = Math.min(1, (size - BASE) / (HOVER - BASE));
+        return Math.round(76.5f * (1 + amount));
+    }
+
+    static int signalColor(MaceWindow.Timing timing) {
+        if (timing.gliding()) return 0xFF85D5FF;
+        return timing.shield() ? 0xFFFFD65A : 0xFF60FF87;
+    }
+
+    static float outerSize(double opening) {
+        return (float) (CLOSED + (32 - CLOSED) * opening);
     }
 
     static void square(DrawContext draw, float size, float line, int color) {

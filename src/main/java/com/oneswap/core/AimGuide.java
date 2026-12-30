@@ -99,8 +99,10 @@ public final class AimGuide {
         AttackMemory.INSTANCE.prune(tick);
         UUID lock = TargetLock.current(mc);
         RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
-        var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc, lock), budget.ordinary(), shot != null);
-        var mace = MaceWindow.evaluate(mc, cfg, candidates);
+        var descent = new MaceWindow(mc, cfg);
+        var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc, lock), budget.ordinary(),
+                shot != null, descent);
+        var mace = descent.evaluate(candidates, current);
         Snapshot pearl = null;
         if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
             pearl = pearlMarker(mc, cfg);

@@ -116,23 +116,37 @@ class CombatSceneTest {
     }
 
     @Test
-    void eightTargetsShareOneFallAndBlockedWindowsNeverOpen() {
+    void manyTargetsShareOneFallAndBlockedWindowsNeverOpen() {
         var calls = new AtomicInteger();
-        var eyes = MaceWindow.fall(new Vec3d(0, 10, 0), new Vec3d(0, -1, 0), 0, true, (v, off) -> {
+        var eyes = MaceReach.fall(new Vec3d(0, 10, 0), new Vec3d(0, -1, 0), (v, tick) -> v, 10, (v, off) -> {
             calls.incrementAndGet();
             return v;
         });
-        for (int i = 0; i < 8; i++) {
+        var reach = new MaceReach(eyes, 3, -1);
+        for (int n = 0; n < 64; n++) {
+            int i = n % 8;
             var box = new Box(-0.5, i, -0.5, 0.5, i + 1, 0.5);
-            assertEquals(Math.max(0, 6 - i), MaceWindow.arrival(eyes, 3, box, Vec3d.ZERO, (a, b) -> true));
-            assertTrue(Double.isInfinite(MaceWindow.arrival(eyes, 3, box, Vec3d.ZERO, (a, b) -> false)));
+            assertEquals(Math.max(0, 6 - i), reach.window(box, Vec3d.ZERO, (a, b) -> true).enter());
+            assertNull(reach.window(box, Vec3d.ZERO, (a, b) -> false));
         }
         assertEquals(10, calls.get());
     }
 
+    @Test
+    void meleeOverlapRespectsCrosshairThenLockThenWindowBeforeRed() {
+        var actual = new CombatScene.Mark(2, SECOND, 0xffffff, false, false, true, false,
+                false, false, false, null, new MaceWindow.Timing(0, 4, false, true, false, 0));
+        var imminent = new CombatScene.Mark(2, SECOND, 0xffffff, false, false, true, false,
+                false, false, false, null, new MaceWindow.Timing(4, 4, false, false, false, 0));
+        var red = player(true, false);
+        assertTrue(actual.priority(FIRST) < red.priority(FIRST));
+        assertTrue(red.priority(FIRST) < imminent.priority(FIRST));
+        assertTrue(imminent.priority(null) < red.priority(null));
+    }
+
     private CombatScene.Mark player(boolean visible, boolean full) {
         return new CombatScene.Mark(1, FIRST, 0xFF425A, true, true, visible, full,
-                false, false, false, null, null, null);
+                false, false, false, null, null);
     }
 
     @Test

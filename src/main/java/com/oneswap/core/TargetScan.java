@@ -22,16 +22,16 @@ import java.util.UUID;
 
 /** 候选只活到本刻结束。穿墙权限不参与射线、焦点与交互目标判定。 */
 final class TargetScan {
-    private static final int RANGE = 96;
+    static final int RANGE = 96;
 
     enum Kind { FRIEND, NEUTRAL, MONSTER }
     record Candidate(UUID id, LivingEntity entity, Kind kind, boolean enemy, boolean manual, boolean red,
-                     double distance, double angle, boolean visible, boolean hovered, boolean actual) {
+                     double distance, double angle, boolean visible, boolean hovered, boolean actual, Vec3d meleeMotion) {
         boolean automatic() { return enemy && (red || kind == Kind.MONSTER); }
     }
 
     private record Entry(LivingEntity entity, Kind kind, boolean enemy, boolean manual, boolean red,
-                         double distance, boolean priority) {
+                         double distance, boolean priority, Vec3d meleeMotion) {
         static final Comparator<Entry> ORDER = Comparator.comparingInt(Entry::tier)
                 .thenComparingDouble(Entry::distance).thenComparingInt(a -> a.entity.getId());
 
@@ -91,7 +91,7 @@ final class TargetScan {
     }
 
     static List<Candidate> collect(MinecraftClient mc, OneSwapConfig cfg, CombatScene previous,
-                                   UUID focus, int ordinaryLimit, boolean ranged) {
+                                   UUID focus, int ordinaryLimit, boolean ranged, MaceWindow descent) {
         var self = mc.player;
         var eye = self.getEyePos();
         var look = self.getRotationVector();
@@ -104,12 +104,16 @@ final class TargetScan {
         double nearest = Double.POSITIVE_INFINITY;
         var view = HudView.capture(mc.gameRenderer);
         int chunks = simulationDistance(mc);
+        boolean tracking = descent.tracking();
         var bounds = searchBounds(self.getEntityPos(), self.getChunkPos(), chunks);
         for (var e : mc.world.getEntitiesByClass(LivingEntity.class, bounds, entity -> eligible(mc, entity))) {
             Box box = e.getBoundingBox();
             boolean held = e.getUuid().equals(focus);
-            if (!held && e != actual && !view.intersects(box, cfg.markerView)) continue;
+            boolean ordinaryView = held || e == actual || view.intersects(box, cfg.markerView);
+            if (!ordinaryView && (!tracking || !view.intersects(box, 100))) continue;
             if (!inViewDistance(mc, e, chunks)) continue;
+            Vec3d meleeMotion = tracking ? descent.candidateMotion(e) : null;
+            if (!ordinaryView && meleeMotion == null) continue;
             boolean recent = AttackMemory.INSTANCE.strength(e.getUuid(), self.age) > 0;
             Vec3d point = box.contains(eye) ? eye : box.raycast(eye, end).orElse(null);
             if (point != null && point.squaredDistanceTo(eye) < nearest && e.canHit()) {
@@ -121,12 +125,12 @@ final class TargetScan {
             boolean red = enemy && (e instanceof PlayerEntity ? manual || cfg.hostilePlayerTracking
                     && DamageLedger.INSTANCE.hostile(e.getUuid()) : DamageLedger.INSTANCE.attackedBy(e.getUuid()));
             double distance = self.distanceTo(e);
-            boolean priority = held || recent || e == actual || point != null;
+            boolean priority = meleeMotion != null || held || recent || e == actual || point != null;
             if (!priority && !red && distance > 32 && previous != null && (e.getId() + self.age) % 4 != 0) {
                 var prior = previous.byId().get(e.getId());
                 if (prior == null || !prior.uuid().equals(e.getUuid())) continue;
             }
-            var entry = new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, red, distance, priority);
+            var entry = new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, red, distance, priority, meleeMotion);
             if (priority || red) {
                 entries.add(entry);
             } else if (nearestOrdinary.size() < probeLimit) {
@@ -146,7 +150,7 @@ final class TargetScan {
         int probes = 0;
         for (Entry a : entries) {
             var e = a.entity;
-            boolean priority = a.red || e == actual || e == hovered || e.getUuid().equals(focus);
+            boolean priority = a.meleeMotion != null || a.red || e == actual || e == hovered || e.getUuid().equals(focus);
             if (!priority && (ordinary >= ordinaryLimit || ++probes > probeLimit)) continue;
             var box = e.getBoundingBox();
             boolean visible = e == hovered || Targeting.open(mc, eye, box.getCenter());
@@ -154,7 +158,7 @@ final class TargetScan {
             if (!priority) ordinary++;
             double angle = !ranged || !visible || !a.enemy ? 180 : e == hovered ? 0 : Targeting.angle(eye, look, box);
             result.add(new Candidate(e.getUuid(), e, a.kind, a.enemy, a.manual, a.red, a.distance,
-                    angle, visible, hovered == e, actual == e));
+                    angle, visible, hovered == e, actual == e, a.meleeMotion));
         }
         return result;
     }
