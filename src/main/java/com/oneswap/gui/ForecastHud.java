@@ -20,16 +20,20 @@ import static com.oneswap.core.AimField.SIZE;
 final class ForecastHud {
     private static final HeatTextures HEAT = new HeatTextures();
     private final AimMotion.Frame frame;
+    private final ArrowAim priorTarget;
     private final MinecraftClient mc;
     private final DrawContext draw;
     private final int width, height;
 
-    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame) {
+    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous) {
         this.mc = mc;
         this.draw = draw;
         this.width = draw.getScaledWindowWidth();
         this.height = draw.getScaledWindowHeight();
         this.frame = frame;
+        var shot = frame == null ? null : frame.current().shot();
+        var prior = previous == null ? null : previous.shot();
+        priorTarget = shot != null && shot.tracksFrom(prior) ? prior : null;
     }
 
     private Pixel pixel(Vec3d direction) {
@@ -41,7 +45,7 @@ final class ForecastHud {
     }
 
     boolean blendsPrimary() {
-        return frame != null && frame.previous() != null;
+        return priorTarget != null;
     }
 
     void guides(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
@@ -71,7 +75,7 @@ final class ForecastHud {
             if (alpha == 0) continue;
             float projected = AimProjection.secondaryWidth(mc.gameRenderer, guide.direction(), guide.radius(), width, height);
             float size = Math.clamp(projected, 4, Math.min(6, cfg.aimWidth));
-            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, alpha << 24 | 0x74F7BC, false);
+            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, alpha << 24 | 0x74F7BC);
         }
     }
 
@@ -85,7 +89,7 @@ final class ForecastHud {
         return old.direction().lerp(next.direction(), progress).normalize();
     }
 
-    void render(OneSwapConfig cfg) {
+    void render(OneSwapConfig cfg, float progress) {
         var current = frame.current();
         var previous = frame.previous();
         if (cfg.aimHeat && cfg.heatOpacity > 0 && current.heat() != null) {
@@ -97,7 +101,7 @@ final class ForecastHud {
         }
         ArrowAim old = previous == null ? null : previous.shot();
         if (cfg.targetTrail) {
-            path(shot.targetPath(), old == null ? List.of() : old.targetPath(), 0x72DDFF, frame.progress());
+            path(shot.targetPath(), priorTarget == null ? List.of() : priorTarget.targetPath(), 0x72DDFF, progress);
         }
         Pixel from = pixel(frame.marker().direction());
         for (int i = 0; i < shot.releases().size(); i++) {

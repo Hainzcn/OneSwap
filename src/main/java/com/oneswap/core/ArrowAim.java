@@ -47,13 +47,13 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
         return solution == null ? null : solution.direction();
     }
 
+    public boolean tracksFrom(ArrowAim old) {
+        return old != null && entityId == old.entityId && old.target.equals(target) && old.weapon == weapon
+                && !snap && (!bow() || charge >= old.charge);
+    }
+
     boolean blendsFrom(ArrowAim old) {
-        if (old == null || entityId != old.entityId || !old.target.equals(target) || old.weapon != weapon) {
-            return false;
-        }
-        if (snap || bow() && charge < old.charge) {
-            return false;
-        }
+        if (!tracksFrom(old)) return false;
         if (charge > old.charge && old.nextDrawAxis != null) {
             // 近距离蓄力时，伤害取整也可能改变最高分格。用弹道轴识别连续蓄力。
             return field.continuousDraw(old.field) && old.nextDrawAxis.dotProduct(field.axis()) > 0.995;

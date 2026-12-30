@@ -47,12 +47,13 @@ final class SecondaryAim {
             for (int i = 0; i < targets.size(); i++) {
                 var a = targets.get(i);
                 var entity = a.entity();
-                Vec3d center = entity.getBoundingBox().getCenter();
-                Vec3d v = Targeting.movement(entity);
+                var motion = TargetTrack.motion(mc, entity);
+                Vec3d center = motion.position().add(0, entity.getBoundingBox().getLengthY() / 2, 0);
+                Vec3d v = motion.velocity();
                 var old = active.get(a.id());
-                if (!entity.isOnGround() || Math.abs(v.y) > 0.05 || v.lengthSquared() > 1
+                if (!entity.isOnGround() || v.lengthSquared() > 1
                         || old != null && old.velocity.squaredDistanceTo(v) > 0.04) continue;
-                Solution result = old == null ? null : old.reuse(now, i, center, v, shot);
+                Solution result = old == null || motion.snap() ? null : old.reuse(now, i, center, v, shot);
                 if (result == null) {
                     result = predict(arrow, center, v);
                     if (result == null) continue;

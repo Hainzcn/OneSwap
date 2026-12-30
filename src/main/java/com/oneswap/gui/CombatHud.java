@@ -52,9 +52,9 @@ public final class CombatHud {
         var previous = old == null ? null : old.prompt();
         var frame = MOTION.sample(prompt, prompt != null && prompt.blendsFrom(previous) ? previous : null,
                 t, cfg.aimSmoothing, now);
-        ForecastHud forecast = new ForecastHud(mc, draw, frame);
+        ForecastHud forecast = new ForecastHud(mc, draw, frame, previous);
         if (frame != null) {
-            forecast.render(cfg);
+            forecast.render(cfg, t);
             if (frame.area() != null) {
                 forecast.area(frame.area(), frame.marker().kind() == AimGuide.Kind.PEARL ? VIOLET : BLUE);
             }
@@ -110,7 +110,7 @@ public final class CombatHud {
                 float brightness = Math.min(1, 0.55f + field.peak() * 1.125f);
                 int tint = color & 0xFF000000 | Math.round(116 * brightness) << 16
                         | Math.round(247 * brightness) << 8 | Math.round(188 * brightness);
-                rangedDiamond(draw, x, y, size, cfg.aimThickness, tint, bound < 4);
+                rangedDiamond(draw, x, y, size, cfg.aimThickness, tint);
                 return;
             }
             diamond(draw, x, y, color, ink);
@@ -125,17 +125,13 @@ public final class CombatHud {
         draw.drawTextWithShadow(mc.textRenderer, label, left, top, color);
     }
 
-    static void rangedDiamond(DrawContext draw, float x, float y, float size, int line, int tint, boolean limited) {
+    static void rangedDiamond(DrawContext draw, float x, float y, float size, int line, int tint) {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(x, y);
         matrix.rotate((float) Math.PI / 4);
         float side = size * 0.70710678f;
         TargetFrames.square(draw, side, Math.min(line, (side - 0.8f) / 2), tint);
-        if (limited) {
-            draw.fill(-1, -4, 1, -3, tint);
-            draw.fill(-4, -1, -3, 1, tint);
-        }
         matrix.popMatrix();
     }
 

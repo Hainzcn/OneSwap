@@ -15,9 +15,15 @@ import java.util.Map;
 final class TargetTrack {
     static final int PREVIEW_TICKS = 10;
     private static final Map<LivingEntity, TargetTrack> ACTIVE = new IdentityHashMap<>();
-    private final MotionFilter filter = new MotionFilter();
+    private final MotionFilter filter;
     private int tick = Integer.MIN_VALUE;
+    private MotionFilter.Estimate estimate;
+    private double gravity;
     private Forecast forecast;
+
+    private TargetTrack(LivingEntity target) {
+        filter = new MotionFilter(target.getType().getTrackTickInterval());
+    }
 
     record Forecast(MotionFilter.Estimate estimate, Vec3d[] feet, double width, double height, boolean airborne) {
         Vec3d center(int time) {
@@ -46,14 +52,14 @@ final class TargetTrack {
 
     static Forecast previous(Entity entity, int tick) {
         var track = ACTIVE.get(entity);
-        if (track == null || track.tick != tick - 1) return null;
+        if (track == null || track.tick != tick - 1 || track.forecast == null) return null;
         var forecast = track.forecast;
         return forecast.center(1).squaredDistanceTo(entity.getBoundingBox().getCenter()) < 1
                 && forecast.estimate().velocity().squaredDistanceTo(Targeting.movement(entity)) < 0.16 ? forecast : null;
     }
 
-    static Forecast get(MinecraftClient mc, LivingEntity target) {
-        TargetTrack track = ACTIVE.computeIfAbsent(target, key -> new TargetTrack());
+    private static TargetTrack observe(MinecraftClient mc, LivingEntity target) {
+        TargetTrack track = ACTIVE.computeIfAbsent(target, TargetTrack::new);
         int now = mc.player.age;
         if (now != track.tick) {
             track.tick = now;
@@ -63,15 +69,27 @@ final class TargetTrack {
             boolean freeFall = !grounded && !target.isGliding() && !target.isTouchingWater()
                     && !target.hasVehicle() && !target.isClimbing() && !target.isInLava()
                     && !target.hasStatusEffect(StatusEffects.LEVITATION);
-            double gravity = freeFall ? target.getFinalGravity() : 0;
-            var observed = track.filter.observe(now, sample, Targeting.movement(target), grounded, gravity);
+            track.gravity = freeFall ? target.getFinalGravity() : 0;
+            track.estimate = track.filter.observe(now, sample, Targeting.movement(target), grounded, track.gravity);
+            track.forecast = null;
+        }
+        return track;
+    }
+
+    static MotionFilter.Estimate motion(MinecraftClient mc, LivingEntity target) {
+        return observe(mc, target).estimate;
+    }
+
+    static Forecast get(MinecraftClient mc, LivingEntity target) {
+        TargetTrack track = observe(mc, target);
+        if (track.forecast == null) {
             var entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
             double delay = entry == null ? 0 : Math.clamp(entry.getLatency() / 100.0, 0, 4);
-            var estimate = observed.withDelay(delay);
+            var estimate = track.estimate.withDelay(delay);
             Box box = target.getBoundingBox().offset(estimate.position().subtract(target.getEntityPos()));
-            Vec3d[] points = predict(estimate.position(), estimate.velocity(), gravity,
+            Vec3d[] points = predict(estimate.position(), estimate.velocity(), track.gravity,
                     (velocity, offset) -> Entity.adjustMovementForCollisions(target, velocity, box.offset(offset), mc.world, List.of()));
-            track.forecast = new Forecast(estimate, points, box.getLengthX(), box.getLengthY(), !grounded);
+            track.forecast = new Forecast(estimate, points, box.getLengthX(), box.getLengthY(), !target.isOnGround());
         }
         return track.forecast;
     }

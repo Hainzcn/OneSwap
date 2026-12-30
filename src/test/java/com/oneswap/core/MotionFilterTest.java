@@ -18,7 +18,7 @@ class MotionFilterTest {
 
     @Test
     void noisyConstantSpeedImprovesOverSingleDeltaAndTracksCovariance() {
-        var filter = new MotionFilter();
+        var filter = new MotionFilter(1);
         var random = new Random(2431);
         double last = 0, raw = 0, adaptive = 0, fixed = 0;
         double x = 0, v = 0;
@@ -46,7 +46,7 @@ class MotionFilterTest {
 
     @Test
     void reversalsStopsKnockbackAndTeleportDiscardOldVelocity() {
-        var filter = new MotionFilter();
+        var filter = new MotionFilter(1);
         for (int i = 0; i <= 15; i++) {
             update(filter, i, i * 0.2);
         }
@@ -66,7 +66,7 @@ class MotionFilterTest {
 
     @Test
     void repeatedInterpolationDestinationDoesNotCountAsFreshPosition() {
-        var filter = new MotionFilter();
+        var filter = new MotionFilter(2);
         MotionFilter.Estimate state = null;
         for (int i = 0; i <= 40; i++) {
             state = update(filter, i, (i / 2) * 0.4);
@@ -80,12 +80,113 @@ class MotionFilterTest {
 
     @Test
     void threeTickUpdatesDoNotCreateAlternatingStopsAndKnockback() {
-        var filter = new MotionFilter();
+        var filter = new MotionFilter(3);
         for (int i = 0; i <= 45; i++) {
             var s = update(filter, i, (i / 3) * 0.6);
             if (i > 15) {
                 assertEquals(0.2, s.velocity().x, 0.005);
                 assertEquals(0.2 * i, s.position().x, 0.01);
+            }
+        }
+    }
+
+    @Test
+    void slowTargetsKeepTheirLeadAcrossAllThreeInterpolationPhases() {
+        for (double speed : new double[]{0.025, 0.04, 0.05, 0.06, 0.07, 0.18}) {
+            for (int phase = 0; phase < 3; phase++) {
+                checkLead(speed, phase, 3);
+            }
+        }
+    }
+
+    @Test
+    void jitterInArrivalTimesDoesNotImplyChangesInSpeed() {
+        for (double speed : new double[]{0.06, 0.18}) {
+            checkLead(speed, 0, 2, 4);
+            checkLead(speed, 0, 2, 4, 4, 2, 3, 2, 3, 4);
+            checkLead(speed, 0, 2, 5, 1, 4, 3);
+            checkLead(speed, 0, 5, 1, 4, 3, 2);
+            checkLead(speed, 0, 4, 4, 2, 3, 2, 3, 4, 2);
+            checkLead(speed, 0, 3, 4, 2, 3, 3, 3);
+            checkLead(speed, 0, 3, 2, 3, 4, 3, 3);
+        }
+    }
+
+    private static void checkLead(double speed, int phase, int... intervals) {
+        var filter = new MotionFilter(3);
+        var arrow = new ArrowBallistics(new Vec3d(0, 1.52, 0), Vec3d.ZERO, 3);
+        int next = 3 - phase;
+        int packets = 0;
+        double visible = -6 - speed * (3 - phase);
+        int remaining = 3 - phase;
+        double endpoint = -6;
+        double previous = Double.NaN;
+        for (int tick = 0; tick < 90; tick++) {
+            if (tick == next) {
+                packets++;
+                endpoint = Math.rint((-6 + packets * 3 * speed) * 4096) / 4096;
+                next += intervals[(packets - 1) % intervals.length];
+                remaining = 3;
+            }
+            double dx = remaining == 0 ? 0 : (endpoint - visible) / remaining--;
+            visible += dx;
+            var state = filter.observe(tick, new Vec3d(endpoint, 0, 30), new Vec3d(dx, 0, 0), true, 0);
+            if (tick < 24) continue;
+            String context = "tick=" + tick + ", speed=" + speed + ", phase=" + phase;
+            assertFalse(state.snap(), context);
+            assertEquals(speed, state.velocity().x, 0.001, context);
+            if (intervals.length == 1) assertEquals(-6 + speed * (tick + phase), state.position().x, 0.001, context);
+            var path = TargetTrack.predict(state.position(), state.velocity(), 0, (v, offset) -> v);
+            var target = new TargetTrack.Forecast(state, path, 0.6, 1.8, false);
+            var hit = arrow.solve(target::center);
+            var trail = ArrowAim.movement(target, hit.ticks(), p -> true);
+            var impact = trail.getLast();
+            var secondary = SecondaryAim.predict(arrow, target.center(0), state.velocity());
+            assertEquals(impact.x, secondary.point().x, 1e-6, context);
+            assertEquals(speed * hit.ticks(), impact.x - trail.getFirst().x, 0.015, context);
+            if (Double.isFinite(previous)) assertEquals(speed, impact.x - previous, 0.025, context);
+            previous = impact.x;
+        }
+    }
+
+    @Test
+    void alternatingIntervalsConvergeEvenWithoutAnInitialVelocity() {
+        var filter = new MotionFilter(3);
+        int packets = 0;
+        for (int tick = 0; tick < 90; tick++) {
+            if (tick % 6 == 2 || tick % 6 == 0) packets++;
+            var state = update(filter, tick, packets * 0.54);
+            if (tick < 24) continue;
+            assertEquals(0.18, state.velocity().x, 0.001);
+            assertFalse(state.snap());
+        }
+    }
+
+    @Test
+    void missingSlowSamplesExpireAndReversalRemainsImmediate() {
+        var filter = new MotionFilter(3);
+        for (int tick = 0; tick <= 30; tick++) update(filter, tick, (tick / 3) * 0.18);
+        assertEquals(0.06, update(filter, 31, 1.8).velocity().x, 0.001);
+        assertEquals(0.06, update(filter, 32, 1.8).velocity().x, 0.001);
+        var reverse = update(filter, 33, 1.62);
+        assertTrue(reverse.snap());
+        assertEquals(-0.06, reverse.velocity().x, 0.001);
+        for (int tick = 34; tick <= 36; tick++) update(filter, tick, 1.62);
+        var stop = update(filter, 37, 1.62);
+        assertEquals(0, stop.velocity().x, 1e-8);
+        assertEquals(1.62, stop.position().x, 1e-8);
+        assertFalse(update(filter, 38, 1.62).snap());
+    }
+
+    @Test
+    void startingAfterRestUsesTheObservedCadence() {
+        for (int period = 1; period <= 3; period++) {
+            var filter = new MotionFilter(period);
+            for (int tick = 0; tick < 40; tick++) update(filter, tick, 0);
+            for (int tick = 40; tick <= 65; tick++) {
+                var state = update(filter, tick, (1 + (tick - 40) / period) * period * 0.06);
+                assertEquals(0.06, state.velocity().x, 0.001);
+                assertEquals((tick - 40 + period) * 0.06, state.position().x, 0.001);
             }
         }
     }
