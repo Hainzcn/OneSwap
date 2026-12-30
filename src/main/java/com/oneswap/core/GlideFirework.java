@@ -1,11 +1,11 @@
 package com.oneswap.core;
 
 import com.oneswap.OneSwapClient;
+import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.FireworksComponent;
 import net.minecraft.entity.player.PlayerInventory;
@@ -71,8 +71,6 @@ public final class GlideFirework {
         }
     }
 
-    private ClientPlayerEntity activePlayer;
-    private ClientWorld activeWorld;
     private Session session;
     private OffhandReturn offhandReturn;
     private boolean firing;
@@ -95,7 +93,6 @@ public final class GlideFirework {
 
     /** 起飞流程专用：滑翔已经成立时才开始会话，直接进入续发阶段。 */
     boolean startTakeoff(MinecraftClient mc, ClientPlayerEntity player, boolean held, int escortTicks) {
-        updateContext(mc);
         if (!start(mc, player, Trigger.TAKEOFF)) {
             return false;
         }
@@ -113,6 +110,10 @@ public final class GlideFirework {
         return session != null;
     }
 
+    boolean holdsOffhand() {
+        return session != null || offhandReturn != null;
+    }
+
     /** 右键烟花优先权也用于判断长矛预备是否需要归还主手。 */
     static boolean reservesUseKey(ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
@@ -124,7 +125,6 @@ public final class GlideFirework {
     }
 
     boolean onRightClick(MinecraftClient mc, ClientPlayerEntity player) {
-        updateContext(mc);
         return session != null || start(mc, player, Trigger.USE_KEY);
     }
 
@@ -136,7 +136,6 @@ public final class GlideFirework {
      * 归还失败时不强行处理，保留待还状态交给 {@link #onClientTick} 重试。</p>
      */
     void returnOffhandNow(MinecraftClient mc) {
-        updateContext(mc);
         session = null;
         ClientPlayerEntity player = mc.player;
         if (player == null || offhandReturn == null) {
@@ -146,7 +145,6 @@ public final class GlideFirework {
     }
 
     public void onClientTick(MinecraftClient mc) {
-        updateContext(mc);
         ClientPlayerEntity player = mc.player;
         if (mc.world == null || player == null || !player.isAlive()) {
             return;
@@ -179,21 +177,11 @@ public final class GlideFirework {
     }
 
     public void reset() {
-        activePlayer = null;
-        activeWorld = null;
         session = null;
         offhandReturn = null;
         firing = false;
         takeoffHeld = false;
         minEscortTicks = 0;
-    }
-
-    private void updateContext(MinecraftClient mc) {
-        if (activePlayer != mc.player || activeWorld != mc.world) {
-            reset();
-            activePlayer = mc.player;
-            activeWorld = mc.world;
-        }
     }
 
     /**
@@ -272,12 +260,16 @@ public final class GlideFirework {
             return;
         }
         active.phase = Phase.GLIDE;
-        active.nextFireNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(flight);
+        active.nextFireNanos = nextFireTime(flight);
     }
 
     private void tickFlight(MinecraftClient mc, ClientPlayerEntity player, Session active) {
         long now = System.nanoTime();
-        if (now - active.nextFireNanos < 0 || !ensureFirework(mc, player)) {
+        if (now - active.nextFireNanos < 0) {
+            return;
+        }
+        if (!ensureFirework(mc, player)) {
+            session = null;
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
@@ -299,7 +291,12 @@ public final class GlideFirework {
                 }
             }
         }
-        active.nextFireNanos = now + TimeUnit.SECONDS.toNanos(flight);
+        active.nextFireNanos = nextFireTime(flight);
+    }
+
+    private static long nextFireTime(int seconds) {
+        int extra = ActionTiming.UTILITY.sampleMs(OneSwapConfig.get());
+        return System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds) + TimeUnit.MILLISECONDS.toNanos(extra);
     }
 
     private static boolean useOffhand(MinecraftClient mc, ClientPlayerEntity player) {
@@ -312,7 +309,8 @@ public final class GlideFirework {
 
     private boolean ensureFirework(MinecraftClient mc, ClientPlayerEntity player) {
         int stash = offhandReturn == null ? -1 : offhandReturn.sourceIndex;
-        return isFirework(player.getOffHandStack()) || loadFirework(mc, player, stash) >= 0;
+        ItemStack held = player.getOffHandStack();
+        return isFirework(held) || held.isEmpty() && loadFirework(mc, player, stash) >= 0;
     }
 
     /** 从主背包换一组烟花到副手，返回来源索引；找不到或换不成返回 -1。 */
@@ -335,7 +333,7 @@ public final class GlideFirework {
 
     private void restore(MinecraftClient mc, ClientPlayerEntity player, OffhandReturn pending) {
         PlayerScreenHandler handler = player.playerScreenHandler;
-        if (player.currentScreenHandler != handler) {
+        if (player.currentScreenHandler != handler || !handler.getCursorStack().isEmpty()) {
             return;
         }
 
@@ -354,7 +352,7 @@ public final class GlideFirework {
             return;
         }
 
-        int target = pickRestoreTarget(handler, player.getInventory(), offhand, pending);
+        int target = pickRestoreTarget(handler, player.getInventory(), offhand, pending.sourceIndex, pending.original);
         if (target < 0) {
             if (++pending.waitTicks > RESTORE_WAIT_TICKS) {
                 LOGGER.warn("[OneSwap] No room to restore the offhand swap; leaving the inventory as it is");
@@ -376,12 +374,12 @@ public final class GlideFirework {
         }
     }
 
-    private static int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
-                                         ItemStack moving, OffhandReturn pending) {
-        int stashSlot = SlotLookup.screenSlot(handler, inventory, pending.sourceIndex);
+    static int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
+                                 ItemStack moving, int sourceIndex, ItemStack original) {
+        int stashSlot = SlotLookup.screenSlot(handler, inventory, sourceIndex);
         if (stashSlot >= 0) {
             ItemStack stored = handler.getSlot(stashSlot).getStack();
-            if (stored.isEmpty() || ItemStack.areEqual(stored, pending.original)) {
+            if (stored.isEmpty() || ItemStack.areEqual(stored, original)) {
                 return stashSlot;
             }
         }

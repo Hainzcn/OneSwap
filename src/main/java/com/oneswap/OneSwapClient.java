@@ -1,26 +1,37 @@
 package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.AimGuide;
+import com.oneswap.core.AttackMemory;
+import com.oneswap.core.TargetLock;
+import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
+import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.GlideFirework;
+import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
-import com.oneswap.core.PearlCatch;
-import com.oneswap.core.PearlThrow;
-import com.oneswap.core.QuickThrow;
+import com.oneswap.core.PearlTracker;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
-import com.oneswap.core.ThreatTracker;
-import com.oneswap.core.WindChargeThrow;
+import com.oneswap.core.ThrowController;
+import com.oneswap.core.TotemRefill;
+import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -76,6 +87,8 @@ public final class OneSwapClient implements ClientModInitializer {
         }
     }
 
+    private ClientPlayerEntity player;
+    private ClientWorld world;
     private static KeyBinding toggleKey;
     private static KeyBinding configKey;
     private static KeyBinding takeoffKey;
@@ -85,6 +98,8 @@ public final class OneSwapClient implements ClientModInitializer {
     private static Press windChargePress;
     private static Press pearlPress;
     private static Press pearlCatchPress;
+    private static Press diagonalPress;
+    private static Press totemPress;
 
     /**
      * 这个按键实例是不是已经被本模组接管，不再算「原版换手」。
@@ -114,6 +129,16 @@ public final class OneSwapClient implements ClientModInitializer {
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
 
+        // 原版将同键的按下状态分发给所有绑定。使用物理边沿保留双击时间和点击时的目标。
+        KeyBindingHelper.registerKeyBinding(new KeyBinding("key.oneswap.targetLock",
+                InputUtil.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, category) {
+            @Override
+            public void setPressed(boolean pressed) {
+                boolean edge = pressed && !isPressed();
+                super.setPressed(pressed);
+                if (edge) TargetLock.press(MinecraftClient.getInstance());
+            }
+        });
         toggleKey = register("key.oneswap.toggle", GLFW.GLFW_KEY_P, category);
         configKey = register("key.oneswap.config", GLFW.GLFW_KEY_O, category);
         // F：点按穿鞘翅，长按起飞并接护航。原版「换副手」被整键接管，见 KeyBindingMixin
@@ -132,23 +157,17 @@ public final class OneSwapClient implements ClientModInitializer {
         windChargePress = new Press(windChargeKey);
         pearlPress = new Press(pearlKey);
         pearlCatchPress = new Press(pearlCatchKey);
+        diagonalPress = new Press(register("key.oneswap.diagonal", GLFW.GLFW_KEY_V, category));
+        totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
+        ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
+                Identifier.of(MOD_ID, "combat"), CombatHud::render);
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);
         ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
         // 回切按毫秒计时，必须在帧级检查；tick 里那次 poll 只是兜底
         WorldRenderEvents.START_MAIN.register(ctx -> ReturnScheduler.poll(MinecraftClient.getInstance()));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            SwapController.getInstance().reset();
-            GlideFirework.getInstance().reset();
-            WindChargeThrow.getInstance().reset();
-            PearlCatch.getInstance().reset();
-            // 共用投掷层的朝向与重发计时归它自己清，不挂在某个策略入口底下
-            QuickThrow.reset();
-            TakeoffSequence.getInstance().reset();
-            JumpInjection.clear();
-            // 换个服务器还留着上个服务器的「敌对玩家」就荒唐了
-            ThreatTracker.reset();
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetSession());
 
         LOGGER.info("[OneSwap] Loaded");
     }
@@ -157,37 +176,60 @@ public final class OneSwapClient implements ClientModInitializer {
         return KeyBindingHelper.registerKeyBinding(new KeyBinding(translationKey, code, category));
     }
 
-    /**
-     * 键位采样放在 tick 头部：让按下边沿这一 tick 就在本模组里判掉，不会先被别的系统读走。
-     */
+    private void resetSession() {
+        player = null;
+        world = null;
+        SwapController.getInstance().reset();
+        GlideFirework.getInstance().reset();
+        ThrowController.reset();
+        EnemyMarks.reset();
+        TargetLock.reset();
+        AttackMemory.reset();
+        AimGuide.reset();
+        CombatHud.reset();
+        TotemRefill.reset();
+        TakeoffSequence.getInstance().reset();
+        JumpInjection.clear();
+        DamageLedger.reset();
+    }
+
+    private void syncSession(MinecraftClient mc) {
+        if (player != mc.player || world != mc.world || player != null && !player.isAlive()) {
+            resetSession();
+            player = mc.player;
+            world = mc.world;
+        }
+    }
+
     private void onStartTick(MinecraftClient mc) {
+        syncSession(mc);
+        pollToggleKeys(mc);
         takeoffPress.poll();
         detachPress.poll();
         windChargePress.poll();
         pearlPress.poll();
         pearlCatchPress.poll();
-        // 落地补跳的计时在动作结算前推进，到期那一 tick 就能被原版跳跃逻辑读到
-        WindChargeThrow.getInstance().onClientTick(mc);
-        // 珍珠风弹排队的风弹同样在动作结算前出手
-        PearlCatch.getInstance().onClientTick(mc);
+        diagonalPress.poll();
+        totemPress.poll();
+        HotbarUse.beginTick();
+        PearlTracker.tick(mc);
+        SwapController.getInstance().onStartTick(mc);
     }
 
-    /**
-     * 按下边沿在 tick 头部采样，这里按固定顺序消费：换武器 → 开关 → 飞行按键 → 常驻系统。
-     */
     private void onEndTick(MinecraftClient mc) {
+        syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
-        pollToggleKeys(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
-        pollWindChargeKey(mc);
-        pollPearlKey(mc);
-        pollPearlCatchKey(mc);
+        ThrowController.tick(mc, windChargePress.pressed(), pearlPress.pressed(),
+                diagonalPress.pressed(), pearlCatchPress.pressed());
         // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
         GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
+        TotemRefill.tick(mc, totemPress.pressed());
         // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
-        ThreatTracker.onClientTick(mc);
+        DamageLedger.onClientTick(mc);
+        AimGuide.tick(mc);
     }
 
     private void pollToggleKeys(MinecraftClient mc) {
@@ -195,8 +237,12 @@ public final class OneSwapClient implements ClientModInitializer {
             OneSwapConfig cfg = OneSwapConfig.get();
             cfg.enabled = !cfg.enabled;
             cfg.save();
-            Overlay.show(mc, Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
-                    .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED));
+            if (cfg.cheatsActive()) {
+                Overlay.show(mc, Text.translatable("oneswap.mode.cheats").formatted(Formatting.GOLD));
+            } else {
+                Overlay.show(mc, Text.translatable(cfg.enabled ? "oneswap.toggle.on" : "oneswap.toggle.off")
+                        .formatted(cfg.enabled ? Formatting.GREEN : Formatting.RED));
+            }
         }
         while (configKey.wasPressed()) {
             mc.setScreen(new OneSwapConfigScreen(mc.currentScreen));
@@ -230,33 +276,5 @@ public final class OneSwapClient implements ClientModInitializer {
         } else if (result == ElytraSwapper.Result.NO_SPACE) {
             Overlay.error(mc, "oneswap.elytra.noSpace");
         }
-    }
-
-    /** 按下边沿触发风弹投掷。 */
-    private static void pollWindChargeKey(MinecraftClient mc) {
-        if (!windChargePress.pressed()) {
-            return;
-        }
-        if (WindChargeThrow.getInstance().throwOne(mc) == QuickThrow.Result.NO_ITEM) {
-            Overlay.error(mc, "oneswap.windCharge.noCharge");
-        }
-    }
-
-    /** 按下边沿触发末影珍珠投掷。 */
-    private static void pollPearlKey(MinecraftClient mc) {
-        if (!pearlPress.pressed()) {
-            return;
-        }
-        if (PearlThrow.throwOne(mc) == QuickThrow.Result.NO_ITEM) {
-            Overlay.error(mc, "oneswap.pearl.noPearl");
-        }
-    }
-
-    /** 按下边沿触发珍珠风弹：珍珠先出手，风弹按间隔随后跟上。 */
-    private static void pollPearlCatchKey(MinecraftClient mc) {
-        if (!pearlCatchPress.pressed()) {
-            return;
-        }
-        PearlCatch.getInstance().launch(mc);
     }
 }

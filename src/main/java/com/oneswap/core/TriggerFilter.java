@@ -48,7 +48,7 @@ public final class TriggerFilter {
     }
 
     public static boolean isValidEntry(String entry) {
-        String text = entry == null ? "" : entry.trim();
+        String text = entry == null ? "" : entry.strip();
         return text.isEmpty() || compile(text) != null;
     }
 

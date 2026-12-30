@@ -215,22 +215,27 @@ public final class InventorySwapper {
     }
 
     record HotbarSwap(int inventoryIndex, int hotbarSlot, ItemStack original, ItemStack replacement) {
-        /**
-         * 返回 false 表示暂时无法执行，调用方可重试。槽位被玩家改动时放弃自动换回，
-         * 避免移动后来放进这两格的物品。
-         */
-        boolean finish(MinecraftClient mc, ClientPlayerEntity player) {
-            PlayerInventory inventory = player.getInventory();
+        enum State { ACTIVE, RESTORED, CHANGED }
+
+        State state(PlayerInventory inventory) {
             ItemStack stored = inventory.getStack(inventoryIndex);
             ItemStack held = inventory.getStack(hotbarSlot);
-            if (ItemStack.areEqual(held, original) && ItemStack.areEqual(stored, replacement)) {
-                return true;
+            if (ItemStack.areEqual(held, original) && matchesTemporaryStack(stored)) {
+                return State.RESTORED;
             }
-            if (!ItemStack.areEqual(stored, original) || !matchesTemporaryStack(held)) {
-                LOGGER.warn("[OneSwap] Temporary hotbar swap slots changed; leaving the inventory as it is");
-                return true;
-            }
-            return swapWithHotbar(mc, player, inventoryIndex, hotbarSlot);
+            return ItemStack.areEqual(stored, original) && matchesTemporaryStack(held) ? State.ACTIVE : State.CHANGED;
+        }
+
+        /** 只有借位仍归本次操作且交换暂时失败时重试。 */
+        boolean finish(MinecraftClient mc, ClientPlayerEntity player) {
+            return switch (state(player.getInventory())) {
+                case ACTIVE -> swapWithHotbar(mc, player, inventoryIndex, hotbarSlot);
+                case RESTORED -> true;
+                case CHANGED -> {
+                    LOGGER.warn("[OneSwap] Temporary hotbar swap slots changed; leaving the inventory as it is");
+                    yield true;
+                }
+            };
         }
 
         private boolean matchesTemporaryStack(ItemStack held) {
@@ -256,7 +261,7 @@ public final class InventorySwapper {
     private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
                                         ScreenHandler handler, int screenSlot, int handIndex) {
         if (mc.interactionManager == null || player.currentScreenHandler != handler
-                || !SlotLookup.validSlot(handler, screenSlot)) {
+                || !handler.getCursorStack().isEmpty() || !SlotLookup.validSlot(handler, screenSlot)) {
             return false;
         }
         PlayerInventory inventory = player.getInventory();

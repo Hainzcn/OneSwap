@@ -1,5 +1,6 @@
 package com.oneswap.gui;
 
+import com.oneswap.config.LabeledOption;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.config.SpearFilterMode;
 import net.fabricmc.loader.api.FabricLoader;
@@ -49,7 +50,9 @@ public final class OneSwapConfigScreen extends Screen {
         MACE("oneswap.gui.tab.mace"),
         SPEAR("oneswap.gui.tab.spear"),
         /** 一键投掷：风弹的角度与回槽、珍珠投掷。 */
-        THROW("oneswap.gui.tab.throw");
+        THROW("oneswap.gui.tab.throw"),
+        SURVIVAL("oneswap.gui.tab.survival"),
+        HUD("oneswap.gui.tab.hud");
 
         private final String labelKey;
 
@@ -120,7 +123,7 @@ public final class OneSwapConfigScreen extends Screen {
 
         this.listLeft = MARGIN;
         this.listRight = this.width - MARGIN - ScrollBar.WIDTH - SCROLL_GAP;
-        this.listTop = NAV_Y + NAV_HEIGHT + LIST_GAP;
+        this.listTop = addNavBar() + LIST_GAP;
         this.listBottom = this.height - MARGIN - FOOTER_HEIGHT;
 
         // 控件列从屏幕中线起，一路铺到「重置」按钮左侧；窄窗口时退回 LABEL_MIN_WIDTH
@@ -137,7 +140,6 @@ public final class OneSwapConfigScreen extends Screen {
         this.firstRow = Math.min(this.firstRow, this.scrollBar.maxFirstRow());
         this.rowCursor = 0;
 
-        addNavBar();
         addPage(OneSwapConfig.get());
         this.pageRows = this.rowCursor;
         this.scrollBar.setRows(this.pageRows);
@@ -173,12 +175,17 @@ public final class OneSwapConfigScreen extends Screen {
     /**
      * 分类按钮：当前页用原版的「按下/不可用」样式，顺带让它不再响应点击。
      */
-    private void addNavBar() {
+    private int addNavBar() {
         int x = MARGIN;
+        int y = NAV_Y;
         for (Tab value : Tab.values()) {
             Text label = Text.translatable(value.labelKey);
             int width = Math.max(40, this.textRenderer.getWidth(label) + 14);
-            ButtonWidget button = new TabButton(x, NAV_Y, width, NAV_HEIGHT, label, b -> {
+            if (x + width > this.width - MARGIN && x > MARGIN) {
+                x = MARGIN;
+                y += NAV_HEIGHT + NAV_GAP;
+            }
+            ButtonWidget button = new TabButton(x, y, width, NAV_HEIGHT, label, b -> {
                 if (value != this.tab) {
                     this.pendingTab = value;
                 }
@@ -187,6 +194,7 @@ public final class OneSwapConfigScreen extends Screen {
             addDrawableChild(button);
             x += width + NAV_GAP;
         }
+        return y + NAV_HEIGHT;
     }
 
     /**
@@ -380,11 +388,40 @@ public final class OneSwapConfigScreen extends Screen {
         });
     }
 
+    private <T extends Enum<T> & LabeledOption> void choiceRow(String key, T value, T fallback, Consumer<T> set) {
+        if (!beginRow()) {
+            return;
+        }
+        addLabel(key);
+        addDrawableChild(ButtonWidget.builder(Text.translatable(value.labelKey()), button -> {
+            T[] choices = value.getDeclaringClass().getEnumConstants();
+            set.accept(choices[(value.ordinal() + 1) % choices.length]);
+            rebuildLater();
+        }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
+                .tooltip(Tooltip.of(Text.translatable(key + ".tip"))).build());
+        addResetButton(value != fallback, () -> {
+            set.accept(fallback);
+            rebuildLater();
+        });
+    }
+
     private void addPage(OneSwapConfig cfg) {
         OneSwapConfig defaults = OneSwapConfig.defaults();
         switch (this.tab) {
             case GENERAL -> {
                 toggleRow("oneswap.gui.enabled", cfg.enabled, defaults.enabled, v -> cfg.enabled = v);
+                toggleRow("oneswap.gui.cheatsEnabled", "oneswap.gui.cheatsEnabled.tip",
+                        cfg.cheatsEnabled, defaults.cheatsEnabled, v -> cfg.cheatsEnabled = v);
+                toggleRow("oneswap.gui.redThroughWalls", "oneswap.gui.redThroughWalls.tip",
+                        cfg.redThroughWalls, defaults.redThroughWalls, v -> cfg.redThroughWalls = v);
+                toggleRow("oneswap.gui.jitterEnabled", "oneswap.gui.jitterEnabled.tip",
+                        cfg.jitterEnabled, defaults.jitterEnabled, v -> cfg.jitterEnabled = v);
+                intSliderRow("oneswap.gui.utilityDelay", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityDelayMs, defaults.utilityDelayMs, 0, 150, 5, v -> cfg.utilityDelayMs = v);
+                intSliderRow("oneswap.gui.utilityMin", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityMinDelayMs, defaults.utilityMinDelayMs, 0, 150, 5, v -> cfg.utilityMinDelayMs = v);
+                intSliderRow("oneswap.gui.utilityMax", "oneswap.gui.utilityDelay.tip",
+                        cfg.utilityMaxDelayMs, defaults.utilityMaxDelayMs, 0, 150, 5, v -> cfg.utilityMaxDelayMs = v);
                 toggleRow("oneswap.gui.stopUsingItem", cfg.stopUsingItemOnSwap, defaults.stopUsingItemOnSwap,
                         v -> cfg.stopUsingItemOnSwap = v);
                 toggleRow("oneswap.gui.showMessage", cfg.showToggleMessage, defaults.showToggleMessage,
@@ -400,20 +437,8 @@ public final class OneSwapConfigScreen extends Screen {
                 toggleRow("oneswap.gui.takeoff", "oneswap.gui.takeoff.tip",
                         cfg.takeoff, defaults.takeoff, v -> cfg.takeoff = v);
                 // 起飞之后的按键语义：切换（现状）/ 长按（松手切回）
-                if (beginRow()) {
-                    addLabel("oneswap.gui.takeoffMode");
-                    addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.takeoffMode.labelKey()), b -> {
-                        cfg.takeoffMode = cfg.takeoffMode.next();
-                        b.setMessage(Text.translatable(cfg.takeoffMode.labelKey()));
-                        rebuildLater();
-                    }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
-                            .tooltip(Tooltip.of(Text.translatable("oneswap.gui.takeoffMode.tip")))
-                            .build());
-                    addResetButton(cfg.takeoffMode != defaults.takeoffMode, () -> {
-                        cfg.takeoffMode = defaults.takeoffMode;
-                        rebuildLater();
-                    });
-                }
+                choiceRow("oneswap.gui.takeoffMode", cfg.takeoffMode, defaults.takeoffMode,
+                        v -> cfg.takeoffMode = v);
                 toggleRow("oneswap.gui.glideBoost", "oneswap.gui.glideBoost.tip",
                         cfg.glideBoost, defaults.glideBoost, v -> cfg.glideBoost = v);
                 // 滑条按 tick 走（50ms 一格）：判定本来就是整 tick，25ms 的档位只是显示不同
@@ -497,19 +522,8 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.spearLungeIntervalMs = v);
 
                 // 名单模式挂在「配置触发名单」这一行的右端按钮上：点一下就在黑名单 / 白名单之间切换
-                if (beginRow()) {
-                    addLabel("oneswap.gui.spearFilter");
-                    addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.spearFilterMode.labelKey()), b -> {
-                        cfg.spearFilterMode = cfg.spearFilterMode.next();
-                        rebuildLater();
-                    }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
-                            .tooltip(Tooltip.of(Text.translatable("oneswap.gui.spearFilter.tip")))
-                            .build());
-                    addResetButton(cfg.spearFilterMode != defaults.spearFilterMode, () -> {
-                        cfg.spearFilterMode = defaults.spearFilterMode;
-                        rebuildLater();
-                    });
-                }
+                choiceRow("oneswap.gui.spearFilter", cfg.spearFilterMode, defaults.spearFilterMode,
+                        v -> cfg.spearFilterMode = v);
 
                 // 两份名单各占一行：白名单在上、黑名单在下
                 filterListRow(cfg, SpearFilterMode.WHITELIST, "oneswap.gui.spearFilterWhitelist");
@@ -525,34 +539,71 @@ public final class OneSwapConfigScreen extends Screen {
                 intSliderRow("oneswap.gui.maxDelay", cfg.spearMaxDelayMs, defaults.spearMaxDelayMs, 0, 500, 5,
                         v -> cfg.spearMaxDelayMs = v);
             }
+            case HUD -> {
+                toggleRow("oneswap.gui.hudEnabled", "oneswap.gui.hudEnabled.tip",
+                        cfg.hudEnabled, defaults.hudEnabled, v -> cfg.hudEnabled = v);
+                toggleRow("oneswap.gui.maceGuide", "oneswap.gui.maceGuide.tip",
+                        cfg.maceGuide, defaults.maceGuide, v -> cfg.maceGuide = v);
+                toggleRow("oneswap.gui.pearlGuide", "oneswap.gui.pearlGuide.tip",
+                        cfg.pearlGuide, defaults.pearlGuide, v -> cfg.pearlGuide = v);
+                toggleRow("oneswap.gui.arrowGuide", "oneswap.gui.arrowGuide.tip",
+                        cfg.arrowGuide, defaults.arrowGuide, v -> cfg.arrowGuide = v);
+                intSliderRow("oneswap.gui.aimSmoothing", "oneswap.gui.aimSmoothing.tip", "oneswap.unit.percent",
+                        cfg.aimSmoothing, defaults.aimSmoothing, 0, 100, 5, v -> cfg.aimSmoothing = v);
+                toggleRow("oneswap.gui.aimHeat", "oneswap.gui.aimHeat.tip",
+                        cfg.aimHeat, defaults.aimHeat, v -> cfg.aimHeat = v);
+                toggleRow("oneswap.gui.aimTrail", "oneswap.gui.aimTrail.tip",
+                        cfg.aimTrail, defaults.aimTrail, v -> cfg.aimTrail = v);
+                intSliderRow("oneswap.gui.aimWidth", "oneswap.gui.aimWidth.tip", "oneswap.unit.pixels",
+                        cfg.aimWidth, defaults.aimWidth, 4, 24, 1, v -> cfg.aimWidth = v);
+                intSliderRow("oneswap.gui.aimThickness", "oneswap.gui.aimThickness.tip", "oneswap.unit.pixels",
+                        cfg.aimThickness, defaults.aimThickness, 1, 3, 1, v -> cfg.aimThickness = v);
+                toggleRow("oneswap.gui.aimStats", "oneswap.gui.aimStats.tip",
+                        cfg.aimStats, defaults.aimStats, v -> cfg.aimStats = v);
+                intSliderRow("oneswap.gui.secondaryCount", "oneswap.gui.secondaryCount.tip", null,
+                        cfg.secondaryCount, defaults.secondaryCount, 0, 7, 1, v -> cfg.secondaryCount = v);
+                toggleRow("oneswap.gui.targetTrail", "oneswap.gui.targetTrail.tip",
+                        cfg.targetTrail, defaults.targetTrail, v -> cfg.targetTrail = v);
+                toggleRow("oneswap.gui.projectileTrail", "oneswap.gui.projectileTrail.tip",
+                        cfg.projectileTrail, defaults.projectileTrail, v -> cfg.projectileTrail = v);
+                toggleRow("oneswap.gui.combatForecast", "oneswap.gui.combatForecast.tip",
+                        cfg.combatForecast, defaults.combatForecast, v -> cfg.combatForecast = v);
+                intSliderRow("oneswap.gui.heatOpacity", "oneswap.gui.heatOpacity.tip", "oneswap.unit.percent",
+                        cfg.heatOpacity, defaults.heatOpacity, 0, 100, 5, v -> cfg.heatOpacity = v);
+                toggleRow("oneswap.gui.landingGuide", "oneswap.gui.landingGuide.tip",
+                        cfg.landingGuide, defaults.landingGuide, v -> cfg.landingGuide = v);
+                toggleRow("oneswap.gui.targetLock", "oneswap.gui.targetLock.tip",
+                        cfg.targetLock, defaults.targetLock, v -> cfg.targetLock = v);
+                toggleRow("oneswap.gui.enemyMarks", "oneswap.gui.enemyMarks.tip",
+                        cfg.enemyMarks, defaults.enemyMarks, v -> cfg.enemyMarks = v);
+            }
+            case SURVIVAL -> {
+                toggleRow("oneswap.gui.autoTotem", "oneswap.gui.autoTotem.tip",
+                        cfg.autoTotem, defaults.autoTotem, v -> cfg.autoTotem = v);
+                choiceRow("oneswap.gui.landingMode", cfg.landingMode, defaults.landingMode, v -> cfg.landingMode = v);
+                intSliderRow("oneswap.gui.landingMinFall", "oneswap.gui.landingMinFall.tip", "oneswap.unit.blocks",
+                        cfg.landingMinFall, defaults.landingMinFall, 4, 32, 1, v -> cfg.landingMinFall = v);
+            }
             case THROW -> {
                 toggleRow("oneswap.gui.windChargeThrow", "oneswap.gui.windChargeThrow.tip",
                         cfg.windChargeThrow, defaults.windChargeThrow, v -> cfg.windChargeThrow = v);
                 // 模式本身是个两态枚举，点一下切换
-                if (beginRow()) {
-                    addLabel("oneswap.gui.windChargeMode");
-                    addDrawableChild(ButtonWidget.builder(Text.translatable(cfg.windChargeMode.labelKey()), b -> {
-                        cfg.windChargeMode = cfg.windChargeMode.next();
-                        b.setMessage(Text.translatable(cfg.windChargeMode.labelKey()));
-                        rebuildLater();
-                    }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
-                            .tooltip(Tooltip.of(Text.translatable("oneswap.gui.windChargeMode.tip")))
-                            .build());
-                    addResetButton(cfg.windChargeMode != defaults.windChargeMode, () -> {
-                        cfg.windChargeMode = defaults.windChargeMode;
-                        rebuildLater();
-                    });
-                }
+                choiceRow("oneswap.gui.windChargeMode", cfg.windChargeMode, defaults.windChargeMode,
+                        v -> cfg.windChargeMode = v);
                 // 俯角只给自动模式用：手动模式的角度就是玩家的视角
                 intSliderRow("oneswap.gui.windChargeAimPitch", "oneswap.gui.windChargeAimPitch.tip",
                         "oneswap.unit.degrees",
-                        cfg.windChargeAimPitch, defaults.windChargeAimPitch, 45, 90, 5,
+                        cfg.windChargeAimPitch, defaults.windChargeAimPitch, 0, 90, 5,
                         v -> cfg.windChargeAimPitch = v);
                 toggleRow("oneswap.gui.windChargeReturnSlot", "oneswap.gui.windChargeReturnSlot.tip",
                         cfg.windChargeReturnSlot, defaults.windChargeReturnSlot,
                         v -> cfg.windChargeReturnSlot = v);
                 toggleRow("oneswap.gui.pearlThrow", "oneswap.gui.pearlThrow.tip",
                         cfg.pearlThrow, defaults.pearlThrow, v -> cfg.pearlThrow = v);
+                toggleRow("oneswap.gui.diagonalPearl", "oneswap.gui.diagonalPearl.tip",
+                        cfg.diagonalPearl, defaults.diagonalPearl, v -> cfg.diagonalPearl = v);
+                intSliderRow("oneswap.gui.diagonalHeight", "oneswap.gui.diagonalHeight.tip", "oneswap.unit.blocks",
+                        cfg.diagonalHeight, defaults.diagonalHeight, 4, 24, 1, v -> cfg.diagonalHeight = v);
                 toggleRow("oneswap.gui.pearlCatch", "oneswap.gui.pearlCatch.tip",
                         cfg.pearlCatch, defaults.pearlCatch, v -> cfg.pearlCatch = v);
                 // 站地面上先起跳：珍珠会继承起跳那一 tick 的位移，顶点从 28 格抬到 39 格
@@ -662,6 +713,14 @@ public final class OneSwapConfigScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
 
         context.drawTextWithShadow(this.textRenderer, this.title, TITLE_X, TITLE_Y, 0xFFFFFFFF);
+        OneSwapConfig cfg = OneSwapConfig.get();
+        Text mode = Text.translatable(!cfg.enabled ? "oneswap.mode.disabled"
+                : cfg.cheatsActive() ? "oneswap.mode.cheats" : "oneswap.mode.normal");
+        int modeX = this.width - MARGIN - this.textRenderer.getWidth(mode);
+        if (modeX > TITLE_X + this.textRenderer.getWidth(this.title) + 4) {
+            int color = !cfg.enabled ? 0xFFB0B8C0 : cfg.cheatsActive() ? 0xFFFFAD70 : 0xFF89D9C4;
+            context.drawTextWithShadow(this.textRenderer, mode, modeX, TITLE_Y, color);
+        }
         for (Row row : this.rows) {
             context.drawTextWithShadow(this.textRenderer, row.label(), row.x(), row.y(), 0xFFFFFFFF);
         }

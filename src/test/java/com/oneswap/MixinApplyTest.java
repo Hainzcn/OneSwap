@@ -1,0 +1,25 @@
+package com.oneswap;
+
+import com.oneswap.mixin.ClientPlayerInteractionManagerAccessor;
+import com.oneswap.mixin.InGameHudAccessor;
+import com.oneswap.mixin.LivingEntityAccessor;
+import com.oneswap.mixin.MinecraftClientAccessor;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.hud.InGameHud;
+import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.entity.LivingEntity;
+import org.junit.jupiter.api.Test;
+import org.spongepowered.asm.mixin.MixinEnvironment;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MixinApplyTest {
+    @Test
+    void clientTargetsApplyToTheMappedGameClasses() {
+        MixinEnvironment.getCurrentEnvironment().audit();
+        assertTrue(MinecraftClientAccessor.class.isAssignableFrom(MinecraftClient.class));
+        assertTrue(InGameHudAccessor.class.isAssignableFrom(InGameHud.class));
+        assertTrue(LivingEntityAccessor.class.isAssignableFrom(LivingEntity.class));
+        assertTrue(ClientPlayerInteractionManagerAccessor.class.isAssignableFrom(ClientPlayerInteractionManager.class));
+    }
+}

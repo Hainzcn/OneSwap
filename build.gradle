@@ -23,6 +23,11 @@ repositories {
 }
 
 dependencies {
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -32,11 +37,16 @@ dependencies {
     modCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
 
+test {
+    useJUnitPlatform()
+}
+
+def resourceVersion = project.version
 processResources {
-    inputs.property 'version', project.version
+    inputs.property 'version', resourceVersion
 
     filesMatching('fabric.mod.json') {
-        expand 'version': project.version
+        expand 'version': resourceVersion
     }
 }
 

@@ -380,12 +380,7 @@ public final class SpearFilterScreen extends Screen {
                 ? OneSwapConfig.get().spearWhitelist
                 : OneSwapConfig.get().spearBlacklist;
         target.clear();
-        for (String raw : this.entries) {
-            String value = raw == null ? "" : raw.trim();
-            if (!value.isEmpty()) {
-                target.add(value);
-            }
-        }
+        target.addAll(OneSwapConfig.filterEntries(this.entries));
         OneSwapConfig.get().save();
         exitToParent();
     }
