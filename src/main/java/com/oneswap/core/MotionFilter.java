@@ -30,6 +30,11 @@ final class MotionFilter {
             return new Estimate(position, velocity, xx + extra * extra, xv, vv, maneuver, snap);
         }
 
+        double spread(double ticks) {
+            double drift = (0.003 + maneuver * 0.008) * ticks * Math.sqrt(ticks);
+            return Math.sqrt(variance(ticks) + drift * drift);
+        }
+
         double variance(double ticks) {
             return xx + ticks * (2 * xv + ticks * vv);
         }

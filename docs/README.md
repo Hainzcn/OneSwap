@@ -23,9 +23,9 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 |---|---|---|
 | 客户端接入 | 注册按键、采样按键边沿、tick 与断线事件、提示行 | `OneSwapClient`、`Overlay` |
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `ThrowController`、`SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
-| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceWindow`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimField`、`AimGuide`、`TargetScan`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath` |
+| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceWindow`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimModel`、`AimSolution`、`AimField`、`AimGuide`、`TargetScan`、`HudView`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath` |
 | 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`HotbarUse`、`CombatInteraction`、`PearlTracker` |
-| 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen`、`CombatHud`、`TargetFrames`、`ForecastHud`、`AimMotion`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
+| 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen`、`CombatHud`、`TargetFrames`、`ForecastHud`、`AimMotion`、`AimStyle`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
 
 OneSwap 只在客户端运行。秒切会利用原版客户端交互和服务端包顺序；背包物品交换通过原版槽位操作发给服务端。普通模式默认启用。作弊模式中的临时朝向仅在单次交互内生效，交互结束即恢复。
 

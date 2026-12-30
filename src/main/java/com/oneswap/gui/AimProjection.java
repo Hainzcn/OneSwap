@@ -1,53 +1,31 @@
 package com.oneswap.gui;
 
-import com.oneswap.core.AimField;
-import net.minecraft.client.render.GameRenderer;
+import com.oneswap.core.HudView;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Quaternionf;
 
 /** 屏内使用原版投影。屏外沿准星到目标的方向裁到边缘，保留转向提示。 */
 record AimProjection(float x, float y, boolean edge) {
     record Pixel(float x, float y) {
     }
 
-    private record Offset(double x, double y, boolean behind) {
+    static AimProjection project(HudView view, Vec3d direction, int width, int height) {
+        var pos = view.project(direction);
+        return place(pos.x() * width / 2, pos.y() * height / 2, pos.behind(), width, height);
     }
 
-    private static Offset offset(GameRenderer renderer, Vec3d direction, int width, int height) {
-        var camera = renderer.getCamera();
-        var local = direction.toVector3f().rotate(camera.getRotation().conjugate(new Quaternionf()));
-        if (local.z >= -1e-5F) {
-            return new Offset(local.x, -local.y, true);
-        }
-        Vec3d point = renderer.project(camera.getCameraPos().add(direction.multiply(32)));
-        return new Offset(point.x * width / 2, -point.y * height / 2, false);
+    static Pixel pixel(HudView view, Vec3d direction, int width, int height) {
+        var pos = view.project(direction);
+        if (pos.behind() || !Double.isFinite(pos.x()) || !Double.isFinite(pos.y())
+                || Math.abs(pos.x()) > 3 || Math.abs(pos.y()) > 3) return null;
+        return new Pixel((float) (width / 2 + pos.x() * width / 2), (float) (height / 2 + pos.y() * height / 2));
     }
 
-    static AimProjection project(GameRenderer renderer, Vec3d direction, int width, int height) {
-        var pos = offset(renderer, direction, width, height);
-        return place(pos.x, pos.y, pos.behind, width, height);
-    }
-
-    static Pixel pixel(GameRenderer renderer, Vec3d direction, int width, int height) {
-        var pos = offset(renderer, direction, width, height);
-        if (pos.behind || !Double.isFinite(pos.x) || !Double.isFinite(pos.y)
-                || Math.abs(pos.x) > 1.5 * width || Math.abs(pos.y) > 1.5 * height) {
-            return null;
-        }
-        return new Pixel((float) (width / 2 + pos.x), (float) (height / 2 + pos.y));
-    }
-
-    static float secondaryWidth(GameRenderer renderer, Vec3d direction, double radius, int width, int height) {
-        Vec3d up = new Vec3d(new org.joml.Vector3f(0, 1, 0).rotate(renderer.getCamera().getRotation()));
-        var top = pixel(renderer, direction.add(up.multiply(radius)), width, height);
-        var bottom = pixel(renderer, direction.subtract(up.multiply(radius)), width, height);
-        return top == null || bottom == null ? 4 : Math.abs(top.y - bottom.y);
-    }
-
-    static float diameter(GameRenderer renderer, AimField field, int width, int height) {
-        var center = pixel(renderer, field.recommendation(), width, height);
-        var right = pixel(renderer, field.radiusRight(), width, height);
-        var up = pixel(renderer, field.radiusUp(), width, height);
+    static float diameter(HudView view, Vec3d direction, double radius, int width, int height) {
+        Vec3d rightAxis = direction.crossProduct(view.up()).normalize();
+        Vec3d vertical = rightAxis.crossProduct(direction).normalize();
+        var center = pixel(view, direction, width, height);
+        var right = pixel(view, direction.add(rightAxis.multiply(radius)), width, height);
+        var up = pixel(view, direction.add(vertical.multiply(radius)), width, height);
         if (center == null || right == null || up == null) return 0;
         float x = right.x - center.x, y = right.y - center.y;
         float u = up.x - center.x, v = up.y - center.y;

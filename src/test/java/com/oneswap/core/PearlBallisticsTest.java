@@ -112,9 +112,13 @@ class PearlBallisticsTest {
         var charge = Window.manual().find(shooter, false, rising.advance(7), null, true);
         assertNotNull(charge);
         var field = AimField.wind(charge, (a, b) -> true);
-        assertEquals(charge.intercept().hits() / 27F, field.at(charge.intercept().direction()), 1e-5);
-        assertTrue(field.peak() > 0);
-        assertEquals(0, AimField.wind(charge, (a, b) -> false).peak());
+        int mid = AimField.SIZE / 2;
+        assertEquals(charge.intercept().hits() / 27F, field.score(mid, mid), 1e-5);
+        assertTrue(field.score(mid, mid) > 0);
+        var blocked = AimField.wind(charge, (a, b) -> false);
+        for (int y = 0; y < AimField.SIZE; y++) {
+            for (int x = 0; x < AimField.SIZE; x++) assertEquals(0, blocked.score(x, y));
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.LivingEntity;
 
 import java.util.HashMap;
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.stream.Collectors;
 
 /** 每刻只计算一条准星弹道。选敌后最多构建一次完整评分网格，次目标共用选敌阶段的中心解。 */
 final class RangedIntent {
-    record Result(ArrowAim arrow, ProjectilePath.Trace trace, Map<UUID, CombatScene.Guide> guides) {}
+    record Result(AimGuide.Snapshot prompt, ProjectilePath.Trace trace, Map<UUID, CombatScene.Guide> guides) {}
 
     private final AimFocus focus = new AimFocus();
     private final SecondaryAim secondary = new SecondaryAim();
@@ -34,8 +35,7 @@ final class RangedIntent {
     }
 
     Result update(MinecraftClient mc, OneSwapConfig cfg, List<TargetScan.Candidate> candidates, UUID lock,
-                  boolean aiming, CombatScene current, HudBudget budget) {
-        RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
+                  RangedShot shot, boolean aiming, CombatScene current, HudBudget budget) {
         if (shot == null || !aiming || shot.weapon() != weapon) reset();
         if (shot == null) return new Result(null, ProjectilePath.Trace.EMPTY, Map.of());
         int tick = mc.player.age;
@@ -52,19 +52,36 @@ final class RangedIntent {
         var input = new AimFocus.Observation(mc.player.getEyePos(), mc.player.getRotationVector(),
                 shot.charge(), solutions, trace, last);
         var selected = focus.select(pool, lock, input, memory, tick, displayed, budget.secondary(cfg.secondaryCount));
-        ArrowAim arrow = null;
-        if (selected.main() != null && projectile.speed() > 0) {
-            var target = selected.main().entity();
-            arrow = ArrowAim.predict(mc, cfg, shot, target, TargetTrack.get(mc, target));
-        }
+        var prompt = selected.main() == null || projectile.speed() <= 0 ? null
+                : primary(mc, cfg, shot, selected.main().entity());
         var guides = new HashMap<UUID, CombatScene.Guide>();
         for (var other : selected.others()) {
             var result = solutions.get(other.id());
             if (!Targeting.open(mc, input.eye(), result.point())
                     || !result.clear(projectile, ProjectilePath.ranged(mc, other.entity(), false))) continue;
-            double radius = other.entity().getWidth() * 0.5 / ArrowBallistics.reach(result.ticks(), projectile.speed());
-            guides.put(other.id(), new CombatScene.Guide(result.point(), result.direction(), radius, guides.size()));
+            var e = other.entity();
+            var motion = TargetTrack.motion(mc, e);
+            var hit = new ArrowBallistics.Solution(result.direction(), result.ticks());
+            var model = AimModel.of(projectile, hit, e.getWidth(), e.getHeight(), false, motion,
+                    motion.velocity().multiply(result.ticks()));
+            guides.put(other.id(), new CombatScene.Guide(result.point(), AimSolution.center(model), guides.size()));
         }
-        return new Result(arrow, trace, Map.copyOf(guides));
+        return new Result(prompt, trace, Map.copyOf(guides));
+    }
+
+    private static AimGuide.Snapshot primary(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity) {
+        var target = TargetTrack.get(mc, entity);
+        var arrow = shot.projectile();
+        var hit = arrow.solve(target::center);
+        if (hit == null) return null;
+        var model = AimModel.of(arrow, hit, target);
+        var clear = ProjectilePath.ranged(mc, entity, true);
+        var solution = AimSolution.solve(model, arrow, hit, target, clear);
+        if (solution == null) return null;
+        var aim = ArrowAim.predict(mc, cfg, shot, entity, target, hit.ticks(), solution, clear);
+        return AimGuide.ranged(cfg, aim, () -> {
+            boolean blocking = entity.isBlocking() && entity.getRotationVector().dotProduct(hit.direction()) < 0;
+            return AimField.compute(shot, model, hit, blocking, clear);
+        });
     }
 }

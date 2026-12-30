@@ -5,6 +5,7 @@ import com.oneswap.core.AimField;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
 import com.oneswap.core.CombatScene;
+import com.oneswap.core.HudView;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -22,10 +23,12 @@ final class ForecastHud {
     private final AimMotion.Frame frame;
     private final ArrowAim priorTarget;
     private final MinecraftClient mc;
+    private final HudView view;
     private final DrawContext draw;
     private final int width, height;
 
-    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous) {
+    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous, HudView view) {
+        this.view = view;
         this.mc = mc;
         this.draw = draw;
         this.width = draw.getScaledWindowWidth();
@@ -37,11 +40,11 @@ final class ForecastHud {
     }
 
     private Pixel pixel(Vec3d direction) {
-        return AimProjection.pixel(mc.gameRenderer, direction, width, height);
+        return AimProjection.pixel(view, direction, width, height);
     }
 
     Pixel world(Vec3d position) {
-        return pixel(position.subtract(mc.gameRenderer.getCamera().getCameraPos()).normalize());
+        return pixel(position.subtract(view.origin()));
     }
 
     boolean blendsPrimary() {
@@ -62,20 +65,24 @@ final class ForecastHud {
             var before = old == null ? null : old.guides().get(id);
             positions[guide.rank()] = pixel(interpolate(before, guide, progress));
         }
-        for (var guide : scene.guides().values()) {
+        for (var entry : scene.guides().entrySet()) {
+            var guide = entry.getValue();
             var p = positions[guide.rank()];
             if (p == null || p.x() < 3 || p.y() < 3 || p.x() > width - 3 || p.y() > height - 3
                     || overlaps(primary, p, cfg.aimWidth / 2f + 4)) continue;
-            int alpha = 89;
+            boolean hidden = false;
             for (int i = 0; i < guide.rank(); i++) {
                 if (overlaps(positions[i], p, 7)) {
-                    alpha = overlaps(positions[i], p, 4) ? 0 : Math.min(40, alpha);
+                    hidden = true;
+                    break;
                 }
             }
-            if (alpha == 0) continue;
-            float projected = AimProjection.secondaryWidth(mc.gameRenderer, guide.direction(), guide.radius(), width, height);
+            if (hidden) continue;
+            var solution = guide.solution();
+            float projected = AimProjection.diameter(view, solution.direction(), solution.radius(), width, height);
             float size = Math.clamp(projected, 4, Math.min(6, cfg.aimWidth));
-            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, alpha << 24 | 0x74F7BC);
+            int color = AimStyle.color(entry.getKey(), solution, false, old, progress);
+            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, color);
         }
     }
 
@@ -85,15 +92,16 @@ final class ForecastHud {
 
     static Vec3d interpolate(CombatScene.Guide old, CombatScene.Guide next, float progress) {
         if (old == null || old.point().squaredDistanceTo(next.point()) >= 4
-                || old.direction().dotProduct(next.direction()) < 0.98) return next.direction();
-        return old.direction().lerp(next.direction(), progress).normalize();
+                || old.solution().direction().dotProduct(next.solution().direction()) < 0.98) return next.solution().direction();
+        return old.solution().direction().lerp(next.solution().direction(), progress).normalize();
     }
 
     void render(OneSwapConfig cfg, float progress) {
         var current = frame.current();
         var previous = frame.previous();
-        if (cfg.aimHeat && cfg.heatOpacity > 0 && current.heat() != null) {
-            heat(current.heat(), previous == null ? null : previous.heat(), cfg.heatOpacity * frame.opacity());
+        if (cfg.showAimHeat() && current.heat() != null) {
+            var prior = previous == null ? null : previous.heat();
+            heat(current.heat(), current.heat().compatible(prior) ? prior : null, cfg.heatOpacity * frame.overlayOpacity());
         }
         ArrowAim shot = current.shot();
         if (shot == null) {
@@ -107,8 +115,8 @@ final class ForecastHud {
         for (int i = 0; i < shot.releases().size(); i++) {
             Vec3d before = old != null && i < old.releases().size() ? old.releases().get(i) : null;
             Pixel to = pixel(frame.direction(before, shot.releases().get(i)));
-            int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * shot.field().peak()));
-            segment(from, to, frame.tint(alpha << 24 | 0xFFDC87), true);
+            int alpha = (int) ((235 - i * 32) * (0.5 + 0.5 * shot.solution().confidence()));
+            segment(from, to, frame.overlayTint(alpha << 24 | 0xFFDC87), true);
             from = to;
         }
         if (cfg.aimStats) {
@@ -205,7 +213,7 @@ final class ForecastHud {
 
     private void stats(ArrowAim shot) {
         int cx = width / 2, y = height / 2 + 17;
-        int level = (int) Math.ceil(shot.field().peak() * 5);
+        int level = (int) Math.ceil(shot.solution().confidence() * 5);
         for (int i = 0; i < 5; i++) {
             int x = cx - 12 + i * 5;
             draw.fill(x, y, x + 4, y + 2, i < level ? 0xFF93EAD9 : 0x90303A47);

@@ -542,6 +542,8 @@ public final class OneSwapConfigScreen extends Screen {
             case HUD -> {
                 toggleRow("oneswap.gui.hudEnabled", "oneswap.gui.hudEnabled.tip",
                         cfg.hudEnabled, defaults.hudEnabled, v -> cfg.hudEnabled = v);
+                intSliderRow("oneswap.gui.markerView", "oneswap.gui.markerView.tip", "oneswap.unit.percent",
+                        cfg.markerView, defaults.markerView, 30, 100, 5, v -> cfg.markerView = v);
                 toggleRow("oneswap.gui.maceGuide", "oneswap.gui.maceGuide.tip",
                         cfg.maceGuide, defaults.maceGuide, v -> cfg.maceGuide = v);
                 toggleRow("oneswap.gui.pearlGuide", "oneswap.gui.pearlGuide.tip",

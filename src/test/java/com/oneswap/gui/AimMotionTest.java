@@ -22,7 +22,7 @@ class AimMotionTest {
     }
 
     @Test
-    void bowFadesFromFirstValidSolutionToFullDraw() {
+    void bowOverlaysFadeFromFirstValidSolutionToFullDraw() {
         for (double first : new double[] {0.1, 0.4, 0.85, 0.96}) {
             assertEquals(0.2f, AimMotion.drawOpacity(first, first));
             float last = 0;
@@ -36,7 +36,7 @@ class AimMotionTest {
         }
         assertEquals(1, AimMotion.drawOpacity(1, 1));
         var nonBow = new AimMotion().sample(point(Kind.PEARL, 1, 0, false), null, 0, 50, 0);
-        assertEquals(0xC0101520, nonBow.tint(0xC0101520));
+        assertEquals(0xC0101520, nonBow.overlayTint(0xC0101520));
     }
 
     @Test

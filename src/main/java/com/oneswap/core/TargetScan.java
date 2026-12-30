@@ -11,15 +11,19 @@ import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.UUID;
 
 /** 候选只活到本刻结束。穿墙权限不参与射线、焦点与交互目标判定。 */
 final class TargetScan {
+    private static final int RANGE = 96;
+
     enum Kind { FRIEND, NEUTRAL, MONSTER }
     record Candidate(UUID id, LivingEntity entity, Kind kind, boolean enemy, boolean manual, boolean red,
                      double distance, double angle, boolean visible, boolean hovered, boolean actual) {
@@ -28,6 +32,9 @@ final class TargetScan {
 
     private record Entry(LivingEntity entity, Kind kind, boolean enemy, boolean manual, boolean red,
                          double distance, boolean priority) {
+        static final Comparator<Entry> ORDER = Comparator.comparingInt(Entry::tier)
+                .thenComparingDouble(Entry::distance).thenComparingInt(a -> a.entity.getId());
+
         int tier() {
             if (priority || red) return 0;
             if (distance <= 32) return 1;
@@ -38,7 +45,38 @@ final class TargetScan {
     static boolean eligible(MinecraftClient mc, Entity e) {
         return e instanceof LivingEntity && e != mc.player && !(e instanceof ArmorStandEntity)
                 && e.getEntityWorld() == mc.world && e.isAlive() && !e.isRemoved() && !e.isSpectator()
-                && !e.isInvisibleTo(mc.player) && e.squaredDistanceTo(mc.player) <= 96 * 96;
+                && !e.isInvisibleTo(mc.player) && e.squaredDistanceTo(mc.player) <= RANGE * RANGE;
+    }
+
+    static int simulationDistance(boolean local, int client, int server) {
+        return Math.max(0, local || server < 0 ? client : server);
+    }
+
+    private static int simulationDistance(MinecraftClient mc) {
+        return simulationDistance(mc.isInSingleplayer(), mc.options.getSimulationDistance().getValue(),
+                mc.world.getSimulationDistance());
+    }
+
+    static Box searchBounds(Vec3d player, ChunkPos center, int chunks) {
+        int pad = Math.min(chunks, RANGE / 16) * 16;
+        return new Box(Math.max(player.x - RANGE, center.getStartX() - pad), player.y - RANGE,
+                Math.max(player.z - RANGE, center.getStartZ() - pad),
+                Math.min(player.x + RANGE, center.getEndX() + 1 + pad), player.y + RANGE,
+                Math.min(player.z + RANGE, center.getEndZ() + 1 + pad));
+    }
+
+    static boolean renderable(MinecraftClient mc, Entity e) {
+        return eligible(mc, e) && inViewDistance(mc, e, simulationDistance(mc));
+    }
+
+    private static boolean inViewDistance(MinecraftClient mc, Entity e, int chunks) {
+        var chunk = e.getChunkPos();
+        if (chunk.getChebyshevDistance(mc.player.getChunkPos()) > chunks) return false;
+        var camera = mc.gameRenderer.getCamera().getCameraPos();
+        // 1.21.11 的 ClientWorld.isChunkLoaded 恒为真，区块管理器才检查实际缓存。
+        return e.shouldRender(camera.x, camera.y, camera.z)
+                && mc.world.getChunkManager().isChunkLoaded(chunk.x, chunk.z)
+                && (mc.world.isOutOfHeightLimit(e.getBlockY()) || mc.worldRenderer.isRenderingReady(e.getBlockPos()));
     }
 
     private static Kind classify(LivingEntity e) {
@@ -53,29 +91,26 @@ final class TargetScan {
     }
 
     static List<Candidate> collect(MinecraftClient mc, OneSwapConfig cfg, CombatScene previous,
-                                   UUID focus, int ordinaryLimit) {
+                                   UUID focus, int ordinaryLimit, boolean ranged) {
         var self = mc.player;
         var eye = self.getEyePos();
         var look = self.getRotationVector();
-        var end = eye.add(look.multiply(96));
+        var end = eye.add(look.multiply(RANGE));
         Entity actual = mc.crosshairTarget instanceof EntityHitResult hit ? hit.getEntity() : null;
         var entries = new ArrayList<Entry>();
+        int probeLimit = ordinaryLimit * 2;
+        var nearestOrdinary = new PriorityQueue<>(probeLimit, Entry.ORDER.reversed());
         Entity hovered = null;
         double nearest = Double.POSITIVE_INFINITY;
-        var camera = mc.gameRenderer.getCamera();
-        var orientation = camera.getRotation().conjugate(new org.joml.Quaternionf());
-        double vertical = Math.tan(Math.toRadians(Math.min(85, mc.options.getFov().getValue() * 0.65)));
-        double horizontal = vertical * mc.getWindow().getScaledWidth() / Math.max(1, mc.getWindow().getScaledHeight());
-        for (Entity raw : mc.world.getEntities()) {
-            if (!eligible(mc, raw)) continue;
-            LivingEntity e = (LivingEntity) raw;
+        var view = HudView.capture(mc.gameRenderer);
+        int chunks = simulationDistance(mc);
+        var bounds = searchBounds(self.getEntityPos(), self.getChunkPos(), chunks);
+        for (var e : mc.world.getEntitiesByClass(LivingEntity.class, bounds, entity -> eligible(mc, entity))) {
             Box box = e.getBoundingBox();
-            var local = box.getCenter().subtract(camera.getCameraPos()).toVector3f().rotate(orientation);
-            double margin = 1 + box.getLengthX() + box.getLengthY();
             boolean held = e.getUuid().equals(focus);
+            if (!held && e != actual && !view.intersects(box, cfg.markerView)) continue;
+            if (!inViewDistance(mc, e, chunks)) continue;
             boolean recent = AttackMemory.INSTANCE.strength(e.getUuid(), self.age) > 0;
-            if (!held && e != actual && (local.z > margin || Math.abs(local.x) > margin - local.z * horizontal
-                    || Math.abs(local.y) > margin - local.z * vertical)) continue;
             Vec3d point = box.contains(eye) ? eye : box.raycast(eye, end).orElse(null);
             if (point != null && point.squaredDistanceTo(eye) < nearest && e.canHit()) {
                 nearest = point.squaredDistanceTo(eye);
@@ -91,26 +126,35 @@ final class TargetScan {
                 var prior = previous.byId().get(e.getId());
                 if (prior == null || !prior.uuid().equals(e.getUuid())) continue;
             }
-            entries.add(new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, red, distance, priority));
+            var entry = new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, red, distance, priority);
+            if (priority || red) {
+                entries.add(entry);
+            } else if (nearestOrdinary.size() < probeLimit) {
+                nearestOrdinary.add(entry);
+            } else if (Entry.ORDER.compare(entry, nearestOrdinary.peek()) < 0) {
+                nearestOrdinary.poll();
+                nearestOrdinary.add(entry);
+            }
         }
         if (hovered != null && !Targeting.open(mc, eye, eye.add(look.multiply(Math.sqrt(nearest))))) {
             hovered = null;
         }
-        entries.sort(Comparator.comparingInt(Entry::tier).thenComparingDouble(Entry::distance)
-                .thenComparingInt(a -> a.entity.getId()));
+        entries.addAll(nearestOrdinary);
+        entries.sort(Entry.ORDER);
         var result = new ArrayList<Candidate>();
         int ordinary = 0;
         int probes = 0;
         for (Entry a : entries) {
             var e = a.entity;
             boolean priority = a.red || e == actual || e == hovered || e.getUuid().equals(focus);
-            if (!priority && (ordinary >= ordinaryLimit || ++probes > ordinaryLimit * 2)) continue;
+            if (!priority && (ordinary >= ordinaryLimit || ++probes > probeLimit)) continue;
             var box = e.getBoundingBox();
             boolean visible = e == hovered || Targeting.open(mc, eye, box.getCenter());
             if (!visible && !(a.red && cfg.showHiddenEnemies())) continue;
             if (!priority) ordinary++;
+            double angle = !ranged || !visible || !a.enemy ? 180 : e == hovered ? 0 : Targeting.angle(eye, look, box);
             result.add(new Candidate(e.getUuid(), e, a.kind, a.enemy, a.manual, a.red, a.distance,
-                    Targeting.angle(eye, look, box), visible, hovered == e, actual == e));
+                    angle, visible, hovered == e, actual == e));
         }
         return result;
     }

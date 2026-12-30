@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.MaceWindow;
+import com.oneswap.core.HudView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderTickCounter;
@@ -15,7 +16,6 @@ import java.util.List;
 public final class CombatHud {
     private static final TargetFrames TARGETS = new TargetFrames();
     private static final AimMotion MOTION = new AimMotion();
-    private static final int MINT = 0xFF74F7BC;
     private static final int GOLD = 0xFFFFD478;
     private static final int RED = 0xFFFF7474;
     private static final int VIOLET = 0xFFD6ACFF;
@@ -52,7 +52,8 @@ public final class CombatHud {
         var previous = old == null ? null : old.prompt();
         var frame = MOTION.sample(prompt, prompt != null && prompt.blendsFrom(previous) ? previous : null,
                 t, cfg.aimSmoothing, now);
-        ForecastHud forecast = new ForecastHud(mc, draw, frame, previous);
+        var view = HudView.capture(mc.gameRenderer);
+        ForecastHud forecast = new ForecastHud(mc, draw, frame, previous, view);
         if (frame != null) {
             forecast.render(cfg, t);
             if (frame.area() != null) {
@@ -64,7 +65,7 @@ public final class CombatHud {
         }
         TARGETS.draw(mc, draw, forecast, scene, old, t, now, cfg);
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);
-        if (frame != null) aim(draw, mc, frame, cfg, now);
+        if (frame != null) aim(draw, mc, frame, cfg, now, old, t, view);
         int cx = draw.getScaledWindowWidth() / 2;
         int cy = draw.getScaledWindowHeight() / 2;
         if (cfg.maceGuide && scene.cue() == MaceWindow.Cue.MISSED) {
@@ -74,16 +75,35 @@ public final class CombatHud {
         }
     }
 
-    private static void aim(DrawContext draw, MinecraftClient mc, AimMotion.Frame frame, OneSwapConfig cfg, long now) {
+    private static void aim(DrawContext draw, MinecraftClient mc, AimMotion.Frame frame, OneSwapConfig cfg, long now,
+                            CombatScene old, float progress, HudView view) {
         var marker = frame.marker();
         int width = draw.getScaledWindowWidth();
         int height = draw.getScaledWindowHeight();
-        var point = AimProjection.project(mc.gameRenderer, marker.direction(), width, height);
+        var point = AimProjection.project(view, marker.direction(), width, height);
         if (point == null) {
             return;
         }
         float x = point.x();
         float y = point.y();
+        var shot = frame.current().shot();
+        int color = switch (marker.kind()) {
+            case PEARL -> VIOLET;
+            case COUNTDOWN -> GOLD;
+            case ARROW -> AimStyle.color(shot.target(), shot.solution(), true, old, progress);
+            default -> BLUE;
+        };
+        if (point.edge()) {
+            chevron(draw, x, y, Math.atan2(y - height / 2, x - width / 2), color, INK);
+        } else {
+            if (marker.kind() == AimGuide.Kind.ARROW) {
+                float bound = AimProjection.diameter(view, marker.direction(), shot.solution().radius(), width, height);
+                float size = MOTION.diameter(Math.clamp(bound, 4, cfg.aimWidth), now);
+                rangedDiamond(draw, x, y, size, cfg.aimThickness, color);
+                return;
+            }
+            diamond(draw, x, y, color, INK);
+        }
         Text label = switch (marker.kind()) {
             case PEARL -> Text.translatable("oneswap.hud.pearl");
             case CHARGE -> Text.translatable("oneswap.hud.wind");
@@ -93,35 +113,13 @@ public final class CombatHud {
             case WIND -> Text.translatable("oneswap.hud.landingWind");
             case SNOW -> Text.translatable("oneswap.hud.snow");
         };
-        int ink = frame.tint(INK);
-        int color = frame.tint(switch (marker.kind()) {
-            case PEARL -> VIOLET;
-            case COUNTDOWN -> GOLD;
-            case ARROW -> MINT;
-            default -> BLUE;
-        });
-        if (point.edge()) {
-            chevron(draw, x, y, Math.atan2(y - height / 2, x - width / 2), color, ink);
-        } else {
-            if (marker.kind() == AimGuide.Kind.ARROW) {
-                var field = frame.current().heat();
-                float bound = AimProjection.diameter(mc.gameRenderer, field, width, height);
-                float size = MOTION.diameter(Math.clamp(bound, 4, cfg.aimWidth), now);
-                float brightness = Math.min(1, 0.55f + field.peak() * 1.125f);
-                int tint = color & 0xFF000000 | Math.round(116 * brightness) << 16
-                        | Math.round(247 * brightness) << 8 | Math.round(188 * brightness);
-                rangedDiamond(draw, x, y, size, cfg.aimThickness, tint);
-                return;
-            }
-            diamond(draw, x, y, color, ink);
-        }
         int textWidth = mc.textRenderer.getWidth(label);
         int left = Math.round(x + 12 + textWidth <= width - 5 ? x + 12 : x - 12 - textWidth);
         int top = Math.round(y) - 4;
         if (left < width / 2 + 20 && left + textWidth > width / 2 - 20 && Math.abs(y - height / 2) < 40) {
             top = height / 2 - 24;
         }
-        draw.fill(left - 3, top - 2, left + textWidth + 3, top + 11, ink);
+        draw.fill(left - 3, top - 2, left + textWidth + 3, top + 11, INK);
         draw.drawTextWithShadow(mc.textRenderer, label, left, top, color);
     }
 

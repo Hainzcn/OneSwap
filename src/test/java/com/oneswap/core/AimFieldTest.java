@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.config.OneSwapConfig;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
 import net.minecraft.util.math.Vec3d;
@@ -31,47 +32,58 @@ class AimFieldTest {
     private AimField field(TargetTrack.Forecast target, boolean shield, BiPredicate<Vec3d, Vec3d> clear) {
         var shot = BOW.projectile().solve(target::center);
         assertNotNull(shot);
-        return AimField.compute(BOW, target, shot, shield, clear);
+        return AimField.compute(BOW, AimModel.of(BOW.projectile(), shot, target), shot, shield, clear);
+    }
+
+    private AimSolution solve(TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> clear) {
+        var arrow = BOW.projectile();
+        var hit = arrow.solve(target::center);
+        return AimSolution.solve(AimModel.of(arrow, hit, target), arrow, hit, target, clear);
+    }
+
+    private float peak(AimField field) {
+        float peak = 0;
+        for (int y = 0; y < AimField.SIZE; y++) {
+            for (int x = 0; x < AimField.SIZE; x++) peak = Math.max(peak, field.score(x, y));
+        }
+        return peak;
     }
 
     @Test
-    void unreliableLongShotsStayDimAndShieldReducesScore() {
+    void unreliableLongShotsStayDimAndShieldReducesHeatScore() {
         var stable = field(target(15, 0, 0), false, CLEAR);
         var distant = field(target(80, 0.23, 0.7), false, CLEAR);
-        assertTrue(stable.peak() > 0.9);
-        assertTrue(distant.peak() < 0.2);
-        assertTrue(field(target(15, 0, 0), true, CLEAR).peak() <= 0.21);
-        assertEquals(stable.peak(), stable.at(stable.recommendation()));
-        assertEquals(0, stable.at(stable.axis().negate()));
-        assertEquals(0, stable.at(stable.axis().add(1, 0, 0).normalize()));
-        assertEquals(stable.axis().x, stable.recommendation().x, 1e-7);
+        assertTrue(peak(stable) > 0.9);
+        assertTrue(peak(distant) < 0.2);
+        assertTrue(peak(field(target(15, 0, 0), true, CLEAR)) <= 0.21);
+        assertEquals(peak(stable), stable.score(AimField.SIZE / 2, AimField.SIZE / 2));
     }
 
     @Test
-    void occlusionClipsGridAndForcesPeakOntoOpenSide() {
+    void obstructionRequiresAReachableOffsetAndResetsOnlyAimInterpolation() {
         var enemy = target(20, 0, 0);
-        assertEquals(0, field(enemy, false, (a, b) -> b.z < 8).peak());
-        var calls = new AtomicInteger();
-        var partial = field(enemy, false, (a, b) -> {
-            calls.incrementAndGet();
-            return b.z < 8 || b.x > 0.01;
-        });
-        assertTrue(partial.peak() > 0.25);
-        assertTrue(partial.recommendation().x > 0);
-        assertEquals(0, partial.at(partial.axis()));
-        assertTrue(calls.get() <= 25 * 7);
-        var open = field(enemy, false, CLEAR);
-        assertFalse(partial.compatible(open));
+        BiPredicate<Vec3d, Vec3d> wall = (a, b) -> b.z < 8;
+        BiPredicate<Vec3d, Vec3d> half = (a, b) -> b.z < 8 || b.x > 0.01;
+        assertEquals(0, peak(field(enemy, false, wall)));
+        assertNull(solve(enemy, wall));
+        var partial = field(enemy, false, half);
+        assertTrue(peak(partial) > 0.25);
+        assertEquals(0, partial.score(AimField.SIZE / 2, AimField.SIZE / 2));
+        assertFalse(partial.compatible(field(enemy, false, CLEAR)));
+        var open = solve(enemy, CLEAR);
+        var side = solve(enemy, half);
+        assertTrue(side.direction().x > 0);
+        assertTrue(side.radius() < open.radius());
         var original = preview(open, 3, 1, false);
-        var changed = preview(partial, 3, 1, false);
+        var changed = preview(side, 3, 1, false);
         assertFalse(changed.blendsFrom(original));
         assertTrue(changed.tracksFrom(original));
         assertFalse(changed.tracksFrom(preview(open, 4, 1, false)));
         assertFalse(preview(open, 3, 1, true).tracksFrom(original));
     }
 
-    private ArrowAim preview(AimField field, int id, double charge, boolean snap) {
-        return new ArrowAim(id, new java.util.UUID(0, id), RangedShot.Weapon.BOW, charge, 6, field, snap, null,
+    private ArrowAim preview(AimSolution aim, int id, double charge, boolean snap) {
+        return new ArrowAim(id, new java.util.UUID(0, id), RangedShot.Weapon.BOW, charge, 6, aim, snap, null,
                 Vec3d.ZERO, List.of(), List.of());
     }
 
@@ -82,8 +94,10 @@ class AimFieldTest {
         if (solution == null) {
             return null;
         }
-        var field = AimField.compute(bow, enemy, solution, false, clear);
-        return new ArrowAim(3, new java.util.UUID(0, 3), bow.weapon(), bow.charge(), solution.ticks(), field, false,
+        var model = AimModel.of(bow.projectile(), solution, enemy);
+        var aim = AimSolution.solve(model, bow.projectile(), solution, enemy, clear);
+        if (aim == null) return null;
+        return new ArrowAim(3, new java.util.UUID(0, 3), bow.weapon(), bow.charge(), solution.ticks(), aim, false,
                 ArrowAim.nextDrawAxis(bow, enemy), enemy.centerAt(solution.ticks()), List.of(), List.of());
     }
 
@@ -96,7 +110,7 @@ class AimFieldTest {
                 var now = drawing(tick, distance, CLEAR);
                 if (old != null) {
                     assertNotNull(now);
-                    double dot = old.field().recommendation().dotProduct(now.field().recommendation());
+                    double dot = old.solution().direction().dotProduct(now.solution().direction());
                     if (dot < 0.995) {
                         largeSteps++;
                     }
@@ -131,11 +145,11 @@ class AimFieldTest {
         assertTrue(later.blendsFrom(early));
         assertFalse(early.blendsFrom(later));
         var edge = drawing(10, 20, (a, b) -> b.x >= 0);
-        assertFalse(edge.field().sameMask(early.field()));
+        assertEquals(0, edge.solution().sample());
         assertTrue(edge.blendsFrom(early));
         var blocked = drawing(10, 20, (a, b) -> b.z < 5 || b.x > 0.01);
-        assertTrue(blocked.field().peak() > 0);
-        assertEquals(0, blocked.field().at(blocked.field().axis()));
+        assertTrue(blocked.solution().confidence() > 0);
+        assertTrue(blocked.solution().sample() > 0);
         assertFalse(blocked.blendsFrom(early));
         assertFalse(drawing(10, 5, CLEAR).blendsFrom(early));
         var trident = new RangedShot(RangedShot.Weapon.TRIDENT, 5, 0, Vec3d.ZERO, Vec3d.ZERO);
@@ -143,22 +157,50 @@ class AimFieldTest {
     }
 
     @Test
-    void recommendationRetainsIdentityAndUsesConnectedHighScores() {
-        var bright = field(target(18, 0, 0), false, CLEAR);
-        var distant = field(target(80, 0, 0), false, CLEAR);
-        assertTrue(distant.radius() > 0 && distant.radius() < bright.radius());
-        var partial = field(target(18, 0, 0), false, (a, b) -> b.z < 8 || b.x > 0.01);
-        assertTrue(partial.radius() < bright.radius());
-        for (var area : List.of(bright, distant, partial)) {
-            for (int i = 0; i <= 40; i++) {
-                Vec3d point = area.radiusRight().lerp(area.radiusUp(), i / 40.0);
-                assertTrue(area.at(point.lerp(area.recommendation(), 0.01)) >= area.peak() * 0.85);
+    void extentFollowsTheSingleAxisThresholdAndNeverExceedsGeometry() {
+        for (double half : new double[]{0.05, 0.3, 0.6, 1.2}) {
+            for (double sigma : new double[]{0.01, 0.2, 0.7, 2}) {
+                double r = AimSolution.extent(half, sigma);
+                double cutoff = 0.85 * AimModel.mass(0, half, sigma);
+                assertTrue(r > 0 && r <= half);
+                assertTrue(AimModel.mass(r, half, sigma) >= cutoff);
+                double next = r + half / 512;
+                assertTrue(next >= half - 1e-9 || AimModel.mass(next, half, sigma) < cutoff);
             }
         }
-        var ready = preview(bright, 5, 1, false);
-        assertTrue(ready.blendsFrom(preview(bright, 5, 1, false)));
-        assertFalse(ready.blendsFrom(preview(bright, 7, 1, false)));
-        assertFalse(preview(bright, 5, 1, true).blendsFrom(ready));
+        var near = solve(target(18, 0, 0), CLEAR);
+        var distant = solve(target(80, 0, 0), CLEAR);
+        assertTrue(distant.radius() > 0 && distant.radius() < near.radius());
+        assertTrue(near.confidence() > distant.confidence());
+        var ready = preview(near, 5, 1, false);
+        assertTrue(ready.blendsFrom(preview(near, 5, 1, false)));
+        assertFalse(ready.blendsFrom(preview(near, 7, 1, false)));
+        assertFalse(preview(near, 5, 1, true).blendsFrom(ready));
+    }
+
+    @Test
+    void independentHeatCannotMoveTheAimOrBreakItsContinuity() {
+        var enemy = target(25, 0.28, 0.9);
+        var hit = BOW.projectile().solve(enemy::center);
+        var aim = solve(enemy, CLEAR);
+        assertEquals(hit.direction(), aim.direction());
+        var shot = preview(aim, 3, 1, false);
+        var cfg = OneSwapConfig.defaults();
+        cfg.aimStats = true;
+        var off = AimGuide.ranged(cfg, shot, () -> fail("Heat is disabled"));
+        assertNull(off.heat());
+        cfg.aimHeat = true;
+        var on = AimGuide.ranged(cfg, shot, () -> field(enemy, true, CLEAR));
+        assertNotNull(on.heat());
+        cfg.heatOpacity = 0;
+        var hidden = AimGuide.ranged(cfg, shot, () -> fail("Zero heat opacity"));
+        assertNull(hidden.heat());
+        assertEquals(off.marker(), on.marker());
+        assertEquals(on.marker(), hidden.marker());
+        assertSame(off.shot().solution(), on.shot().solution());
+        assertTrue(on.blendsFrom(off));
+        assertTrue(off.blendsFrom(on));
+        assertEquals(aim, solve(enemy, CLEAR));
     }
 
     @Test
@@ -234,23 +276,32 @@ class AimFieldTest {
         var enemy = target(30, 0.15, 0);
         var shot = BOW.projectile().solve(enemy::center);
         var rays = new AtomicInteger();
-        var field = AimField.compute(BOW, enemy, shot, false, (a, b) -> {
+        var aim = solve(enemy, (a, b) -> {
             rays.incrementAndGet();
             return true;
         });
-        assertTrue(rays.get() > 0 && rays.get() <= 25 * Math.ceil(shot.ticks()));
-        var last = preview(field, 4, 1, false);
+        assertEquals(Math.ceil(shot.ticks()), rays.get());
+        var heatRays = new AtomicInteger();
+        var last = preview(aim, 4, 1, false);
+        var cfg = OneSwapConfig.defaults();
+        cfg.aimHeat = true;
+        var withHeat = AimGuide.ranged(cfg, last, () -> field(enemy, false, (a, b) -> {
+            heatRays.incrementAndGet();
+            return true;
+        }));
+        assertEquals(25 * Math.ceil(shot.ticks()), heatRays.get());
+        assertEquals(aim.direction(), withHeat.marker().direction());
         var focus = new AimFocus();
         var held = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
                 30, 32, true, false, false);
         var direct = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
                 30, 0, true, true, false);
         var memory = new AttackMemory();
-        var input = new AimFocus.Observation(Vec3d.ZERO, field.recommendation(), 1, java.util.Map.of(),
+        var input = new AimFocus.Observation(Vec3d.ZERO, aim.direction(), 1, java.util.Map.of(),
                 ProjectilePath.Trace.EMPTY, last);
         focus.select(List.of(direct), null, input, memory, 0, java.util.Set.of(), 0);
         assertSame(held, focus.select(List.of(held), null, input, memory, 1, java.util.Set.of(), 0).main());
-        var away = new AimFocus.Observation(Vec3d.ZERO, field.recommendation().negate(), 1, java.util.Map.of(),
+        var away = new AimFocus.Observation(Vec3d.ZERO, aim.direction().negate(), 1, java.util.Map.of(),
                 ProjectilePath.Trace.EMPTY, last);
         assertNull(focus.select(List.of(held), null, away, memory, 2, java.util.Set.of(), 0).main());
         for (int count : new int[] {0, 3, 7}) {
@@ -260,8 +311,8 @@ class AimFieldTest {
                 assertTrue(result.clear(BOW.projectile(), (a, b) -> { calls.incrementAndGet(); return true; }));
             }
             assertEquals(count * Math.ceil(shot.ticks()), calls.get());
-            System.out.printf("targets=%d primarySegments=%d secondarySegments=%d%n",
-                    count + 1, rays.get(), calls.get());
+            System.out.printf("targets=%d primarySegments=%d secondarySegments=%d optionalHeatSegments=%d%n",
+                    count + 1, rays.get(), calls.get(), heatRays.get());
         }
     }
 

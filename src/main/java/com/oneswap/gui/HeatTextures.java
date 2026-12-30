@@ -44,7 +44,7 @@ final class HeatTextures {
             overlap = overlap(back.pixels, front.pixels);
         }
         float alpha = opacity / 100f;
-        if (field.sameMask(previous) && back.field == previous && back.valid() && t < 1 && overlap >= 0) {
+        if (previous != null && back.field == previous && back.valid() && t < 1 && overlap >= 0) {
             float weight = t * alpha;
             back.draw(draw, previousOpacity(alpha, t, overlap));
             front.draw(draw, weight);

@@ -17,7 +17,7 @@ import java.util.UUID;
 public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, MaceWindow.Cue cue,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, UUID lock, boolean lines) {
-    public record Guide(Vec3d point, Vec3d direction, double radius, int rank) {}
+    public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
                        boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
@@ -27,7 +27,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
         }
 
         public boolean matches(MinecraftClient mc, Entity e) {
-            return TargetScan.eligible(mc, e) && uuid.equals(e.getUuid()) && (!red || !mc.player.isTeammate(e));
+            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!red || !mc.player.isTeammate(e));
         }
 
         int priority() { return primary ? 0 : hover ? 1 : red ? 2 : 3; }
@@ -36,19 +36,19 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
                                List<TargetScan.Candidate> candidates, MaceWindow.Result mace,
                                RangedIntent.Result ranged, UUID lock, boolean lines) {
-        var shot = ranged.arrow();
+        var shot = prompt == null ? null : prompt.shot();
         var trace = ranged.trace();
         var leads = ranged.guides();
         UUID hit = trace.hit() == null ? null : trace.hit().entity();
         var first = hit == null ? null : mc.world.getEntity(hit);
-        UUID visibleHit = TargetScan.eligible(mc, first) && Targeting.unobstructed(mc, first) ? hit : null;
+        UUID visibleHit = TargetScan.renderable(mc, first) && Targeting.unobstructed(mc, first) ? hit : null;
         var list = new ArrayList<Mark>();
         var byId = new HashMap<Integer, Mark>();
         for (var a : candidates) {
             var e = a.entity();
             boolean player = e instanceof PlayerEntity;
             boolean primary = shot != null && a.id().equals(shot.target());
-            boolean full = a.visible() && player && a.red()
+            boolean full = a.visible() && player && a.red() && !OneSwapConfig.get().showHiddenEnemies()
                     && (e == first ? visibleHit != null : Targeting.unobstructed(mc, e));
             Guide guide = leads.get(a.id());
             Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : guide == null ? null : guide.point();
@@ -93,7 +93,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
         boolean hit = e.getUuid().equals(scene.visibleHit);
         if (!hit && (mark == null || !mark.red || !mark.player)) return vanilla;
         var mc = MinecraftClient.getInstance();
-        if (!active(mc) || !TargetScan.eligible(mc, e)) return vanilla;
+        if (!active(mc) || !TargetScan.renderable(mc, e)) return vanilla;
         if (mark != null && (!mark.uuid.equals(e.getUuid()) || mc.player.isTeammate(e))) mark = null;
         return color(OneSwapConfig.get(), mark, hit, vanilla);
     }

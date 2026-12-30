@@ -14,23 +14,17 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /** 预测只在逻辑刻访问世界。出手虚线保存发射方向，目标轨迹保存世界坐标。 */
-public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, double charge, double flight, AimField field,
+public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, double charge, double flight, AimSolution solution,
                        boolean snap, Vec3d nextDrawAxis, Vec3d impact,
                        List<Vec3d> releases, List<Vec3d> targetPath) {
     static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity,
-                            TargetTrack.Forecast target) {
-        ArrowBallistics arrow = shot.projectile();
-        var solution = arrow.solve(target::center);
-        if (solution == null) return null;
-        var clear = ProjectilePath.ranged(mc, entity, true);
-        boolean blocking = entity.isBlocking() && entity.getRotationVector().dotProduct(solution.direction()) < 0;
-        AimField field = AimField.compute(shot, target, solution, blocking, clear);
-        if (field.peak() <= 0) return null;
+                            TargetTrack.Forecast target, double flight, AimSolution solution,
+                            BiPredicate<Vec3d, Vec3d> clear) {
         List<Vec3d> releases = cfg.aimTrail ? releases(mc, shot, target, clear) : List.of();
-        List<Vec3d> movement = cfg.targetTrail ? movement(target, solution.ticks(),
+        List<Vec3d> movement = cfg.targetTrail ? movement(target, flight,
                 b -> Targeting.open(mc, mc.player.getEyePos(), b)) : List.of();
-        return new ArrowAim(entity.getId(), entity.getUuid(), shot.weapon(), shot.charge(), solution.ticks(), field,
-                target.estimate().snap(), nextDrawAxis(shot, target), target.centerAt(solution.ticks()), releases, movement);
+        return new ArrowAim(entity.getId(), entity.getUuid(), shot.weapon(), shot.charge(), flight, solution,
+                target.estimate().snap(), nextDrawAxis(shot, target), target.centerAt(flight), releases, movement);
     }
 
     public boolean bow() {
@@ -53,12 +47,10 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
     }
 
     boolean blendsFrom(ArrowAim old) {
-        if (!tracksFrom(old)) return false;
-        if (charge > old.charge && old.nextDrawAxis != null) {
-            // 近距离蓄力时，伤害取整也可能改变最高分格。用弹道轴识别连续蓄力。
-            return field.continuousDraw(old.field) && old.nextDrawAxis.dotProduct(field.axis()) > 0.995;
-        }
-        return field.compatible(old.field) && old.field.recommendation().dotProduct(field.recommendation()) > 0.995;
+        if (!tracksFrom(old) || solution.sample() != old.solution.sample()) return false;
+        Vec3d expected = charge > old.charge && old.nextDrawAxis != null && solution.sample() == 0
+                ? old.nextDrawAxis : old.solution.direction();
+        return expected.dotProduct(solution.direction()) > 0.995;
     }
 
     private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,

@@ -88,9 +88,10 @@ final class Targeting {
         Box box = e.getBoundingBox();
         int count = (int) Math.ceil(eye.distanceTo(box.getCenter()) / 2);
         Box before = new Box(eye, eye);
+        Vec3d min = box.getMinPos(), max = box.getMaxPos();
         for (int i = 1; i <= count; i++) {
             double f = (double) i / count;
-            Box next = new Box(eye.lerp(box.getMinPos(), f), eye.lerp(box.getMaxPos(), f));
+            Box next = new Box(eye.lerp(min, f), eye.lerp(max, f));
             if (mc.world.getBlockCollisions(mc.player, before.union(next)).iterator().hasNext()) return false;
             before = next;
         }

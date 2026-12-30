@@ -94,7 +94,7 @@ final class AimFocus {
         Vec3d direction = solution == null ? null : solution.direction();
         double error = a.angle();
         if (tracked) {
-            Vec3d last = previous.field().recommendation();
+            Vec3d last = previous.solution().direction();
             if (direction == null || angle(look, last) < angle(look, direction)) direction = last;
             error = Math.min(error, angle(look, previous.impact().subtract(input.eye).normalize()));
         }

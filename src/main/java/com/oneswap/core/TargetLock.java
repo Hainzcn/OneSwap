@@ -24,7 +24,7 @@ public final class TargetLock {
         var cfg = OneSwapConfig.get();
         if (!CombatScene.active(mc) || !mc.mouse.isCursorLocked()) return;
         var hit = Targeting.lookAt(mc, 96);
-        var target = hit instanceof LivingEntity e && TargetScan.eligible(mc, e) && Targeting.visible(mc, e, 96)
+        var target = hit instanceof LivingEntity e && TargetScan.renderable(mc, e) && Targeting.visible(mc, e, 96)
                 ? e : null;
         var mark = EnemyMarks.press(mc, cfg.enemyMarks && target instanceof PlayerEntity p
                 && mc.player.squaredDistanceTo(p) <= 64 * 64 ? p : null);

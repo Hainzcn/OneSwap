@@ -52,9 +52,14 @@ public final class OneSwapConfig {
     public boolean enemyMarks = true;
     public boolean targetLock = true;
     public int secondaryCount = 3;
+    public int markerView = 85;
 
     public boolean hudActive() {
         return enabled && hudEnabled;
+    }
+
+    public boolean showAimHeat() {
+        return hudActive() && aimHeat && heatOpacity > 0;
     }
 
     public boolean showHiddenEnemies() {
@@ -513,6 +518,7 @@ public final class OneSwapConfig {
             landingMode = LandingMode.OFF;
         }
         secondaryCount = Math.clamp(secondaryCount, 0, 7);
+        markerView = Math.clamp(markerView, 30, 100);
         aimWidth = Math.clamp(aimWidth, 4, 24);
         aimThickness = Math.clamp(aimThickness, 1, 3);
         aimSmoothing = Math.clamp(aimSmoothing, 0, 100);

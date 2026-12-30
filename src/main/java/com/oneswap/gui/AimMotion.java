@@ -10,9 +10,9 @@ import net.minecraft.util.math.Vec3d;
 /** 在相机投影前完成帧间插值和限幅。计时、遮挡和出手判定始终读取最新逻辑刻。 */
 final class AimMotion {
     record Frame(Snapshot current, Snapshot previous, float progress, Marker marker, Area area, Vec3d shift,
-                 float opacity) {
-        int tint(int color) {
-            return Math.round((color >>> 24) * opacity) << 24 | color & 0xFFFFFF;
+                 float overlayOpacity) {
+        int overlayTint(int color) {
+            return Math.round((color >>> 24) * overlayOpacity) << 24 | color & 0xFFFFFF;
         }
 
         Vec3d direction(Vec3d from, Vec3d to) {

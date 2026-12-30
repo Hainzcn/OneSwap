@@ -62,7 +62,7 @@ final class ProjectilePath {
 
     private static Hit obstruction(MinecraftClient mc, Vec3d from, Vec3d to, int tick) {
         BlockPos block = BlockPos.ofFloored(to);
-        if (!mc.world.isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
+        if (!mc.world.getChunkManager().isChunkLoaded(block.getX() >> 4, block.getZ() >> 4)
                 || !mc.world.getWorldBorder().contains(block)) {
             return new Hit(Type.UNKNOWN, null, from, tick);
         }
@@ -88,20 +88,46 @@ final class ProjectilePath {
                 : new Hit(Type.ENTITY, id, from.lerp(to, t), tick + t);
     }
 
+    /** 阻力不改变水平朝向。线性移动的碰撞箱在整个飞行期内均不可能接触水平线段时，省略逐段求交。 */
+    record Corridor(Vec3d origin, double dx, double dz) {
+        static Corridor of(Vec3d origin, Vec3d velocity) {
+            double scale = ArrowBallistics.reach(ArrowBallistics.MAX_TICKS, 1);
+            return new Corridor(origin, velocity.x * scale, velocity.z * scale);
+        }
+
+        boolean intersects(Box box, Vec3d motion) {
+            double margin = ArrowBallistics.margin(ArrowBallistics.MAX_TICKS) + 1e-6;
+            double mx = motion.x * ArrowBallistics.MAX_TICKS;
+            double mz = motion.z * ArrowBallistics.MAX_TICKS;
+            double x0 = box.minX - origin.x + Math.min(0, mx) - margin;
+            double x1 = box.maxX - origin.x + Math.max(0, mx) + margin;
+            double z0 = box.minZ - origin.z + Math.min(0, mz) - margin;
+            double z1 = box.maxZ - origin.z + Math.max(0, mz) + margin;
+            if (x0 > Math.max(0, dx) || x1 < Math.min(0, dx)
+                    || z0 > Math.max(0, dz) || z1 < Math.min(0, dz)) return false;
+            return Math.abs((x0 + x1) * dz - (z0 + z1) * dx)
+                    <= (x1 - x0) * Math.abs(dz) + (z1 - z0) * Math.abs(dx) + 1e-8;
+        }
+    }
+
     static Trace trace(MinecraftClient mc, ArrowBallistics arrow, boolean draw, Set<UUID> targets) {
         if (arrow.speed() <= 0) return Trace.EMPTY;
+        Vec3d velocity = arrow.carry().add(mc.player.getRotationVector().multiply(arrow.speed()));
+        var corridor = Corridor.of(arrow.origin(), velocity);
         var bodies = new ArrayList<Body>();
         var watched = new ArrayList<Body>();
         var approaches = new HashMap<UUID, Approach>();
         for (Entity e : mc.world.getEntities()) {
             if (e == mc.player || !e.canBeHitByProjectile() || e.isRemoved() || e.isSpectator()) continue;
             var motion = Targeting.movement(e);
-            var body = new Body(e.getUuid(), e.getBoundingBox(), motion, TargetTrack.previous(e, mc.player.age));
+            var forecast = TargetTrack.previous(e, mc.player.age);
+            boolean scoring = targets.contains(e.getUuid());
+            if (!scoring && forecast == null && !corridor.intersects(e.getBoundingBox(), motion)) continue;
+            var body = new Body(e.getUuid(), e.getBoundingBox(), motion, forecast);
             bodies.add(body);
-            if (targets.contains(body.id)) watched.add(body);
+            if (scoring) watched.add(body);
         }
         List<Vec3d> path = draw ? new ArrayList<>() : List.of();
-        Vec3d velocity = arrow.carry().add(mc.player.getRotationVector().multiply(arrow.speed()));
         Vec3d from = arrow.origin();
         Hit first = null;
         if (draw) path.add(from);

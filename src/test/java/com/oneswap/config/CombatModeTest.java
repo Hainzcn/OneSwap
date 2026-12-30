@@ -23,10 +23,14 @@ class CombatModeTest {
     void oldProfileGetsReadOnlyDefaultsAndOpacityIsBounded() {
         var cfg = OneSwapConfig.decode(JsonParser.parseString("{\"heatOpacity\":120}")).config();
         assertFalse(cfg.aimHeat);
+        assertFalse(cfg.showAimHeat());
         assertTrue(cfg.aimTrail);
         assertEquals(10, cfg.aimWidth);
         assertTrue(cfg.targetLock);
         assertEquals(3, cfg.secondaryCount);
+        assertEquals(85, cfg.markerView);
+        assertEquals(30, OneSwapConfig.decode(JsonParser.parseString("{\"markerView\":-1}")).config().markerView);
+        assertEquals(100, OneSwapConfig.decode(JsonParser.parseString("{\"markerView\":120}")).config().markerView);
         assertEquals(0, OneSwapConfig.decode(JsonParser.parseString("{\"secondaryCount\":-1}")).config().secondaryCount);
         assertEquals(7, OneSwapConfig.decode(JsonParser.parseString("{\"secondaryCount\":8}")).config().secondaryCount);
         assertEquals(1, cfg.aimThickness);
@@ -34,6 +38,9 @@ class CombatModeTest {
                 {"aimHeat":true,"aimWidth":25,"aimThickness":-2}
                 """)).config();
         assertTrue(saved.aimHeat);
+        assertTrue(saved.showAimHeat());
+        saved.heatOpacity = 0;
+        assertFalse(saved.showAimHeat());
         assertEquals(24, saved.aimWidth);
         assertEquals(1, saved.aimThickness);
         assertFalse(cfg.aimStats || cfg.projectileTrail || cfg.targetTrail || cfg.combatForecast);

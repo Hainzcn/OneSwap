@@ -34,12 +34,6 @@ final class TargetTrack {
             int t = (int) time;
             return center(t).lerp(center(t + 1), time - t);
         }
-
-        double spread(double ticks) {
-            double turn = estimate.maneuver();
-            double drift = (0.003 + turn * 0.008) * ticks * Math.sqrt(ticks);
-            return Math.sqrt(estimate.variance(ticks) + drift * drift);
-        }
     }
 
     static void begin(int tick) {
@@ -70,7 +64,10 @@ final class TargetTrack {
                     && !target.hasVehicle() && !target.isClimbing() && !target.isInLava()
                     && !target.hasStatusEffect(StatusEffects.LEVITATION);
             track.gravity = freeFall ? target.getFinalGravity() : 0;
-            track.estimate = track.filter.observe(now, sample, Targeting.movement(target), grounded, track.gravity);
+            var entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
+            double delay = entry == null ? 0 : Math.clamp(entry.getLatency() / 100.0, 0, 4);
+            track.estimate = track.filter.observe(now, sample, Targeting.movement(target), grounded, track.gravity)
+                    .withDelay(delay);
             track.forecast = null;
         }
         return track;
@@ -83,9 +80,7 @@ final class TargetTrack {
     static Forecast get(MinecraftClient mc, LivingEntity target) {
         TargetTrack track = observe(mc, target);
         if (track.forecast == null) {
-            var entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
-            double delay = entry == null ? 0 : Math.clamp(entry.getLatency() / 100.0, 0, 4);
-            var estimate = track.estimate.withDelay(delay);
+            var estimate = track.estimate;
             Box box = target.getBoundingBox().offset(estimate.position().subtract(target.getEntityPos()));
             Vec3d[] points = predict(estimate.position(), estimate.velocity(), track.gravity,
                     (velocity, offset) -> Entity.adjustMovementForCollisions(target, velocity, box.offset(offset), mc.world, List.of()));

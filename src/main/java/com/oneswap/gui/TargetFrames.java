@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.CombatScene.Mark;
 import com.oneswap.core.MaceWindow;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.Vec3d;
@@ -17,12 +18,14 @@ import java.util.UUID;
 /** 方框按显示优先级占用屏幕位置。悬停动画不延长触发和就绪状态。 */
 final class TargetFrames {
     private final Map<UUID, Float> animation = new HashMap<>();
-    private final Set<Long> occupied = new HashSet<>();
+    private final LongOpenHashSet occupied = new LongOpenHashSet();
+    private final Set<UUID> active = new HashSet<>();
     private long timestamp;
     private long session = -1;
 
     void reset() {
         animation.clear();
+        active.clear();
         occupied.clear();
         timestamp = 0;
     }
@@ -36,7 +39,7 @@ final class TargetFrames {
         float step = timestamp == 0 ? 0 : Math.clamp((now - timestamp) / 70_000_000f, 0f, 1f);
         timestamp = now;
         occupied.clear();
-        var active = new HashSet<UUID>();
+        active.clear();
         for (Mark mark : scene.marks()) {
             var entity = mc.world.getEntityById(mark.id());
             if (!mark.shown(cfg) || !mark.matches(mc, entity)) continue;
@@ -47,13 +50,12 @@ final class TargetFrames {
             if (mark.primary() && !hud.blendsPrimary()) prior = null;
             Vec3d point = cfg.targetTrail && cfg.arrowGuide ? prediction(mark, prior, progress) : null;
             var pixel = hud.world(point == null ? center : point);
-            if (pixel == null || pixel.x() < 0 || pixel.y() < 0 || pixel.x() > draw.getScaledWindowWidth()
-                    || pixel.y() > draw.getScaledWindowHeight()) continue;
-            if (!occupy(pixel)) continue;
+            boolean locked = mark.visible() && mark.uuid().equals(scene.lock());
+            int range = locked || mark.primary() || mark.hover() ? 100 : cfg.markerView;
+            if (!inside(pixel, draw.getScaledWindowWidth(), draw.getScaledWindowHeight(), range) || !occupy(pixel)) continue;
             if (point != null && !mark.primary() && scene.lines()) {
                 hud.segment(hud.world(center), pixel, 0x9972DDFF, false);
             }
-            boolean locked = mark.visible() && mark.uuid().equals(scene.lock());
             boolean enlarged = locked || mark.hover() || mark.recent();
             float amount = Math.clamp(animation.getOrDefault(mark.uuid(), 0f) + (enlarged ? step : -step), 0f, 1f);
             if (amount > 0) {
@@ -85,6 +87,11 @@ final class TargetFrames {
             matrix.popMatrix();
         }
         animation.keySet().retainAll(active);
+    }
+
+    static boolean inside(AimProjection.Pixel point, int width, int height, int percent) {
+        return point != null && Math.abs(2 * point.x() - width) <= width * percent / 100f
+                && Math.abs(2 * point.y() - height) <= height * percent / 100f;
     }
 
     static Vec3d prediction(Mark mark, Mark prior, float progress) {
