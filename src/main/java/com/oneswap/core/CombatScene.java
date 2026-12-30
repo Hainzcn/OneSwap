@@ -16,9 +16,11 @@ import java.util.UUID;
 /** 一刻内共享的只读显示状态。实体引用仅在采集和渲染时按 ID 与 UUID 共同解析。 */
 public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, MaceWindow.Cue cue,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
-                          UUID visibleHit, boolean lines) {
+                          UUID visibleHit, Map<UUID, Guide> guides, UUID lock, boolean lines) {
+    public record Guide(Vec3d point, Vec3d direction, double radius, int rank) {}
+
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
-                       boolean fullView, boolean hover, boolean primary, Vec3d predicted,
+                       boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
                        Double arrival, MaceWindow.Cue timing) {
         public boolean shown(OneSwapConfig cfg) {
             return visible || red && cfg.showHiddenEnemies();
@@ -33,8 +35,10 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
 
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
                                List<TargetScan.Candidate> candidates, MaceWindow.Result mace,
-                               ProjectilePath.Trace trace, Map<UUID, Vec3d> leads, boolean lines) {
-        var shot = prompt == null ? null : prompt.shot();
+                               RangedIntent.Result ranged, UUID lock, boolean lines) {
+        var shot = ranged.arrow();
+        var trace = ranged.trace();
+        var leads = ranged.guides();
         UUID hit = trace.hit() == null ? null : trace.hit().entity();
         var first = hit == null ? null : mc.world.getEntity(hit);
         UUID visibleHit = TargetScan.eligible(mc, first) && Targeting.unobstructed(mc, first) ? hit : null;
@@ -46,20 +50,24 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
             boolean primary = shot != null && a.id().equals(shot.target());
             boolean full = a.visible() && player && a.red()
                     && (e == first ? visibleHit != null : Targeting.unobstructed(mc, e));
-            Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : leads.get(a.id());
-            int rgb = a.red() ? 0xFF425A : switch (a.kind()) {
+            Guide guide = leads.get(a.id());
+            Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : guide == null ? null : guide.point();
+            boolean locked = a.visible() && a.id().equals(lock);
+            int rgb = a.red() || locked && a.kind() == TargetScan.Kind.MONSTER ? 0xFF425A
+                    : locked ? 0xFFD65A : switch (a.kind()) {
                 case NEUTRAL -> 0xFFD65A;
                 case MONSTER -> 0xBB83FF;
                 case FRIEND -> 0xFFFFFF;
             };
             var mark = new Mark(e.getId(), a.id(), rgb, a.red(), player, a.visible(), full, a.hovered(),
+                    a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
                     primary, point, mace.windows().get(a.id()), a.actual() ? mace.cue() : null);
             list.add(mark);
             byId.put(e.getId(), mark);
         }
-        list.sort(Comparator.comparingInt(Mark::priority));
+        list.sort(Comparator.comparingInt(a -> a.uuid.equals(lock) && a.visible ? -1 : a.priority()));
         return new CombatScene(session, mc.player.age, prompt, mace.cue(), List.copyOf(list),
-                Map.copyOf(byId), trace, visibleHit, lines);
+                Map.copyOf(byId), trace, visibleHit, leads, lock, lines);
     }
 
     public List<Vec3d> path() {

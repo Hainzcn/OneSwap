@@ -22,7 +22,7 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
         ArrowBallistics arrow = shot.projectile();
         var solution = arrow.solve(target::center);
         if (solution == null) return null;
-        var clear = ProjectilePath.ranged(mc, entity);
+        var clear = ProjectilePath.ranged(mc, entity, true);
         boolean blocking = entity.isBlocking() && entity.getRotationVector().dotProduct(solution.direction()) < 0;
         AimField field = AimField.compute(shot, target, solution, blocking, clear);
         if (field.peak() <= 0) return null;

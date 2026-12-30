@@ -53,17 +53,24 @@ final class TargetFrames {
             if (point != null && !mark.primary() && scene.lines()) {
                 hud.segment(hud.world(center), pixel, 0x9972DDFF, false);
             }
-            float amount = Math.clamp(animation.getOrDefault(mark.uuid(), 0f) + (mark.hover() ? step : -step), 0f, 1f);
+            boolean locked = mark.visible() && mark.uuid().equals(scene.lock());
+            boolean enlarged = locked || mark.hover() || mark.recent();
+            float amount = Math.clamp(animation.getOrDefault(mark.uuid(), 0f) + (enlarged ? step : -step), 0f, 1f);
             if (amount > 0) {
                 active.add(mark.uuid());
                 animation.put(mark.uuid(), amount);
             }
             float size = 5 + 2 * amount;
-            int alpha = mark.red() ? 255 : Math.round(76.5f * (1 + amount));
+            int alpha = mark.red() || locked ? 255 : Math.round(76.5f * (1 + amount));
             var matrix = draw.getMatrices();
             matrix.pushMatrix();
             matrix.translate(pixel.x(), pixel.y());
             square(draw, size, 1, alpha << 24 | mark.rgb());
+            if (locked) {
+                draw.fill(-2, -9, 3, -8, 0xFF000000 | mark.rgb());
+                draw.fill(-1, -8, 2, -7, 0xFF000000 | mark.rgb());
+                draw.fill(0, -7, 1, -6, 0xFF000000 | mark.rgb());
+            }
             if (cfg.maceGuide && mark.arrival() != null) {
                 double t = mark.arrival();
                 if (prior != null && prior.arrival() != null && Double.isFinite(prior.arrival())

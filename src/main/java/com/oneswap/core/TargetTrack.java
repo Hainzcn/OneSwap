@@ -44,6 +44,14 @@ final class TargetTrack {
         ACTIVE.clear();
     }
 
+    static Forecast previous(Entity entity, int tick) {
+        var track = ACTIVE.get(entity);
+        if (track == null || track.tick != tick - 1) return null;
+        var forecast = track.forecast;
+        return forecast.center(1).squaredDistanceTo(entity.getBoundingBox().getCenter()) < 1
+                && forecast.estimate().velocity().squaredDistanceTo(Targeting.movement(entity)) < 0.16 ? forecast : null;
+    }
+
     static Forecast get(MinecraftClient mc, LivingEntity target) {
         TargetTrack track = ACTIVE.computeIfAbsent(target, key -> new TargetTrack());
         int now = mc.player.age;

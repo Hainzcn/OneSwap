@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimField;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
+import com.oneswap.core.CombatScene;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -41,6 +42,47 @@ final class ForecastHud {
 
     boolean blendsPrimary() {
         return frame != null && frame.previous() != null;
+    }
+
+    void guides(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
+        if (scene.guides().isEmpty()) return;
+        Pixel primary = frame == null ? null : pixel(frame.marker().direction());
+        Pixel[] positions = new Pixel[scene.guides().size()];
+        for (var entry : scene.guides().entrySet()) {
+            var id = entry.getKey();
+            var guide = entry.getValue();
+            var entity = mc.world.getEntity(id);
+            if (entity == null) continue;
+            var mark = scene.byId().get(entity.getId());
+            if (mark == null || !mark.visible() || !mark.matches(mc, entity)) continue;
+            var before = old == null ? null : old.guides().get(id);
+            positions[guide.rank()] = pixel(interpolate(before, guide, progress));
+        }
+        for (var guide : scene.guides().values()) {
+            var p = positions[guide.rank()];
+            if (p == null || p.x() < 3 || p.y() < 3 || p.x() > width - 3 || p.y() > height - 3
+                    || overlaps(primary, p, cfg.aimWidth / 2f + 4)) continue;
+            int alpha = 89;
+            for (int i = 0; i < guide.rank(); i++) {
+                if (overlaps(positions[i], p, 7)) {
+                    alpha = overlaps(positions[i], p, 4) ? 0 : Math.min(40, alpha);
+                }
+            }
+            if (alpha == 0) continue;
+            float projected = AimProjection.secondaryWidth(mc.gameRenderer, guide.direction(), guide.radius(), width, height);
+            float size = Math.clamp(projected, 4, Math.min(6, cfg.aimWidth));
+            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, alpha << 24 | 0x74F7BC, false);
+        }
+    }
+
+    static boolean overlaps(Pixel a, Pixel b, float distance) {
+        return a != null && Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) < distance;
+    }
+
+    static Vec3d interpolate(CombatScene.Guide old, CombatScene.Guide next, float progress) {
+        if (old == null || old.point().squaredDistanceTo(next.point()) >= 4
+                || old.direction().dotProduct(next.direction()) < 0.98) return next.direction();
+        return old.direction().lerp(next.direction(), progress).normalize();
     }
 
     void render(OneSwapConfig cfg) {

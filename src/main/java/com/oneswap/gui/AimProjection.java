@@ -37,6 +37,13 @@ record AimProjection(float x, float y, boolean edge) {
         return new Pixel((float) (width / 2 + pos.x), (float) (height / 2 + pos.y));
     }
 
+    static float secondaryWidth(GameRenderer renderer, Vec3d direction, double radius, int width, int height) {
+        Vec3d up = new Vec3d(new org.joml.Vector3f(0, 1, 0).rotate(renderer.getCamera().getRotation()));
+        var top = pixel(renderer, direction.add(up.multiply(radius)), width, height);
+        var bottom = pixel(renderer, direction.subtract(up.multiply(radius)), width, height);
+        return top == null || bottom == null ? 4 : Math.abs(top.y - bottom.y);
+    }
+
     static float diameter(GameRenderer renderer, AimField field, int width, int height) {
         var center = pixel(renderer, field.recommendation(), width, height);
         var right = pixel(renderer, field.radiusRight(), width, height);

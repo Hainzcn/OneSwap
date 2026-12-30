@@ -8,7 +8,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-import java.util.List;
+import java.util.UUID;
 
 /** 仅发布预测结果，不持有输入权限。V 的手动预览只在本次锁定和随后一颗珍珠内有效。 */
 public final class AimGuide {
@@ -44,8 +44,7 @@ public final class AimGuide {
     private static CombatScene current;
     private static CombatScene previous;
     private static long session;
-    private static final AimFocus focus = new AimFocus();
-    private static final SecondaryAim secondary = new SecondaryAim();
+    private static final RangedIntent intent = new RangedIntent();
     private static HudBudget budget = new HudBudget();
     private static PlayerEntity pinned;
     private static int previewTicks;
@@ -53,6 +52,10 @@ public final class AimGuide {
     private static PearlTracker.Flight tracked;
 
     private AimGuide() {
+    }
+
+    static UUID focused() {
+        return intent.focused();
     }
 
     public static CombatScene current() {
@@ -83,12 +86,19 @@ public final class AimGuide {
     public static void tick(MinecraftClient mc) {
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
+            if (!OneSwapConfig.get().hudActive()) {
+                TargetLock.reset();
+                AttackMemory.reset();
+            }
             return;
         }
         long start = System.nanoTime();
         var cfg = OneSwapConfig.get();
-        TargetTrack.begin(mc.player.age);
-        var candidates = TargetScan.collect(mc, cfg, current, focus.current(), budget.ordinary());
+        int tick = mc.player.age;
+        TargetTrack.begin(tick);
+        AttackMemory.INSTANCE.prune(tick);
+        UUID lock = TargetLock.current(mc);
+        var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc, lock), budget.ordinary());
         var mace = MaceWindow.evaluate(mc, cfg, candidates);
         Snapshot pearl = null;
         if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
@@ -96,29 +106,10 @@ public final class AimGuide {
         } else {
             clearPreview();
         }
-        RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
-        ArrowAim arrow = null;
-        TargetScan.Candidate main = null;
-        TargetTrack.Forecast forecast = null;
-        List<TargetScan.Candidate> others = List.of();
-        if (pearl == null && shot != null && shot.projectile().speed() > 0) {
-            ArrowAim last = current == null || current.prompt() == null ? null : current.prompt().shot();
-            main = focus.select(candidates, mc.player.getEyePos(), mc.player.getRotationVector(), last);
-            if (main != null) {
-                forecast = TargetTrack.get(mc, main.entity());
-                arrow = ArrowAim.predict(mc, cfg, shot, main.entity(), forecast);
-            }
-            if (cfg.targetTrail) others = focus.secondary(candidates, secondary, budget.secondary());
-        } else {
-            focus.choose(null, null);
-        }
-        var trace = shot == null ? ProjectilePath.Trace.EMPTY
-                : ProjectilePath.trace(mc, shot.projectile(), cfg.projectileTrail,
-                        main == null ? null : main.entity(), forecast);
-        var leads = secondary.update(mc, shot, others);
-        Snapshot prompt = pearl != null ? pearl : primary(mc, cfg, arrow, mace.cue());
+        var ranged = intent.update(mc, cfg, candidates, lock, pearl == null, current, budget);
+        Snapshot prompt = pearl != null ? pearl : primary(mc, cfg, ranged.arrow(), mace.cue());
         previous = current;
-        current = CombatScene.publish(mc, session, prompt, candidates, mace, trace, leads, budget.lines());
+        current = CombatScene.publish(mc, session, prompt, candidates, mace, ranged, lock, budget.lines());
         budget.record(System.nanoTime() - start);
     }
 
@@ -218,8 +209,7 @@ public final class AimGuide {
     public static void reset() {
         clearPreview();
         session++;
-        focus.choose(null, null);
-        secondary.clear();
+        intent.reset();
         budget = new HudBudget();
         MaceWindow.reset();
         TargetTrack.clear();

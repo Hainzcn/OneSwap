@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-/** 仅在当前玩家和世界内保存标记。中键事件只读，标记与伤害归因、原版发光状态无关。 */
+/** 仅在当前玩家和世界内保存标记。标记与伤害归因、原版发光状态无关。 */
 public final class EnemyMarks {
     enum Change { NONE, ADDED, REMOVED }
 
@@ -62,18 +62,13 @@ public final class EnemyMarks {
         return cfg.hudActive() && cfg.enemyMarks && book.contains(player.getUuid());
     }
 
-    public static void press(MinecraftClient mc) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!cfg.enemyMarks || !CombatScene.active(mc) || !mc.mouse.isCursorLocked()
-                || !(Targeting.lookAt(mc, 64) instanceof PlayerEntity target) || !Targeting.visible(mc, target, 64)) {
-            book.press(null, 0);
-            return;
-        }
-        Change change = book.press(target.getUuid(), System.nanoTime());
+    static Change press(MinecraftClient mc, PlayerEntity target) {
+        Change change = book.press(target == null ? null : target.getUuid(), System.nanoTime());
         if (change != Change.NONE) {
             boolean added = change == Change.ADDED;
             Overlay.show(mc, Text.translatable(added ? "oneswap.mark.added" : "oneswap.mark.removed", target.getName())
                     .formatted(added ? Formatting.RED : Formatting.GRAY));
         }
+        return change;
     }
 }

@@ -63,6 +63,7 @@ public final class CombatHud {
             forecast.path(scene.path(), old == null ? List.of() : old.path(), 0xFFE9B4, t);
         }
         TARGETS.draw(mc, draw, forecast, scene, old, t, now, cfg);
+        if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);
         if (frame != null) aim(draw, mc, frame, cfg, now);
         int cx = draw.getScaledWindowWidth() / 2;
         int cy = draw.getScaledWindowHeight() / 2;
@@ -107,19 +108,9 @@ public final class CombatHud {
                 float bound = AimProjection.diameter(mc.gameRenderer, field, width, height);
                 float size = MOTION.diameter(Math.clamp(bound, 4, cfg.aimWidth), now);
                 float brightness = Math.min(1, 0.55f + field.peak() * 1.125f);
-                var matrix = draw.getMatrices();
-                matrix.pushMatrix();
-                matrix.translate(x, y);
-                matrix.rotate((float) Math.PI / 4);
-                float side = size * 0.70710678f;
                 int tint = color & 0xFF000000 | Math.round(116 * brightness) << 16
                         | Math.round(247 * brightness) << 8 | Math.round(188 * brightness);
-                TargetFrames.square(draw, side, Math.min(cfg.aimThickness, (side - 0.8f) / 2), tint);
-                if (bound < 4) {
-                    draw.fill(-1, -4, 1, -3, tint);
-                    draw.fill(-4, -1, -3, 1, tint);
-                }
-                matrix.popMatrix();
+                rangedDiamond(draw, x, y, size, cfg.aimThickness, tint, bound < 4);
                 return;
             }
             diamond(draw, x, y, color, ink);
@@ -132,6 +123,20 @@ public final class CombatHud {
         }
         draw.fill(left - 3, top - 2, left + textWidth + 3, top + 11, ink);
         draw.drawTextWithShadow(mc.textRenderer, label, left, top, color);
+    }
+
+    static void rangedDiamond(DrawContext draw, float x, float y, float size, int line, int tint, boolean limited) {
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(x, y);
+        matrix.rotate((float) Math.PI / 4);
+        float side = size * 0.70710678f;
+        TargetFrames.square(draw, side, Math.min(line, (side - 0.8f) / 2), tint);
+        if (limited) {
+            draw.fill(-1, -4, 1, -3, tint);
+            draw.fill(-4, -1, -3, 1, tint);
+        }
+        matrix.popMatrix();
     }
 
     private static void diamond(DrawContext draw, float x, float y, int color, int ink) {

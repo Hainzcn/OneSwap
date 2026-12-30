@@ -5,7 +5,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 ## 功能导航
 
 - [PvP 技巧与适用范围](pvp-techniques.md)记录调研来源、适用版本和失败边界。
-- [战斗提示](combat-hud.md)说明重锤时机、投掷与落地瞄点、远程热区、出手虚线和中键标记。
+- [战斗提示](combat-hud.md)说明重锤时机、投掷与落地瞄点、攻击意图识别、主次瞄点、出手虚线和中键锁定。
 - [多目标战斗 HUD 开发计划](combat-hud-plan.md)记录红名规则、穿墙显示边界、多目标预测、代码重构与验证结果。
 - [战斗模式与时序](combat-modes.md)说明普通模式、作弊模式和原版交互边界。
 - [实施计划](combat-expansion-plan.md)和[开发记录](combat-implementation.md)记录本轮工作。
@@ -23,7 +23,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 |---|---|---|
 | 客户端接入 | 注册按键、采样按键边沿、tick 与断线事件、提示行 | `OneSwapClient`、`Overlay` |
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `ThrowController`、`SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
-| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceWindow`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimField`、`AimGuide`、`TargetScan`、`AimFocus`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath` |
+| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceWindow`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimField`、`AimGuide`、`TargetScan`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath` |
 | 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`HotbarUse`、`CombatInteraction`、`PearlTracker` |
 | 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen`、`CombatHud`、`TargetFrames`、`ForecastHud`、`AimMotion`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
 

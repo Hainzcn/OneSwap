@@ -25,6 +25,10 @@ class CombatModeTest {
         assertFalse(cfg.aimHeat);
         assertTrue(cfg.aimTrail);
         assertEquals(10, cfg.aimWidth);
+        assertTrue(cfg.targetLock);
+        assertEquals(3, cfg.secondaryCount);
+        assertEquals(0, OneSwapConfig.decode(JsonParser.parseString("{\"secondaryCount\":-1}")).config().secondaryCount);
+        assertEquals(7, OneSwapConfig.decode(JsonParser.parseString("{\"secondaryCount\":8}")).config().secondaryCount);
         assertEquals(1, cfg.aimThickness);
         var saved = OneSwapConfig.decode(JsonParser.parseString("""
                 {"aimHeat":true,"aimWidth":25,"aimThickness":-2}

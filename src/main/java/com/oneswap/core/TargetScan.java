@@ -73,6 +73,7 @@ final class TargetScan {
             var local = box.getCenter().subtract(camera.getCameraPos()).toVector3f().rotate(orientation);
             double margin = 1 + box.getLengthX() + box.getLengthY();
             boolean held = e.getUuid().equals(focus);
+            boolean recent = AttackMemory.INSTANCE.strength(e.getUuid(), self.age) > 0;
             if (!held && e != actual && (local.z > margin || Math.abs(local.x) > margin - local.z * horizontal
                     || Math.abs(local.y) > margin - local.z * vertical)) continue;
             Vec3d point = box.contains(eye) ? eye : box.raycast(eye, end).orElse(null);
@@ -85,7 +86,7 @@ final class TargetScan {
             boolean red = enemy && (e instanceof PlayerEntity ? manual || cfg.hostilePlayerTracking
                     && DamageLedger.INSTANCE.hostile(e.getUuid()) : DamageLedger.INSTANCE.attackedBy(e.getUuid()));
             double distance = self.distanceTo(e);
-            boolean priority = held || e == actual || point != null;
+            boolean priority = held || recent || e == actual || point != null;
             if (!priority && !red && distance > 32 && previous != null && (e.getId() + self.age) % 4 != 0) {
                 var prior = previous.byId().get(e.getId());
                 if (prior == null || !prior.uuid().equals(e.getUuid())) continue;

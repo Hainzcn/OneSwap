@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 
@@ -22,14 +24,40 @@ final class ProjectilePath {
 
     enum Type { BLOCK, ENTITY, UNKNOWN }
     record Hit(Type type, UUID entity, Vec3d position, double time) {}
-    record Trace(Hit hit, List<Vec3d> path) {
-        static final Trace EMPTY = new Trace(null, List.of());
+    record Approach(double distance, double time) {}
+    record Trace(Hit hit, List<Vec3d> path, Map<UUID, Approach> approaches) {
+        static final Trace EMPTY = new Trace(null, List.of(), Map.of());
     }
+
     private record Body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast track) {
         Box at(int tick) {
-            if (track != null) return Box.of(track.center(tick), track.width(), track.height(), track.width());
-            return box.offset(velocity.multiply(tick));
+            return track == null ? box.offset(velocity.multiply(tick))
+                    : box.offset(track.center(tick + 1).subtract(track.center(1)));
         }
+
+        Vec3d step(int tick) {
+            return track == null ? velocity : track.center(tick + 2).subtract(track.center(tick + 1));
+        }
+    }
+
+    /** 在移动参考系中最小化到箱体的距离平方。导数单调，最后一段只搜索到首次碰撞。 */
+    static Approach closest(Approach prior, Box box, Vec3d from, Vec3d step, int tick, double duration) {
+        double lo = 0, hi = duration;
+        for (int i = 0; i < 12; i++) {
+            double t = (lo + hi) * 0.5;
+            double slope = gap(from.x + t * step.x, box.minX, box.maxX) * step.x
+                    + gap(from.y + t * step.y, box.minY, box.maxY) * step.y
+                    + gap(from.z + t * step.z, box.minZ, box.maxZ) * step.z;
+            if (slope < 0) lo = t;
+            else hi = t;
+        }
+        double t = lo == 0 ? 0 : hi;
+        double distance = Math.sqrt(box.squaredMagnitude(from.add(step.multiply(t))));
+        return prior != null && prior.distance <= distance ? prior : new Approach(distance, tick + t);
+    }
+
+    private static double gap(double x, double min, double max) {
+        return x - Math.clamp(x, min, max);
     }
 
     private static Hit obstruction(MinecraftClient mc, Vec3d from, Vec3d to, int tick) {
@@ -60,14 +88,17 @@ final class ProjectilePath {
                 : new Hit(Type.ENTITY, id, from.lerp(to, t), tick + t);
     }
 
-    static Trace trace(MinecraftClient mc, ArrowBallistics arrow, boolean draw,
-                       Entity main, TargetTrack.Forecast forecast) {
+    static Trace trace(MinecraftClient mc, ArrowBallistics arrow, boolean draw, Set<UUID> targets) {
         if (arrow.speed() <= 0) return Trace.EMPTY;
         var bodies = new ArrayList<Body>();
+        var watched = new ArrayList<Body>();
+        var approaches = new HashMap<UUID, Approach>();
         for (Entity e : mc.world.getEntities()) {
             if (e == mc.player || !e.canBeHitByProjectile() || e.isRemoved() || e.isSpectator()) continue;
             var motion = Targeting.movement(e);
-            bodies.add(new Body(e.getUuid(), e.getBoundingBox(), motion, e == main ? forecast : null));
+            var body = new Body(e.getUuid(), e.getBoundingBox(), motion, TargetTrack.previous(e, mc.player.age));
+            bodies.add(body);
+            if (targets.contains(body.id)) watched.add(body);
         }
         List<Vec3d> path = draw ? new ArrayList<>() : List.of();
         Vec3d velocity = arrow.carry().add(mc.player.getRotationVector().multiply(arrow.speed()));
@@ -81,17 +112,23 @@ final class ProjectilePath {
             Box segment = new Box(from, to).expand(margin + 1e-6);
             for (Body body : bodies) {
                 if (body.track == null && !overlaps(segment, body.box, body.velocity, tick)) continue;
-                Box start = body.at(tick);
-                Vec3d movement = body.track == null ? body.velocity
-                        : body.track.center(tick + 1).subtract(body.track.center(tick));
-                first = nearer(first, from, to, tick, body.id, start.expand(margin), movement);
+                first = nearer(first, from, to, tick, body.id, body.at(tick).expand(margin), body.step(tick));
+            }
+            for (Body body : watched) {
+                Approach best = approaches.get(body.id);
+                if (first != null && body.id.equals(first.entity)) {
+                    approaches.put(body.id, new Approach(0, first.time));
+                } else {
+                    approaches.put(body.id, closest(best, body.at(tick).expand(margin), from,
+                            velocity.subtract(body.step(tick)), tick, first == null ? 1 : first.time - tick));
+                }
             }
             if (draw) path.add(first == null ? to : first.position);
             if (first != null) break;
             from = to;
             velocity = ArrowBallistics.nextVelocity(velocity);
         }
-        return new Trace(first, List.copyOf(path));
+        return new Trace(first, List.copyOf(path), Map.copyOf(approaches));
     }
 
     private static boolean overlaps(Box path, Box box, Vec3d v, int t) {
@@ -117,8 +154,8 @@ final class ProjectilePath {
         return mc.world.getOtherEntities(mc.player, bounds, e -> e != ignored && e.canBeHitByProjectile());
     }
 
-    /** 同一次热区求解复用相邻线段的候选实体。缓存只存在于当前求解调用内。 */
-    static BiPredicate<Vec3d, Vec3d> ranged(MinecraftClient mc, Entity ignored) {
+    /** 主瞄点允许持续跟踪被生物挡住的目标。实体是否挡箭由准星弹道单独判定。 */
+    static BiPredicate<Vec3d, Vec3d> ranged(MinecraftClient mc, Entity ignored, boolean trackThroughCrowd) {
         Map<BlockPos, List<Entity>> cache = new HashMap<>();
         return (from, to) -> {
             if (from.squaredDistanceTo(to) > 36) {
@@ -133,6 +170,7 @@ final class ProjectilePath {
                 return obstacles(mc, Box.of(center, 21, 21, 21), ignored);
             });
             for (Entity entity : nearby) {
+                if (trackThroughCrowd && entity instanceof LivingEntity) continue;
                 if (intersects(entity, from, to)) {
                     return false;
                 }

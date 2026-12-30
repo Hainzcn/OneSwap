@@ -5,7 +5,9 @@ final class HudBudget {
     private int level;
     private int pressure;
 
-    int secondary() { return switch (level) { case 0 -> 3; case 1, 2 -> 1; default -> 0; }; }
+    int secondary(int configured) {
+        return Math.min(configured, switch (level) { case 0 -> 7; case 1, 2 -> 1; default -> 0; });
+    }
     int ordinary() { return level >= 2 ? 24 : 48; }
     boolean lines() { return level == 0; }
 

@@ -50,6 +50,8 @@ public final class OneSwapConfig {
     public int aimSmoothing = 50;
     public boolean landingGuide = true;
     public boolean enemyMarks = true;
+    public boolean targetLock = true;
+    public int secondaryCount = 3;
 
     public boolean hudActive() {
         return enabled && hudEnabled;
@@ -510,6 +512,7 @@ public final class OneSwapConfig {
         if (landingMode == null) {
             landingMode = LandingMode.OFF;
         }
+        secondaryCount = Math.clamp(secondaryCount, 0, 7);
         aimWidth = Math.clamp(aimWidth, 4, 24);
         aimThickness = Math.clamp(aimThickness, 1, 3);
         aimSmoothing = Math.clamp(aimSmoothing, 0, 100);

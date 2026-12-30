@@ -2,6 +2,7 @@ package com.oneswap.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.oneswap.core.AttackMemory;
 import com.oneswap.core.CursorGuard;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.MaceWindow;
@@ -23,18 +24,26 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientPlayerInteractionManagerMixin {
 
     @Inject(method = "attackEntity", at = @At("HEAD"))
-    private void oneswap$observeMaceAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+    private void oneswap$observeAttack(PlayerEntity player, Entity target, CallbackInfo ci) {
+        AttackMemory.melee(player, target);
         if (player == MinecraftClient.getInstance().player && !player.isOnGround() && player.getMainHandStack().isOf(Items.MACE)) {
             MaceWindow.recordAttack();
         }
     }
 
+    @Inject(method = "stopUsingItem", at = @At("HEAD"))
+    private void oneswap$observeRelease(PlayerEntity player, CallbackInfo ci) {
+        AttackMemory.release(player);
+    }
+
     @WrapMethod(method = "interactItem")
     private ActionResult oneswap$observeItemUse(PlayerEntity player, Hand hand, Operation<ActionResult> original) {
         Item item = player.getStackInHand(hand).getItem();
+        boolean charged = AttackMemory.chargedCrossbow(player, hand);
         ActionResult result = original.call(player, hand);
         MinecraftClient mc = MinecraftClient.getInstance();
         if (result.isAccepted() && player == mc.player) {
+            if (charged) AttackMemory.rememberShot(mc);
             HotbarUse.onItemUse(mc, item);
         }
         return result;

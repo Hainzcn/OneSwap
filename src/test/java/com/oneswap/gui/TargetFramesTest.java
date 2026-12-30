@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TargetFramesTest {
     private CombatScene.Mark mark(int uuid, double x) {
         return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, false, false, true, false,
-                false, false, new Vec3d(x, 0, 3), null, null);
+                false, false, false, new Vec3d(x, 0, 3), null, null);
     }
 
     @Test
@@ -50,5 +50,19 @@ class TargetFramesTest {
         assertTrue(wider > 4 && wider < 10);
         motion.reset();
         assertEquals(10, motion.diameter(10, 40_000_000));
+    }
+
+    @Test
+    void secondaryDiamondsKeepWorldDirectionAndYieldToPrimary() {
+        var a = new CombatScene.Guide(Vec3d.ZERO, new Vec3d(0, 0, 1), 0.03, 0);
+        var b = new CombatScene.Guide(new Vec3d(0.3, 0, 0), new Vec3d(0.1, 0, 1).normalize(), 0.03, 0);
+        Vec3d mid = ForecastHud.interpolate(a, b, 0.5f);
+        assertEquals(1, mid.length(), 1e-6);
+        assertTrue(mid.x > 0 && mid.x < b.direction().x);
+        var moved = new CombatScene.Guide(new Vec3d(5, 0, 0), b.direction(), 0.03, 0);
+        assertSame(b.direction(), ForecastHud.interpolate(a, moved, 0.5f));
+        var main = new AimProjection.Pixel(160, 90);
+        assertTrue(ForecastHud.overlaps(main, new AimProjection.Pixel(163, 92), 7));
+        assertFalse(ForecastHud.overlaps(main, new AimProjection.Pixel(167, 91), 7));
     }
 }

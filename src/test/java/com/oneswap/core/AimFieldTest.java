@@ -219,9 +219,9 @@ class AimFieldTest {
         var path = ArrowAim.movement(enemy, time, p -> true);
         assertEquals(enemy.centerAt(time), path.getLast());
         assertTrue(ArrowAim.movement(enemy, time, p -> p.x < 1).isEmpty());
-        var secondary = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity(), CLEAR);
-        assertEquals(0, secondary.distanceTo(path.getLast()), 1e-6);
-        assertNull(SecondaryAim.predict(BOW.projectile(), enemy.center(0), Vec3d.ZERO, (a, b) -> false));
+        var secondary = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity());
+        assertEquals(0, secondary.point().distanceTo(path.getLast()), 1e-6);
+        assertFalse(secondary.clear(BOW.projectile(), (a, b) -> false));
     }
 
     @Test
@@ -236,16 +236,23 @@ class AimFieldTest {
         assertTrue(rays.get() > 0 && rays.get() <= 25 * Math.ceil(shot.ticks()));
         var last = preview(field, 4, 1, false);
         var focus = new AimFocus();
-        focus.choose(last.target(), null);
         var held = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
                 30, 32, true, false, false);
-        assertSame(held, focus.select(List.of(held), Vec3d.ZERO, field.recommendation(), last));
-        assertNull(focus.select(List.of(held), Vec3d.ZERO, field.recommendation().negate(), last));
+        var direct = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
+                30, 0, true, true, false);
+        var memory = new AttackMemory();
+        var input = new AimFocus.Observation(Vec3d.ZERO, field.recommendation(), 1, java.util.Map.of(),
+                ProjectilePath.Trace.EMPTY, last);
+        focus.select(List.of(direct), null, input, memory, 0, java.util.Set.of(), 0);
+        assertSame(held, focus.select(List.of(held), null, input, memory, 1, java.util.Set.of(), 0).main());
+        var away = new AimFocus.Observation(Vec3d.ZERO, field.recommendation().negate(), 1, java.util.Map.of(),
+                ProjectilePath.Trace.EMPTY, last);
+        assertNull(focus.select(List.of(held), null, away, memory, 2, java.util.Set.of(), 0).main());
         for (int count : new int[] {0, 3, 7}) {
             var calls = new AtomicInteger();
             for (int i = 0; i < count; i++) {
-                assertNotNull(SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity(),
-                        (a, b) -> { calls.incrementAndGet(); return true; }));
+                var result = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity());
+                assertTrue(result.clear(BOW.projectile(), (a, b) -> { calls.incrementAndGet(); return true; }));
             }
             assertEquals(count * Math.ceil(shot.ticks()), calls.get());
             System.out.printf("targets=%d primarySegments=%d secondarySegments=%d%n",
@@ -255,12 +262,18 @@ class AimFieldTest {
 
     @Test
     void secondaryCacheIsStaggeredAndExpiresAfterOneTick() {
-        var saved = new SecondaryAim.Estimate(Vec3d.ZERO, Vec3d.ZERO, Vec3d.ZERO, 4, 3, BOW.weapon());
-        assertTrue(saved.reusable(5, 0, Vec3d.ZERO, BOW));
-        assertFalse(saved.reusable(5, 1, Vec3d.ZERO, BOW));
-        assertFalse(saved.reusable(7, 0, Vec3d.ZERO, BOW));
-        assertFalse(saved.reusable(5, 0, new Vec3d(5, 0, 0), BOW));
+        var center = new Vec3d(0, 0, 30);
+        var hit = SecondaryAim.predict(BOW.projectile(), center, Vec3d.ZERO);
+        var saved = new SecondaryAim.Estimate(BOW, Vec3d.ZERO, hit, 4);
+        var reused = saved.reuse(5, 0, center.add(0.1, 0, 0), Vec3d.ZERO, BOW);
+        assertNotNull(reused);
+        assertTrue(reused.direction().x > 0);
+        assertFalse(reused.clear(BOW.projectile(), (from, to) -> false));
+        assertNull(saved.reuse(5, 1, center, Vec3d.ZERO, BOW));
+        assertNull(saved.reuse(7, 0, center, Vec3d.ZERO, BOW));
+        assertNull(saved.reuse(5, 0, center.add(5, 0, 0), Vec3d.ZERO, BOW));
+        assertNull(saved.reuse(5, 0, center.add(0, 0, 0.3), Vec3d.ZERO, BOW));
         var crossbow = new RangedShot(RangedShot.Weapon.CROSSBOW, 0, 0, Vec3d.ZERO, Vec3d.ZERO);
-        assertFalse(saved.reusable(5, 0, Vec3d.ZERO, crossbow));
+        assertNull(saved.reuse(5, 0, center, Vec3d.ZERO, crossbow));
     }
 }

@@ -560,6 +560,8 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.aimThickness, defaults.aimThickness, 1, 3, 1, v -> cfg.aimThickness = v);
                 toggleRow("oneswap.gui.aimStats", "oneswap.gui.aimStats.tip",
                         cfg.aimStats, defaults.aimStats, v -> cfg.aimStats = v);
+                intSliderRow("oneswap.gui.secondaryCount", "oneswap.gui.secondaryCount.tip", null,
+                        cfg.secondaryCount, defaults.secondaryCount, 0, 7, 1, v -> cfg.secondaryCount = v);
                 toggleRow("oneswap.gui.targetTrail", "oneswap.gui.targetTrail.tip",
                         cfg.targetTrail, defaults.targetTrail, v -> cfg.targetTrail = v);
                 toggleRow("oneswap.gui.projectileTrail", "oneswap.gui.projectileTrail.tip",
@@ -570,6 +572,8 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.heatOpacity, defaults.heatOpacity, 0, 100, 5, v -> cfg.heatOpacity = v);
                 toggleRow("oneswap.gui.landingGuide", "oneswap.gui.landingGuide.tip",
                         cfg.landingGuide, defaults.landingGuide, v -> cfg.landingGuide = v);
+                toggleRow("oneswap.gui.targetLock", "oneswap.gui.targetLock.tip",
+                        cfg.targetLock, defaults.targetLock, v -> cfg.targetLock = v);
                 toggleRow("oneswap.gui.enemyMarks", "oneswap.gui.enemyMarks.tip",
                         cfg.enemyMarks, defaults.enemyMarks, v -> cfg.enemyMarks = v);
             }

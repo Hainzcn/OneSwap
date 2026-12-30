@@ -9,7 +9,6 @@
     "ClientPlayNetworkHandlerMixin",
     "ClientPlayerInteractionManagerAccessor",
     "MinecraftClientMixin",
-    "MouseMixin",
     "EntityRendererMixin",
     "MinecraftClientAccessor",
     "KeyBindingMixin",

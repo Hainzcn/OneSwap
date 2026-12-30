@@ -9,52 +9,65 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 
-/** 次目标只缓存短期提前量。复用时仍检查当刻视线、运动和武器状态。 */
+/** 候选评分只求无障碍中心解。进入显示预算后才按发射方向检查通路，绝不复用旧可见性。 */
 final class SecondaryAim {
-    record Estimate(Vec3d center, Vec3d lead, Vec3d velocity, int tick, double speed, RangedShot.Weapon weapon) {
-        boolean reusable(int now, int slot, Vec3d current, RangedShot shot) {
-            return tick == now - 1 && (now + slot) % 2 != 0 && weapon == shot.weapon()
-                    && center.squaredDistanceTo(current) < 1 && Math.abs(speed - shot.projectile().speed()) < 0.25;
+    record Solution(Vec3d point, Vec3d direction, double ticks) {
+        boolean clear(ArrowBallistics arrow, BiPredicate<Vec3d, Vec3d> clear) {
+            return arrow.clear(new ArrowBallistics.Solution(direction, ticks), clear);
         }
     }
+
+    record Estimate(RangedShot shot, Vec3d velocity, Solution solution, int tick) {
+        Solution reuse(int now, int slot, Vec3d center, Vec3d v, RangedShot current) {
+            if (tick != now - 1 || (now + slot) % 2 == 0 || shot.weapon() != current.weapon()) return null;
+            double t = solution.ticks;
+            Vec3d point = center.add(v.multiply(t));
+            if (point.squaredDistanceTo(solution.point) >= 1) return null;
+            // 固定飞行时间后，重力位移相消。若新目标已离开可达球面，重新求相遇时刻。
+            double scale = ArrowBallistics.reach(t, 1);
+            var old = shot.projectile();
+            var next = current.projectile();
+            Vec3d relative = solution.direction.multiply(old.speed() * scale)
+                    .add(point.subtract(solution.point)).subtract(next.origin().subtract(old.origin()))
+                    .subtract(next.carry().subtract(old.carry()).multiply(scale));
+            if (Math.abs(relative.length() - next.speed() * scale) > 0.025) return null;
+            return new Solution(point, relative.normalize(), t);
+        }
+    }
+
     private final Map<UUID, Estimate> active = new HashMap<>();
 
-    boolean tracking(UUID id) { return active.containsKey(id); }
     void clear() { active.clear(); }
 
-    Map<UUID, Vec3d> update(MinecraftClient mc, RangedShot shot, List<TargetScan.Candidate> targets) {
-        if (targets.isEmpty()) {
-            clear();
-            return Map.of();
-        }
+    Map<UUID, Solution> solve(MinecraftClient mc, RangedShot shot, List<TargetScan.Candidate> targets) {
+        var next = new HashMap<UUID, Solution>();
         int now = mc.player.age;
         var arrow = shot.projectile();
-        var next = new HashMap<UUID, Vec3d>();
-        for (int i = 0; i < targets.size(); i++) {
-            var target = targets.get(i);
-            var entity = target.entity();
-            Vec3d center = entity.getBoundingBox().getCenter();
-            Vec3d v = Targeting.movement(entity);
-            var old = active.get(target.id());
-            if (!entity.isOnGround() || Math.abs(v.y) > 0.05 || v.lengthSquared() > 1
-                    || old != null && old.velocity.squaredDistanceTo(v) > 0.04) continue;
-            Vec3d point;
-            if (old != null && old.reusable(now, i, center, shot)) {
-                point = center.add(old.lead.multiply(old.speed / arrow.speed()));
-            } else {
-                point = predict(arrow, center, v, ProjectilePath.ranged(mc, entity));
-                if (point == null) continue;
-                active.put(target.id(), new Estimate(center, point.subtract(center), v, now, arrow.speed(), shot.weapon()));
+        if (arrow.speed() > 0) {
+            for (int i = 0; i < targets.size(); i++) {
+                var a = targets.get(i);
+                var entity = a.entity();
+                Vec3d center = entity.getBoundingBox().getCenter();
+                Vec3d v = Targeting.movement(entity);
+                var old = active.get(a.id());
+                if (!entity.isOnGround() || Math.abs(v.y) > 0.05 || v.lengthSquared() > 1
+                        || old != null && old.velocity.squaredDistanceTo(v) > 0.04) continue;
+                Solution result = old == null ? null : old.reuse(now, i, center, v, shot);
+                if (result == null) {
+                    result = predict(arrow, center, v);
+                    if (result == null) continue;
+                    active.put(a.id(), new Estimate(shot, v, result, now));
+                }
+                next.put(a.id(), result);
             }
-            if (Targeting.open(mc, mc.player.getEyePos(), point)) next.put(target.id(), point);
         }
         active.keySet().retainAll(next.keySet());
-        return next;
+        return Map.copyOf(next);
     }
 
-    static Vec3d predict(ArrowBallistics arrow, Vec3d center, Vec3d velocity, BiPredicate<Vec3d, Vec3d> clear) {
+    static Solution predict(ArrowBallistics arrow, Vec3d center, Vec3d velocity) {
         var hit = arrow.solve(t -> center.add(velocity.multiply(t)));
-        if (hit == null || hit.ticks() > 30 || !arrow.clear(hit, clear)) return null;
-        return center.add(velocity.multiply(hit.ticks()));
+        if (hit == null || hit.ticks() > 45) return null;
+        return new Solution(center.add(velocity.multiply(hit.ticks())), hit.direction(), hit.ticks());
     }
 }

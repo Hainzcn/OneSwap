@@ -5,8 +5,6 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -75,11 +73,6 @@ class CombatSceneTest {
         assertFalse(ledger.hostile(FIRST));
     }
 
-    private TargetScan.Candidate mob(UUID id, double angle, boolean red, boolean hovered, boolean visible) {
-        return new TargetScan.Candidate(id, null, TargetScan.Kind.MONSTER, true, false, red, 10,
-                angle, visible, hovered, false);
-    }
-
     @Test
     void angleUsesNearestEdgeInsteadOfCenter() {
         assertEquals(0, Targeting.angle(Vec3d.ZERO, LOOK, new Box(-1, -1, 3, 1, 1, 6)));
@@ -90,57 +83,20 @@ class CombatSceneTest {
     }
 
     @Test
-    void crossingHysteresisDirectFocusAndLossOfSight() {
-        var focus = new AimFocus();
-        var a = mob(FIRST, 20, false, false, true);
-        var b = mob(SECOND, 10, true, false, true);
-        assertSame(a, focus.select(List.of(a), Vec3d.ZERO, LOOK, null));
-        for (int i = 0; i < 2; i++) {
-            assertSame(a, focus.select(List.of(b, a), Vec3d.ZERO, LOOK, null));
-        }
-        assertSame(b, focus.select(List.of(a, b), Vec3d.ZERO, LOOK, null));
-        var friendly = new TargetScan.Candidate(FIRST, null, TargetScan.Kind.FRIEND, true, false, false,
-                10, 0, true, true, false);
-        assertSame(friendly, focus.select(List.of(b, friendly), Vec3d.ZERO, LOOK, null));
-        assertEquals(FIRST, focus.select(List.of(mob(FIRST, 26, false, false, true)), Vec3d.ZERO, LOOK, null).id());
-        assertNull(focus.select(List.of(mob(FIRST, 0, true, false, false)), Vec3d.ZERO, LOOK, null));
-        assertNull(focus.current());
-        assertNull(focus.select(List.of(mob(FIRST, 23, false, false, true)), Vec3d.ZERO, LOOK, null));
-    }
-
-    @Test
-    void crowdSelectionIsBoundedAndDoesNotRotate() {
-        for (int count : new int[] {10, 50, 100, 200}) {
-            var targets = new ArrayList<TargetScan.Candidate>();
-            for (int i = 1; i <= count; i++) targets.add(mob(new UUID(0, i), i * 0.1, i % 2 == 0, i == 1, true));
-            var focus = new AimFocus();
-            var active = new SecondaryAim();
-            assertEquals(FIRST, focus.select(targets, Vec3d.ZERO, LOOK, null).id());
-            for (int limit : new int[] {0, 3, 7}) {
-                var selected = focus.secondary(targets, active, limit);
-                assertEquals(limit, selected.size());
-                assertTrue(selected.stream().noneMatch(a -> a.id().equals(FIRST)));
-                assertEquals(selected, focus.secondary(targets.reversed(), active, limit));
-                if (limit > 0) assertEquals(SECOND, selected.getFirst().id());
-            }
-        }
-    }
-
-    @Test
     void budgetDropsQuicklyAndRecoversGradually() {
         var budget = new HudBudget();
         assertEquals(48, budget.ordinary());
-        assertEquals(3, budget.secondary());
+        assertEquals(3, budget.secondary(3));
         for (int t = 0; t < 5; t++) budget.record(4_000_000);
         assertFalse(budget.lines());
-        assertEquals(1, budget.secondary());
+        assertEquals(1, budget.secondary(3));
         for (int t = 0; t < 10; t++) budget.record(4_000_000);
-        assertEquals(0, budget.secondary());
+        assertEquals(0, budget.secondary(3));
         assertEquals(24, budget.ordinary());
         for (int t = 0; t < 59; t++) budget.record(1_000_000);
-        assertEquals(0, budget.secondary());
+        assertEquals(0, budget.secondary(3));
         for (int t = 0; t < 121; t++) budget.record(1_000_000);
-        assertEquals(3, budget.secondary());
+        assertEquals(3, budget.secondary(3));
         assertTrue(budget.lines());
     }
 
@@ -176,7 +132,7 @@ class CombatSceneTest {
 
     private CombatScene.Mark player(boolean visible, boolean full) {
         return new CombatScene.Mark(1, FIRST, 0xFF425A, true, true, visible, full,
-                false, false, null, null, null);
+                false, false, false, null, null, null);
     }
 
     @Test

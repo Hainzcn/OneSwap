@@ -86,8 +86,11 @@ public final class DamageLedger {
                     && (!(source instanceof PlayerEntity) || cfg.hostilePlayerTracking)
                     ? new Source(source.getUuid(), source instanceof PlayerEntity) : null;
             INSTANCE.accept(attacker);
-        } else if (cfg.crowdAwareness && source == self && mc.world.getEntityById(victimId) instanceof LivingEntity victim) {
-            ThreatTracker.provoke(victim.getUuid(), INSTANCE.now + 1 + WINDOW_TICKS);
+        } else if (source == self && mc.world.getEntityById(victimId) instanceof LivingEntity victim) {
+            if (cfg.hudActive() && Targeting.opponent(self, victim)) {
+                AttackMemory.INSTANCE.damage(victim.getUuid(), self.age);
+            }
+            if (cfg.crowdAwareness) ThreatTracker.provoke(victim.getUuid(), INSTANCE.now + 1 + WINDOW_TICKS);
         }
     }
 

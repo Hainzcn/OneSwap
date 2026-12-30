@@ -2,6 +2,8 @@ package com.oneswap;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimGuide;
+import com.oneswap.core.AttackMemory;
+import com.oneswap.core.TargetLock;
 import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
@@ -28,6 +30,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -126,6 +129,16 @@ public final class OneSwapClient implements ClientModInitializer {
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
 
+        // 原版将同键的按下状态分发给所有绑定。使用物理边沿保留双击时间和点击时的目标。
+        KeyBindingHelper.registerKeyBinding(new KeyBinding("key.oneswap.targetLock",
+                InputUtil.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, category) {
+            @Override
+            public void setPressed(boolean pressed) {
+                boolean edge = pressed && !isPressed();
+                super.setPressed(pressed);
+                if (edge) TargetLock.press(MinecraftClient.getInstance());
+            }
+        });
         toggleKey = register("key.oneswap.toggle", GLFW.GLFW_KEY_P, category);
         configKey = register("key.oneswap.config", GLFW.GLFW_KEY_O, category);
         // F：点按穿鞘翅，长按起飞并接护航。原版「换副手」被整键接管，见 KeyBindingMixin
@@ -170,6 +183,8 @@ public final class OneSwapClient implements ClientModInitializer {
         GlideFirework.getInstance().reset();
         ThrowController.reset();
         EnemyMarks.reset();
+        TargetLock.reset();
+        AttackMemory.reset();
         AimGuide.reset();
         CombatHud.reset();
         TotemRefill.reset();
