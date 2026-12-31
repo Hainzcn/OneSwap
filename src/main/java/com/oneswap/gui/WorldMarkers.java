@@ -19,8 +19,7 @@ final class WorldMarkers {
     record Face(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {}
     record Stroke(List<Vec3d> points, boolean dashed, int color) {}
 
-    private static final int COURSE = 0x8051E5D6;
-    private static final int ACTION = 0x80FFA24C;
+    private static final int LANDING = 0x8051D9F3;
     private static final int SHOT = 0xDCFFE9B4;
     private static final int SELF_PEARL = 0xDCCF94FF;
     private static final int OTHER_PEARL = 0xDCFF86BD;
@@ -138,35 +137,7 @@ final class WorldMarkers {
     }
 
     void landing(AirLanding landing, float progress) {
-        var course = footprint(landing.course(), progress);
-        var action = footprint(landing.action(), progress);
-        if (course != null && action != null && Math.abs(course.minY - action.minY) < 1e-4) {
-            double x0 = Math.max(course.minX, action.minX), x1 = Math.min(course.maxX, action.maxX);
-            double z0 = Math.max(course.minZ, action.minZ), z1 = Math.min(course.maxZ, action.maxZ);
-            if (x1 > x0 && z1 > z0) {
-                var shared = new Box(x0, course.minY, z0, x1, course.minY, z1);
-                outside(course, shared, COURSE);
-                outside(action, shared, ACTION);
-                Vec3d a = corner(shared, 0), b = corner(shared, 1), c = corner(shared, 3), d = corner(shared, 2);
-                faces.add(new Face(a, b, c, c, COURSE));
-                faces.add(new Face(a, c, d, d, ACTION));
-                return;
-            }
-        }
-        if (course != null) fill(course, COURSE);
-        if (action != null) fill(action, ACTION);
-    }
-
-    private static Box footprint(AirLanding.Mark mark, float progress) {
-        return mark == null ? null : Box.of(mark.center(progress), mark.width(), 0, mark.width());
-    }
-
-    private void outside(Box face, Box shared, int color) {
-        double y = face.minY;
-        if (face.minX < shared.minX) fill(new Box(face.minX, y, face.minZ, shared.minX, y, face.maxZ), color);
-        if (face.maxX > shared.maxX) fill(new Box(shared.maxX, y, face.minZ, face.maxX, y, face.maxZ), color);
-        if (face.minZ < shared.minZ) fill(new Box(shared.minX, y, face.minZ, shared.maxX, y, shared.minZ), color);
-        if (face.maxZ > shared.maxZ) fill(new Box(shared.minX, y, shared.maxZ, shared.maxX, y, face.maxZ), color);
+        fill(Box.of(landing.center(progress), landing.width(), 0, landing.width()), LANDING);
     }
 
     void area(AimGuide.Area area, AimGuide.Kind kind, int color) {

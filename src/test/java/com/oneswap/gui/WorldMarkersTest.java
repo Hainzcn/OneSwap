@@ -24,16 +24,6 @@ class WorldMarkersTest {
     private static final Vec3d HIT = new Vec3d(-1.3, 0, -2.3);
     private static final Box BOX = new Box(1.5, 0.25, -3.25, 2.1, 2.05, -2.65);
 
-    private static AirLanding.Mark mark(Vec3d from, Vec3d to) {
-        return new AirLanding.Mark(null, to, from, 0.6, 9, Vec3d.ZERO);
-    }
-
-    private static WorldMarkers landing(AirLanding.Mark course, AirLanding.Mark action) {
-        var result = new WorldMarkers();
-        result.landing(new AirLanding(course, action, Vec3d.ZERO, Vec3d.ZERO, Vec3d.ZERO), 0.5f);
-        return result;
-    }
-
     private static Prediction pearl(int id, Source source, Vec3d point, Direction side, Box arrival) {
         return new Prediction(id, new UUID(1, 2), Kind.PEARL, source, ORIGIN, ORIGIN.subtract(point).normalize(),
                 point, side, arrival, 2.5, 1.5, Risk.NONE, List.of(ORIGIN, ORIGIN.lerp(point, 0.5), point));
@@ -52,47 +42,17 @@ class WorldMarkersTest {
     @Test
     void landingIsAnInterpolatedHalfTransparentSquareWithoutLines() {
         var feet = new Vec3d(-1.75, 8.525, 3.13);
-        var mark = mark(feet, feet.add(0.8, 0, 0.2));
-        var result = landing(mark, null);
+        var mark = new AirLanding(feet.add(0.8, 0, 0.2), feet, 0.6, 9, false, Vec3d.ZERO, Vec3d.ZERO, Vec3d.ZERO);
+        var result = new WorldMarkers();
+        result.landing(mark, 0.5f);
         assertTrue(result.strokes.isEmpty());
         assertEquals(1, result.faces.size());
         var face = result.faces.getFirst();
-        assertEquals(0x8051E5D6, face.color());
+        assertEquals(0x8051D9F3, face.color());
         assertEquals(0, center(face).distanceTo(mark.center(0.5f)), 1e-8);
         assertEquals(0.36, area(face), 1e-8);
         assertEquals(0.6, face.a().distanceTo(face.b()), 1e-8);
         for (Vec3d point : List.of(face.a(), face.b(), face.c(), face.d())) assertEquals(feet.y, point.y);
-        assertEquals(0x80FFA24C, landing(null, mark).faces.getFirst().color());
-    }
-
-    @Test
-    void bothColorsSurviveOverlapWithoutBlendingTwiceOrMovingEitherFootprint() {
-        var mark = mark(HIT, HIT);
-        for (var delta : List.of(Vec3d.ZERO, new Vec3d(0.25, 0, -0.1), new Vec3d(1, 0, 0), new Vec3d(0, 1, 0))) {
-            var second = HIT.add(delta);
-            var result = landing(mark, mark(second, second));
-            assertTrue(result.strokes.isEmpty());
-            var colors = new HashSet<Integer>();
-            double overlap = delta.y == 0 ? Math.max(0, 0.6 - Math.abs(delta.x)) * (0.6 - Math.abs(delta.z)) : 0;
-            double sum = 0;
-            for (var face : result.faces) {
-                colors.add(face.color());
-                sum += area(face);
-                assertTrue(area(face) > 0);
-                var foot = face.color() == 0x8051E5D6 ? HIT : second;
-                for (Vec3d p : List.of(face.a(), face.b(), face.c(), face.d())) {
-                    assertEquals(foot.y, p.y);
-                    assertTrue(Math.abs(foot.x - p.x) <= 0.300001 && Math.abs(foot.z - p.z) <= 0.300001);
-                }
-            }
-            assertEquals(Set.of(0x8051E5D6, 0x80FFA24C), colors);
-            assertEquals(0.72 - overlap, sum, 1e-8);
-            if (delta.equals(Vec3d.ZERO)) {
-                assertEquals(2, result.faces.size());
-                assertEquals(0.18, area(result.faces.getFirst()), 1e-8);
-                assertEquals(0.18, area(result.faces.getLast()), 1e-8);
-            }
-        }
     }
 
     @Test

@@ -21,11 +21,13 @@ class TranslationTest {
         JsonObject zh = load("zh_cn");
         JsonObject en = load("en_us");
         assertEquals(zh.keySet(), en.keySet());
+        assertFalse(zh.has("oneswap.gui.lungePreview"));
+        assertFalse(zh.has("oneswap.gui.lungePreview.tip"));
         for (String key : zh.keySet()) {
             assertEquals(placeholders(zh, key), placeholders(en, key), key);
         }
         for (String setting : List.of("markerOnly", "hideTeammates", "ignorePets", "ignorePassive", "targetHealth",
-                "airLanding", "lungePreview", "maceLeadMs", "pearlLanding", "incomingAim", "incomingPaths", "dangerWarning", "smartOffhand",
+                "airLanding", "maceLeadMs", "pearlLanding", "incomingAim", "incomingPaths", "dangerWarning", "smartOffhand",
                 "smartTotem", "smartLowHealth", "smartRecoverHealth", "smartShield", "smartFirework", "assistDetach")) {
             assertTrue(zh.has("oneswap.gui." + setting), setting);
             assertTrue(zh.has("oneswap.gui." + setting + ".tip"), setting);

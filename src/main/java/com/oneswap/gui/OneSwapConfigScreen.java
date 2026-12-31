@@ -584,8 +584,6 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.targetHealth, defaults.targetHealth, v -> cfg.targetHealth = v);
                 toggleRow("oneswap.gui.airLanding", "oneswap.gui.airLanding.tip",
                         cfg.airLanding, defaults.airLanding, v -> cfg.airLanding = v);
-                toggleRow("oneswap.gui.lungePreview", "oneswap.gui.lungePreview.tip",
-                        cfg.lungePreview, defaults.lungePreview, v -> cfg.lungePreview = v);
                 toggleRow("oneswap.gui.pearlLanding", "oneswap.gui.pearlLanding.tip",
                         cfg.pearlLanding, defaults.pearlLanding, v -> cfg.pearlLanding = v);
                 toggleRow("oneswap.gui.incomingAim", "oneswap.gui.incomingAim.tip",

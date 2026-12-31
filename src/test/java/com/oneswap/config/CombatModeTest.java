@@ -15,12 +15,27 @@ class CombatModeTest {
         var old = OneSwapConfig.decode(JsonParser.parseString("{\"divePreview\":true,\"maceLeadMs\":100}"));
         assertTrue(old.migrated());
         assertTrue(old.config().airLanding);
-        assertFalse(old.config().lungePreview);
         assertEquals(100, old.config().maceLeadMs);
         var next = OneSwapConfig.decode(JsonParser.parseString("{\"airLanding\":false,\"divePreview\":true}"));
         assertFalse(next.config().airLanding);
     }
 
+
+    @Test
+    void removingLungePreviewDoesNotEnableAirLandingOrChangeSpearSettings() {
+        var gson = new Gson();
+        var profile = gson.toJsonTree(OneSwapConfig.defaults()).getAsJsonObject();
+        profile.addProperty("lungePreview", true);
+        profile.addProperty("airLanding", false);
+        profile.addProperty("spearDirectionalLunge", true);
+        var decoded = OneSwapConfig.decode(profile);
+        assertTrue(decoded.migrated());
+        assertFalse(decoded.config().airLanding);
+        assertTrue(decoded.config().spearDirectionalLunge);
+        var saved = gson.toJsonTree(decoded.config()).getAsJsonObject();
+        assertFalse(saved.has("lungePreview"));
+        assertFalse(OneSwapConfig.decode(saved).migrated());
+    }
 
     @Test
     void missingSwitchCannotOptAnExistingProfileIntoCheats() {
@@ -112,7 +127,7 @@ class CombatModeTest {
                 """)).config();
         assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
                 || profile.hideTeammates || profile.ignorePassive || profile.targetHealth
-                || profile.pearlLanding || profile.incomingAim || profile.incomingPaths || profile.dangerWarning || profile.airLanding || profile.lungePreview);
+                || profile.pearlLanding || profile.incomingAim || profile.incomingPaths || profile.dangerWarning || profile.airLanding);
         assertEquals(39, profile.smartLowHealth);
         assertEquals(40, profile.smartRecoverHealth);
         assertEquals(List.of(), profile.markerWhitelist);

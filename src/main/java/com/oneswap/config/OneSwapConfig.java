@@ -54,7 +54,6 @@ public final class OneSwapConfig {
     public boolean projectileTrail = false;
     public boolean targetHealth = false;
     public boolean airLanding = false;
-    public boolean lungePreview = false;
     public boolean pearlLanding = false;
     public boolean incomingAim = false;
     public boolean incomingPaths = false;
@@ -694,7 +693,7 @@ public final class OneSwapConfig {
         boolean timing = loaded.migrateTicksToMillis();
         boolean filter = loaded.migrateFilterDefaults(version(object, "filterDefaultsVersion"));
         boolean elytra = loaded.migrateElytraDefaults(version(object, "elytraDefaultsVersion"));
-        return new Loaded(loaded, timing || filter || elytra || renamed || landing);
+        return new Loaded(loaded, timing || filter || elytra || renamed || landing || object.has("lungePreview"));
     }
 
     private static int version(JsonObject object, String key) {

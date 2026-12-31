@@ -9,71 +9,50 @@ import net.minecraft.world.RaycastContext;
 
 import java.util.function.Predicate;
 
-/** 两个足迹分别对应保持当前运动和本刻执行一次动作。只在连续、等高的着陆面之间插值。 */
-public record AirLanding(Mark course, Mark action, Vec3d nextFeet, Vec3d nextVelocity, Vec3d look) {
-    enum Kind { GLIDE, FALL, FOLD, LUNGE }
+/** 只反映当前运动。姿态变化、实际速度突变或着陆面不连续时从新落点开始绘制。 */
+public record AirLanding(Vec3d feet, Vec3d from, double width, int ticks, boolean gliding,
+                         Vec3d nextFeet, Vec3d nextVelocity, Vec3d look) {
+    public Vec3d center(float progress) {
+        return from.lerp(feet, progress);
+    }
 
-    public record Mark(Kind kind, Vec3d feet, Vec3d from, double width, int ticks, Vec3d impulse) {
-        public Vec3d center(float progress) {
-            return from.lerp(feet, progress);
-        }
+    static boolean eligible(boolean gliding, double fallDistance) {
+        return gliding || fallDistance > 1.5;
     }
 
     static AirLanding predict(MinecraftClient mc, OneSwapConfig cfg, CombatScene previous) {
         var player = mc.player;
         boolean gliding = player.isGliding();
-        if ((!cfg.airLanding && (!cfg.lungePreview || gliding)) || player.isOnGround()
+        if (!cfg.airLanding || player.isOnGround() || !eligible(gliding, player.fallDistance)
                 || !PlayerPath.canFall(player)) return null;
-        var path = PlayerPath.of(mc);
-        var first = path.at(0);
-        var look = player.getRotationVector();
         var prior = previous != null && previous.tick() == player.age - 1 ? previous.landing() : null;
-        if (prior != null && !prior.continues(first, look)) prior = null;
-        Mark course = cfg.airLanding ? mark(mc, gliding ? Kind.GLIDE : Kind.FALL, path, Vec3d.ZERO,
-                prior == null ? null : prior.course) : null;
-        Mark action = null;
-        var old = prior == null ? null : prior.action;
-        if (gliding) {
-            action = mark(mc, Kind.FOLD, path.folded(mc, 0), Vec3d.ZERO, old);
-        } else if (cfg.lungePreview) {
-            var impulse = SwapController.getInstance().lungeImpulse(mc, cfg);
-            if (impulse != null) action = mark(mc, Kind.LUNGE, path.impulse(impulse), impulse, old);
-        }
-        if (course == null && action == null) return null;
-        var next = path.at(1);
-        return new AirLanding(course, action, next.feet(), next.velocity(), look);
+        return project(PlayerPath.of(mc), gliding, player.getRotationVector(), prior,
+                point -> Targeting.open(mc, player.getEyePos(), point), point -> supported(mc, point));
     }
 
-    boolean continues(PlayerPath.Frame first, Vec3d direction) {
-        return nextFeet.squaredDistanceTo(first.feet()) < 0.25
-                && nextVelocity.squaredDistanceTo(first.velocity()) < 0.04 && look.dotProduct(direction) > 0.96;
-    }
-
-    private static Mark mark(MinecraftClient mc, Kind kind, PlayerPath path, Vec3d impulse, Mark old) {
-        if (path == null) return null;
+    static AirLanding project(PlayerPath path, boolean gliding, Vec3d look, AirLanding prior,
+                              Predicate<Vec3d> visible, Predicate<Vec3d> supported) {
         var landing = path.landing(PlayerPath.HORIZON);
         if (landing == null || landing.drop() > TargetScan.RANGE) return null;
         var point = landing.feet().add(0, 0.025, 0);
-        if (!Targeting.open(mc, mc.player.getEyePos(), point)) return null;
-        return mark(kind, point, path.at(0).body().getLengthX(), landing.tick(), impulse, old,
-                p -> supported(mc, p));
+        if (!visible.test(point)) return null;
+        var first = path.at(0);
+        var next = path.at(1);
+        boolean blend = prior != null && prior.gliding == gliding && Math.abs(prior.ticks - landing.tick()) <= 2
+                && prior.nextFeet.squaredDistanceTo(first.feet()) < 0.25
+                && prior.nextVelocity.squaredDistanceTo(first.velocity()) < 0.04
+                && prior.look.dotProduct(look) > 0.96 && prior.connected(point, supported);
+        return new AirLanding(point, blend ? prior.feet : point, first.body().getLengthX(), landing.tick(),
+                gliding, next.feet(), next.velocity(), look);
     }
 
-    static Mark mark(Kind kind, Vec3d point, double width, int ticks, Vec3d impulse, Mark old,
-                     Predicate<Vec3d> supported) {
-        boolean same = old != null && kind == old.kind && Math.abs(old.ticks - ticks) <= 2
-                && old.impulse.squaredDistanceTo(impulse) < 0.04 && Math.abs(old.feet.y - point.y) < 1e-4
-                && old.feet.squaredDistanceTo(point) <= 9;
-        if (same) {
-            int steps = (int) Math.ceil(old.feet.distanceTo(point) * 4);
-            for (int i = 0; i <= steps && steps > 0; i++) {
-                if (!supported.test(old.feet.lerp(point, (double) i / steps))) {
-                    same = false;
-                    break;
-                }
-            }
+    private boolean connected(Vec3d point, Predicate<Vec3d> supported) {
+        if (Math.abs(feet.y - point.y) >= 1e-4 || feet.squaredDistanceTo(point) > 9) return false;
+        int steps = (int) Math.ceil(feet.distanceTo(point) * 4);
+        for (int i = 0; i <= steps && steps > 0; i++) {
+            if (!supported.test(feet.lerp(point, (double) i / steps))) return false;
         }
-        return new Mark(kind, point, same ? old.feet : point, width, ticks, impulse);
+        return true;
     }
 
     private static boolean supported(MinecraftClient mc, Vec3d point) {

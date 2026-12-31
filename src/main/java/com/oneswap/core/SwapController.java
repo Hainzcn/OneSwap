@@ -7,7 +7,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
-import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -15,7 +14,6 @@ import net.minecraft.item.consume.UseAction;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Vec3d;
 
 import java.util.concurrent.TimeUnit;
 
@@ -118,19 +116,6 @@ public final class SwapController {
         }
         boolean ready = cfg.resetLungeCharge() ? lungeReady(cfg) : !player.isBelowMinimumAttackCharge(stack, 0);
         return new Lunge(slot, ready);
-    }
-
-    /** 仅读取当前攻击条件。预览不得提前结束借位、回切或右键预备。 */
-    Vec3d lungeImpulse(MinecraftClient mc, OneSwapConfig cfg) {
-        var player = mc.player;
-        if (mc.attackCooldown > 0 || ReturnScheduler.pending() || !mc.isWindowFocused()
-                || spearPrep != null && player.getInventory().getSelectedSlot() != spearPrep.heldSlot()) return null;
-        var plan = lungePlan(mc, cfg);
-        if (plan == null || !plan.ready() || meleePlan(mc, cfg) != null) return null;
-        if (!PlayerInventory.isValidHotbarIndex(plan.slot()) && (player.currentScreenHandler != player.playerScreenHandler
-                || !player.playerScreenHandler.getCursorStack().isEmpty())) return null;
-        int level = WeaponScanner.level(player.getInventory().getStack(plan.slot()), Enchantments.LUNGE);
-        return LungeDirection.impulse(player.getPitch(), player.getYaw() + LungeDirection.yawOffset(mc, cfg), level);
     }
 
     private boolean lungeReady(OneSwapConfig cfg) {

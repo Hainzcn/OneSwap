@@ -53,7 +53,6 @@ final class PlayerPath {
     private final List<Frame> frames = new ArrayList<>();
     private final Motion motion;
     private final Terrain terrain;
-    private PlayerPath immediateFold;
 
     PlayerPath(Frame initial, Motion motion, Terrain terrain) {
         frames.add(initial);
@@ -157,7 +156,6 @@ final class PlayerPath {
     }
 
     PlayerPath folded(MinecraftClient mc, int tick) {
-        if (tick == 0 && immediateFold != null) return immediateFold;
         var player = mc.player;
         var source = at(tick);
         var feet = source.feet();
@@ -165,15 +163,7 @@ final class PlayerPath {
         if (!source.reliable || !mc.world.isSpaceEmpty(player, body)) return null;
         var first = new Frame(body, feet.add(0, player.getEyeHeight(EntityPose.STANDING), 0),
                 source.carry, source.velocity, false, true);
-        var path = new PlayerPath(first, falling(player.getFinalGravity(), airControl(player)), terrain);
-        if (tick == 0) immediateFold = path;
-        return path;
-    }
-
-    PlayerPath impulse(Vec3d boost) {
-        var start = at(0);
-        return new PlayerPath(new Frame(start.body, start.eye, start.carry, start.velocity.add(boost),
-                start.grounded, start.reliable), motion, terrain);
+        return new PlayerPath(first, falling(player.getFinalGravity(), airControl(player)), terrain);
     }
 
     static Motion glide(UnaryOperator<Vec3d> physics, Vec3d look, int boostTicks) {
