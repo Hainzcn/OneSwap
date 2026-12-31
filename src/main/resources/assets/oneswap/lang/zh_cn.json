@@ -245,7 +245,7 @@
   "oneswap.gui.incomingPaths": "来袭投掷物轨迹",
   "oneswap.gui.incomingPaths.tip": "实线显示来袭箭矢、三叉戟、风弹、火球和有害喷溅药水的路径。预计直击时整条变红。即使射手在掩体后也计算弹道，地形仍会遮挡线段。",
   "oneswap.gui.dangerWarning": "投掷物危险预警",
-  "oneswap.gui.dangerWarning.tip": "红色表示实弹预计直击，琥珀色表示风弹、火球或药水可能波及。轨迹关闭时仍可提示危险末段和屏外来向。",
+  "oneswap.gui.dangerWarning.tip": "红色表示实弹预计直击，琥珀色表示可能波及。关闭完整轨迹后仍显示危险末段和屏内括号。双圈已提示来向时省去屏外色块。",
   "oneswap.gui.targetHealth": "血量与预计伤害",
   "oneswap.gui.targetHealth.tip": "显示可见目标的生命、金色吸收量和预计损失。下一击保守伤害足够时显示白色 X，满蓄力时镂空。叹号优先。",
   "oneswap.gui.airLanding": "空中落点预测",
@@ -267,5 +267,5 @@
   "oneswap.gui.incomingAim": "远程出手预览",
   "oneswap.gui.incomingAim.tip": "玩家持续瞄准 10 刻、远程生物准备并瞄准 2 刻后预览。生物虚线只显示可能威胁本人的弹道。预计直击时整条变红。预览不触发自动防御。",
   "oneswap.gui.threatAwareness": "战斗威胁感知",
-  "oneswap.gui.threatAwareness.tip": "黄弧表示瞄准，红弧表示攻击。玩家持续拉弓瞄准 0.5 秒后，黄框或红框内显示同色叹号。瞄准结束立即撤下叹号，威胁框可隔墙保留 10 秒。生物蓄力从下向上填充，进度不明时显示叹号。"
+  "oneswap.gui.threatAwareness.tip": "黄弧表示瞄准，出手时切红。红色预警直击，琥珀色预警波及。橙色表示预计射偏或被挡，暗红色表示预测依据不足。实弹预计抵达前 16 刻开始向外推进，最后 5 刻外弧亮满。玩家拉弓瞄准 0.5 秒后框内显示叹号，瞄准结束后威胁框可隔墙保留 10 秒。生物框内显示蓄力或叹号。"
 }

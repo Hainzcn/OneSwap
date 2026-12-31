@@ -126,18 +126,22 @@ final class ForecastHud {
     }
 
     void warnings() {
+        int rank = 0;
         for (var p : sample.projectiles()) {
             if (!p.warn()) continue;
             var source = bearing(p.position());
-            if (source != null) warning(p.shot(), source, AimStyle.danger(p.shot().risk()));
+            if (source != null && sample.arcs().warning(source.edge(), p.shot().uuid())) {
+                warning(p.shot(), source, AimStyle.danger(p.shot().risk()), rank++);
+            }
         }
     }
 
-    private void warning(ProjectileForecast.Prediction p, AimProjection source, int tint) {
-        int length = (int) Math.clamp(11 - p.time() / 2, 4, 11);
+    private void warning(ProjectileForecast.Prediction p, AimProjection source, int tint, int rank) {
+        double remaining = p.time() - sample.progress();
+        int length = (int) Math.clamp(11 - remaining / 2, 4, 11);
         if (!source.edge()) {
             int radius = 2 + length / 3;
-            layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
+            layout.add(p.uuid(), HudLayout.Layer.WARNING, rank,
                     List.of(HudLayout.Shape.square(source.x(), source.y(), 2 * radius + 2)), () -> {
                         var matrix = draw.getMatrices();
                         matrix.pushMatrix();
@@ -148,11 +152,11 @@ final class ForecastHud {
                     });
             return;
         }
-        double angle = Math.atan2(source.y() - height / 2, source.x() - width / 2);
+        double angle = view.bearing(p.direction());
         float radius = Math.min(width, height) * 0.32f;
         float x = width / 2f + radius * (float) Math.cos(angle);
         float y = height / 2f + radius * (float) Math.sin(angle);
-        layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
+        layout.add(p.uuid(), HudLayout.Layer.WARNING, rank,
                 List.of(HudLayout.Shape.square(x, y, 22)), () -> {
                     var matrix = draw.getMatrices();
                     matrix.pushMatrix();

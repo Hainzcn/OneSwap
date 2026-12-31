@@ -1,0 +1,246 @@
+package com.oneswap.gui;
+
+import com.oneswap.core.ThreatAwareness.Burst;
+import com.oneswap.core.ThreatAwareness.Cue;
+import com.oneswap.core.ThreatAwareness.Flight;
+import com.oneswap.core.ThreatAwareness.Phase;
+import com.oneswap.gui.ThreatArcs.Arc;
+import com.oneswap.gui.ThreatArcs.Plan;
+import com.oneswap.gui.ThreatArcs.Priority;
+import com.oneswap.gui.ThreatArcs.Wave;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.ToDoubleFunction;
+
+import static com.oneswap.gui.ThreatArcs.*;
+
+/** 毫秒时钟只驱动出手与消退。推进始终使用本次首碰的剩余刻数。 */
+final class ThreatMotion {
+    private record Aim(int id, Vec3d direction) {}
+    private record Kick(UUID leader, int tick, long start, Vec3d anchor, double initial) {
+        double amount(long now) {
+            long age = now - start;
+            if (age < 32) return 1 - (1 - initial) * Math.pow(1 - age / 32.0, 3);
+            return 1 - smooth((age - 32) / 72.0);
+        }
+    }
+
+    private final Map<UUID, Aim> aims = new HashMap<>();
+    private final Map<UUID, Kick> volleys = new HashMap<>();
+    private final Map<UUID, Track> tracks = new HashMap<>();
+    private Plan last = Plan.EMPTY;
+    private long session = -1;
+    private long pausedAt = -1;
+    private long paused;
+
+    void reset() {
+        last = Plan.EMPTY;
+        tracks.clear();
+        aims.clear();
+        volleys.clear();
+        pausedAt = -1;
+        paused = 0;
+    }
+
+    void pause(long now) {
+        if (pausedAt < 0) pausedAt = now;
+    }
+
+    private long resume(long now) {
+        if (pausedAt >= 0) paused += now - pausedAt;
+        pausedAt = -1;
+        return now - paused;
+    }
+
+    static double smooth(double value) {
+        double u = Math.clamp(value, 0, 1);
+        return u * u * (3 - 2 * u);
+    }
+
+    static double progress(double remaining) {
+        return Math.clamp((16 - remaining) / 11, 0, 1);
+    }
+
+    private static int tint(Phase phase) {
+        return switch (phase) {
+            case MISS -> ORANGE;
+            case BLAST -> AMBER;
+            default -> RED;
+        };
+    }
+
+    private static int blend(int from, int to, double t) {
+        int result = 0;
+        for (int bit = 0; bit <= 16; bit += 8) {
+            int a = from >> bit & 255, b = to >> bit & 255;
+            result |= (int) Math.round(a + (b - a) * t) << bit;
+        }
+        return result;
+    }
+
+    static double turn(double start, double end, double t) {
+        return delta(start + delta(end - start) * t);
+    }
+
+    private Kick kick(Burst burst, UUID leader, long now, Vec3d observer) {
+        var aim = aims.get(burst.shooter());
+        var anchor = burst.anchor() == null ? null : aim != null && aim.id == burst.shooterId()
+                ? aim.direction : burst.anchor().subtract(observer);
+        double initial = 0;
+        for (var previous : tracks.values()) {
+            if (previous.kick != null && previous.shooter.equals(burst.shooter())) {
+                initial = Math.max(initial, previous.kick.amount(now));
+            }
+        }
+        return new Kick(leader, burst.tick(), now, anchor, initial);
+    }
+
+    private static final class Track {
+        final int id;
+        final UUID shooter;
+        final Kick kick;
+        Phase phase;
+        long entered;
+        long change;
+        int from;
+        Wave visible;
+        Wave residue;
+        Vec3d direction;
+        Vec3d before;
+        Vec3d settled;
+        int tick;
+
+        Track(Flight flight, Kick kick, long now) {
+            id = flight.id();
+            shooter = flight.burst() == null ? null : flight.burst().shooter();
+            this.kick = kick;
+            phase = flight.phase();
+            entered = now;
+            change = kick == null ? now - 36 : kick.start + 32;
+            from = kick == null ? tint(phase) : RED;
+            direction = before = flight.direction();
+            tick = flight.sampled();
+        }
+
+        int current(long now) {
+            return blend(from, tint(phase), smooth((now - change) / 36.0));
+        }
+
+        void update(Flight shot, long now) {
+            if (phase != shot.phase()) {
+                residue = phase.danger() ? visible : null;
+                if (residue != null) before = direction = settled;
+                from = current(now);
+                phase = shot.phase();
+                entered = now;
+                change = kick == null ? now : Math.max(now, kick.start + 32);
+            }
+            if (tick != shot.sampled() && phase != Phase.RESOLVED && !(phase == Phase.MISS && now - entered < 80)) {
+                before = tick + 1 == shot.sampled() ? direction : shot.direction();
+                direction = shot.direction();
+                tick = shot.sampled();
+            }
+        }
+
+        Wave wave(double p, long age) {
+            if (phase.danger()) return p == 0 ? null
+                    : new Wave(tint(phase), p, 1, 0.95 * smooth((p - 0.5) * 2), true);
+            if (residue == null) return null;
+            if (phase == Phase.MISS && age < 80)
+                return new Wave(residue.rgb(), residue.progress(), 1 - smooth(age / 80.0), 0, false);
+            if (phase == Phase.RESOLVED && residue.outer() > 0 && age < 100)
+                return new Wave(residue.rgb(), 0, 0, residue.outer() * (1 - smooth(age / 100.0)), false);
+            return null;
+        }
+
+        Arc sample(Flight shot, ToDoubleFunction<Vec3d> bearing, float partial, long now) {
+            update(shot, now);
+            long age = now - entered;
+            double remaining = shot.time() - partial;
+            double p = phase.danger() ? progress(remaining) : 0;
+            Wave wave = wave(p, age);
+            long elapsed = kick == null ? Long.MAX_VALUE : now - kick.start;
+            double amount = kick == null ? 0 : kick.amount(now);
+            double angle = bearing.applyAsDouble(direction);
+            if (remaining > 5 && phase != Phase.RESOLVED && !(phase == Phase.MISS && residue != null && age < 80)) {
+                angle = turn(bearing.applyAsDouble(before), angle, partial);
+                if (elapsed < 104 && kick.anchor != null) {
+                    angle = turn(bearing.applyAsDouble(kick.anchor), angle, smooth((elapsed - 32) / 72.0));
+                }
+            }
+            if (phase.danger()) {
+                double offset = delta(angle - bearing.applyAsDouble(direction));
+                settled = direction.rotateY((float) -offset);
+            }
+            double opacity = phase == Phase.UNKNOWN ? 0.55 : 0.9;
+            if (elapsed < 104) opacity = 1 - (1 - opacity) * smooth((elapsed - 32) / 72.0);
+            if (!phase.danger()) opacity *= 1 - smooth((age - 120) / 140.0);
+            if (phase == Phase.RESOLVED) opacity = 0;
+            if (opacity <= 0 && wave == null) return null;
+            Priority rank = !phase.danger() ? Priority.FEEDBACK : p == 0 ? Priority.SOLE_DANGER
+                    : elapsed < 104 ? Priority.RELEASE : Priority.FLIGHT;
+            return new Arc(shot.uuid(), angle, rank, phase.danger() ? remaining : Double.POSITIVE_INFINITY,
+                    phase == Phase.DIRECT, color(current(now), opacity), amount, wave);
+        }
+    }
+
+    Plan sample(long world, int tick, float partial, long millis, ToDoubleFunction<Vec3d> bearing,
+                Vec3d observer, List<Cue> sources, List<Flight> flights) {
+        if (session != world) {
+            reset();
+            session = world;
+        }
+        long now = resume(millis);
+        volleys.values().removeIf(k -> tick - k.tick > 2);
+        if (sources.isEmpty() && flights.isEmpty() && tracks.isEmpty() && aims.isEmpty()) {
+            return last = Plan.EMPTY;
+        }
+        var choices = new ArrayList<Arc>(sources.size() + flights.size());
+        var live = new HashSet<UUID>();
+        for (var flight : flights) {
+            var track = tracks.get(flight.uuid());
+            if (track != null && track.id == flight.id()) live.add(flight.uuid());
+        }
+        tracks.keySet().retainAll(live);
+        var ordered = flights.stream().sorted(Comparator.comparingDouble(Flight::time)
+                .thenComparing(f -> f.phase() != Phase.DIRECT).thenComparing(Flight::uuid)).toList();
+        for (var shot : ordered) {
+            var track = tracks.get(shot.uuid());
+            if (track == null) {
+                var burst = shot.burst();
+                Kick kick = null;
+                if (burst != null && tick >= burst.tick() && tick - burst.tick() <= 2 && shot.phase() != Phase.RESOLVED) {
+                    var round = volleys.computeIfAbsent(burst.volley(), key -> kick(burst, shot.uuid(), now, observer));
+                    if (round.leader.equals(shot.uuid())) kick = round;
+                }
+                track = new Track(shot, kick, now);
+                tracks.put(shot.uuid(), track);
+            }
+            var arc = track.sample(shot, bearing, partial, now);
+            if (arc != null) choices.add(arc);
+        }
+        aims.clear();
+        for (var cue : sources) {
+            var direction = cue.position(tick, partial).subtract(observer);
+            double red = cue.attackStrength(tick + (double) partial);
+            double yellow = cue.aimStrength(tick + (double) partial);
+            if (red == 0 && yellow == 0) continue;
+            if (yellow > 0) aims.put(cue.uuid(), new Aim(cue.id(), direction));
+            boolean attack = red == 1 || red > 0 && yellow == 0;
+            Priority rank = red == 1 ? Priority.RELEASE : cue.aimed() == tick ? Priority.AIM : Priority.FADE;
+            choices.add(new Arc(cue.uuid(), bearing.applyAsDouble(direction), rank, Double.POSITIVE_INFINITY,
+                    false, color(attack ? RED : YELLOW, 0.9 * (attack ? red : yellow)), 0, null));
+        }
+        last = prioritize(choices, last);
+        for (var track : tracks.values()) track.visible = null;
+        for (var arc : last.waves()) if (arc.danger()) tracks.get(arc.id()).visible = arc.wave();
+        return last;
+    }
+}

@@ -21,7 +21,8 @@ final class ShotHistory {
     private static final Cone ENTER = Cone.of(10, 2);
     private static final Cone EXIT = Cone.of(12, 2.4);
     private final Map<UUID, Focus> focuses = new HashMap<>();
-    private final Map<Key, Release> fired = new HashMap<>();
+    private final Map<Key, Volley> fired = new HashMap<>();
+    private final Map<UUID, Release> observed = new HashMap<>();
     private final Map<Key, Aim> aimed = new HashMap<>();
 
     record Key(UUID uuid, int id, Kind kind, boolean player) {
@@ -34,7 +35,8 @@ final class ShotHistory {
         }
     }
 
-    private record Release(UUID projectile, int tick) {}
+    record Release(Key owner, UUID volley, int tick, boolean matched) {}
+    private record Volley(UUID first, int tick, Aim aim) {}
     private record Aim(Vec3d muzzle, Vec3d direction, int tick) {}
 
     private record Focus(Key key, RangedShot.Held held, boolean loaded, int since, int tick, int shots, int lastShot) {
@@ -104,6 +106,7 @@ final class ShotHistory {
             return false;
         }
         if (!sense) aimed.clear();
+        observed.values().removeIf(r -> tick - r.tick > 3);
         focuses.values().removeIf(f -> tick - f.tick > 1 || !present.test(f.key));
         fired.entrySet().removeIf(e -> tick - e.getValue().tick > 62 || !present.test(e.getKey()));
         aimed.entrySet().removeIf(e -> tick - e.getValue().tick > AIM_WINDOW || !present.test(e.getKey()));
@@ -119,11 +122,16 @@ final class ShotHistory {
     void clear() {
         focuses.clear();
         fired.clear();
+        observed.clear();
         aimed.clear();
     }
 
     void prepare(Key key, Vec3d muzzle, Vec3d velocity, int tick) {
         aimed.put(key, new Aim(muzzle, velocity.normalize(), tick));
+    }
+
+    Release recent(UUID projectile) {
+        return observed.get(projectile);
     }
 
     boolean ready(Key key, int tick) {
@@ -132,24 +140,27 @@ final class ShotHistory {
         return key.player ? elapsed > 2 : MobShot.nextShot(key.kind, elapsed);
     }
 
-    boolean release(Key key, UUID projectile, Vec3d origin, Vec3d velocity, int tick) {
-        var last = fired.get(key);
-        // 加载回调与刻末扫描可能分属相邻的玩家刻，同一弹体只推进一次射击轮次。
-        if (last != null && (last.tick >= tick || last.projectile.equals(projectile))) return false;
-        var focus = focuses.get(key.uuid);
-        if (focus != null && focus.key.equals(key)) {
-            if (key.continuous()) {
-                focuses.put(key.uuid, focus.release(tick));
-            } else {
-                focuses.remove(key.uuid);
+    /** 齐射共享一次动作交接。每支箭独立核对瞄准证据，加载和扫描只接收首次观测。 */
+    Release release(Key key, UUID projectile, Vec3d origin, Vec3d velocity, int tick) {
+        if (observed.containsKey(projectile)) return null;
+        var volley = fired.get(key);
+        if (volley != null && volley.tick > tick) return null;
+        if (volley == null || volley.tick < tick) {
+            var focus = focuses.get(key.uuid);
+            if (focus != null && focus.key.equals(key)) {
+                if (key.continuous()) focuses.put(key.uuid, focus.release(tick));
+                else focuses.remove(key.uuid);
             }
+            volley = new Volley(projectile, tick, aimed.remove(key));
+            fired.put(key, volley);
         }
-        fired.put(key, new Release(projectile, tick));
-        Aim aim = aimed.remove(key);
-        if (aim == null || tick < aim.tick || tick - aim.tick > AIM_WINDOW
-                || origin.squaredDistanceTo(aim.muzzle) > 4) return false;
-        // 容许生物射击的随机散度，玩家临时转向使用更窄的判定角。
+        var aim = volley.aim;
         double angle = key.player ? 4 : key.kind == Kind.SMALL_FIREBALL ? 16 : 10;
-        return aim.direction.dotProduct(velocity.normalize()) >= Math.cos(Math.toRadians(angle));
+        boolean matched = aim != null && tick >= aim.tick && tick - aim.tick <= AIM_WINDOW
+                && origin.squaredDistanceTo(aim.muzzle) <= 4
+                && aim.direction.dotProduct(velocity.normalize()) >= Math.cos(Math.toRadians(angle));
+        var release = new Release(key, volley.first, tick, matched);
+        observed.put(projectile, release);
+        return release;
     }
 }

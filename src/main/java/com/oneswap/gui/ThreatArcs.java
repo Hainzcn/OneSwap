@@ -1,102 +1,178 @@
 package com.oneswap.gui;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.oneswap.core.HudView;
-import com.oneswap.core.ThreatAwareness.Cue;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.gui.render.state.SimpleGuiElementRenderState;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.texture.TextureSetup;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
-/** 水平来向独立于目标的屏幕投影。相交的短弧只绘制一次，攻击优先。 */
+/** 内圈和推进带分别占位。所有半透明面共用扇片端点，交界处只提交一层颜色。 */
 final class ThreatArcs {
     static final double SPAN = Math.toRadians(16);
     static final int RED = 0xFF425A;
     static final int YELLOW = 0xFFD65A;
+    static final int ORANGE = 0xFF9138;
+    static final int AMBER = 0xFFB347;
 
-    record Arc(double angle, boolean attack, float strength) {
-        int color() {
-            return Math.round(230 * strength) << 24 | (attack ? RED : YELLOW);
+    enum Priority { SOLE_DANGER, RELEASE, AIM, FLIGHT, FEEDBACK, FADE }
+
+    record Wave(int rgb, double progress, double fill, double outer, boolean edge) {}
+
+    record Arc(UUID id, double angle, Priority priority, double time, boolean direct, int color, double kick, Wave wave) {
+        boolean danger() { return Double.isFinite(time); }
+        double span() { return SPAN * (1 + kick * 0.15); }
+    }
+
+    record Plan(List<Arc> inner, List<Arc> waves, Set<UUID> covered) {
+        static final Plan EMPTY = new Plan(List.of(), List.of(), Set.of());
+
+        AimProjection arrow(AimProjection point, int width, int height) {
+            if (waves.isEmpty()) return point;
+            int cx = width / 2, cy = height / 2;
+            double dx = point.x() - cx, dy = point.y() - cy;
+            double radius = Math.hypot(dx, dy), side = Math.min(width, height);
+            double minimum = Math.min(side / 2 - 9, side * 0.28 + 11);
+            if (radius >= minimum || radius == 0) return point;
+            return new AimProjection((float) (cx + dx * minimum / radius), (float) (cy + dy * minimum / radius), true);
         }
+
+        boolean warning(boolean edge, UUID id) { return !edge || !covered.contains(id); }
     }
 
     private ThreatArcs() {}
 
-    static List<Arc> select(List<Cue> cues, HudView view, Vec3d observer, int tick, float progress) {
-        var choices = new ArrayList<Arc>(cues.size());
-        for (var cue : cues) {
-            float red = cue.attackStrength(tick + (double) progress);
-            float strength = Math.max(red, cue.aimStrength(tick + (double) progress));
-            double angle = view.bearing(cue.position(tick, progress).subtract(observer));
-            if (strength > 0) choices.add(new Arc(angle, red > 0, strength));
-        }
-        return prioritize(choices);
+    static int color(int rgb, double opacity) {
+        return (int) Math.round(255 * Math.clamp(opacity, 0, 1)) << 24 | rgb & 0xffffff;
     }
 
-    static List<Arc> prioritize(List<Arc> choices) {
-        choices.sort(Comparator.comparing(Arc::attack).thenComparing(Arc::strength).reversed()
-                .thenComparingDouble(Arc::angle));
+    static double delta(double angle) {
+        return Math.IEEEremainder(angle, 2 * Math.PI);
+    }
+
+    private static List<Arc> select(List<Arc> ordered) {
         var selected = new ArrayList<Arc>();
-        for (var arc : choices) {
-            boolean overlap = false;
-            for (var prior : selected) {
-                if (Math.abs(Math.IEEEremainder(arc.angle - prior.angle, 2 * Math.PI)) < SPAN) {
-                    overlap = true;
-                    break;
-                }
-            }
-            if (!overlap) selected.add(arc);
+        for (var arc : ordered) {
+            if (selected.stream().noneMatch(a -> Math.abs(delta(a.angle - arc.angle)) < SPAN)) selected.add(arc);
         }
-        return selected;
+        return List.copyOf(selected);
     }
 
-    static void draw(DrawContext draw, CombatFrame frame, HudView view, Vec3d observer) {
-        var scene = frame.scene();
-        if (scene.threats().isEmpty()) return;
+    static Plan prioritize(List<Arc> choices, Plan old) {
+        if (choices.isEmpty()) return Plan.EMPTY;
+        var danger = Comparator.comparingDouble(Arc::time).thenComparing(a -> !a.direct);
+        var inner = select(choices.stream().filter(a -> a.color >>> 24 != 0)
+                .sorted(Comparator.comparing(Arc::priority).thenComparing(danger)
+                        .thenComparing(a -> old.inner.stream().noneMatch(b -> b.id.equals(a.id)))
+                        .thenComparing(Arc::id)).toList());
+        var waves = select(choices.stream().filter(a -> a.wave != null)
+                .sorted(danger.thenComparing(a -> old.waves.stream().noneMatch(b -> b.id.equals(a.id)))
+                        .thenComparing(Arc::id)).toList());
+        var covered = choices.stream().filter(Arc::danger).filter(a ->
+                matches(inner, a) || matches(waves, a)).map(Arc::id).collect(Collectors.toUnmodifiableSet());
+        return new Plan(inner, waves, covered);
+    }
+
+    private static boolean matches(List<Arc> selected, Arc candidate) {
+        return selected.stream().anyMatch(a -> a.danger() && Math.abs(delta(a.angle - candidate.angle)) < SPAN);
+    }
+
+    static void draw(DrawContext draw, Plan plan) {
+        if (plan == Plan.EMPTY) return;
         int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
         int side = Math.min(width, height);
         if (side < 64) return;
-        var arcs = select(scene.threats(), view, observer, scene.tick(), frame.progress());
-        if (arcs.isEmpty()) return;
-        float radius = side * 0.23f;
-        int bound = (int) Math.ceil(radius + 2);
+        int bound = (int) Math.ceil(side * 0.28 + 2);
         var pose = new Matrix3x2f(draw.getMatrices()).translate(width / 2, height / 2);
         var bounds = new ScreenRect(-bound, -bound, 2 * bound, 2 * bound).transformEachVertex(pose);
-        draw.state.addSimpleElement(new Band(arcs, pose, radius, Math.clamp(side / 140f, 2, 3), bounds));
+        draw.state.addSimpleElement(new Band(plan, pose, side, bounds));
     }
 
-    record Band(List<Arc> arcs, Matrix3x2fc pose, float radius, float thickness,
-                ScreenRect bounds) implements SimpleGuiElementRenderState {
+    @FunctionalInterface
+    interface Strip {
+        void draw(double a, double b, double inside, double outside, int fromColor, int toColor);
+    }
+
+    private static void cuts(TreeSet<Double> cuts, double angle, double span) {
+        for (int i = -6; i <= 6; i++) cuts.add(delta(angle + SPAN * i / 12));
+        if (span > SPAN) {
+            cuts.add(delta(angle - span / 2));
+            cuts.add(delta(angle + span / 2));
+        }
+    }
+
+    private static Arc covering(List<Arc> arcs, double angle, boolean inner) {
+        Arc best = null;
+        double closest = Double.MAX_VALUE;
+        for (var arc : arcs) {
+            double d = Math.abs(delta(angle - arc.angle));
+            if (d < (inner ? arc.span() : SPAN) / 2 && d < closest) {
+                best = arc;
+                closest = d;
+            }
+        }
+        return best;
+    }
+
+    static void mesh(Plan plan, int side, Strip strip) {
+        double radius = side * 0.23, outer = side * 0.28;
+        double width = Math.clamp(side / 140.0, 2, 3);
+        var cuts = new TreeSet<Double>();
+        for (var arc : plan.inner) cuts(cuts, arc.angle, arc.span());
+        for (var arc : plan.waves) cuts(cuts, arc.angle, SPAN);
+        if (cuts.isEmpty()) return;
+        double a = cuts.last() - 2 * Math.PI;
+        for (double b : cuts) {
+            double mid = (a + b) * 0.5;
+            var inner = covering(plan.inner, mid, true);
+            double half = width * (inner == null ? 1 : 1 + 0.5 * inner.kick) / 2;
+            if (inner != null) strip.draw(a, b, radius - half, radius + half, inner.color, inner.color);
+            var radial = covering(plan.waves, mid, false);
+            if (radial != null) {
+                var wave = radial.wave;
+                double start = radius + half, end = outer - width / 2;
+                double edge = start + (end - start) * wave.progress;
+                double front = wave.edge && wave.progress < 1 ? Math.max(start, edge - 1) : edge;
+                if (wave.fill > 0 && front > start) strip.draw(a, b, start, front,
+                        color(wave.rgb, wave.fill * 0.5), color(wave.rgb, wave.fill * 0.3));
+                if (front < edge) {
+                    int tint = color(wave.rgb, 0.3 + 0.4 * Math.min(1, end - edge));
+                    strip.draw(a, b, front, edge, tint, tint);
+                }
+                if (wave.outer > 0) {
+                    int tint = color(wave.rgb, wave.outer);
+                    strip.draw(a, b, end, outer + width / 2, tint, tint);
+                }
+            }
+            a = b;
+        }
+    }
+
+    record Band(Plan plan, Matrix3x2fc pose, int side, ScreenRect bounds) implements SimpleGuiElementRenderState {
         public RenderPipeline pipeline() { return RenderPipelines.GUI; }
         public TextureSetup textureSetup() { return TextureSetup.empty(); }
         public ScreenRect scissorArea() { return null; }
 
         public void setupVertices(VertexConsumer vertices) {
-            float inside = radius - thickness / 2, outside = radius + thickness / 2;
-            for (var arc : arcs) {
-                int color = arc.color();
-                double start = arc.angle - SPAN / 2;
-                float x = (float) Math.cos(start), y = (float) Math.sin(start);
-                for (int i = 1; i <= 12; i++) {
-                    double a = start + SPAN * i / 12;
-                    float u = (float) Math.cos(a), v = (float) Math.sin(a);
-                    vertices.vertex(pose, x * inside, y * inside).color(color);
-                    vertices.vertex(pose, u * inside, v * inside).color(color);
-                    vertices.vertex(pose, u * outside, v * outside).color(color);
-                    vertices.vertex(pose, x * outside, y * outside).color(color);
-                    x = u;
-                    y = v;
-                }
-            }
+            mesh(plan, side, (a, b, inside, outside, from, to) -> {
+                float x = (float) Math.cos(a), y = (float) Math.sin(a);
+                float u = (float) Math.cos(b), v = (float) Math.sin(b);
+                vertices.vertex(pose, x * (float) inside, y * (float) inside).color(from);
+                vertices.vertex(pose, u * (float) inside, v * (float) inside).color(from);
+                vertices.vertex(pose, u * (float) outside, v * (float) outside).color(to);
+                vertices.vertex(pose, x * (float) outside, y * (float) outside).color(to);
+            });
         }
     }
 }

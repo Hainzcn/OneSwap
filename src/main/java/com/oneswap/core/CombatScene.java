@@ -22,7 +22,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
                           Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, IncomingAim> aims,
-                          AirLanding landing, List<ThreatAwareness.Cue> threats) {
+                          AirLanding landing, List<ThreatAwareness.Cue> threats, List<ThreatAwareness.Flight> flights) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public enum Glyph { NONE, ALERT, CROSS, CUTOUT }
@@ -116,7 +116,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
                 paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), landing,
-                ThreatAwareness.INSTANCE.snapshot(mc.player.age));
+                ThreatAwareness.INSTANCE.snapshot(mc.player.age), ThreatAwareness.INSTANCE.flights(mc.player.age));
     }
 
     static int identity(TargetScan.Kind kind, boolean red, boolean locked) {

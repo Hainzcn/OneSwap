@@ -2,47 +2,242 @@ package com.oneswap.gui;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
-import com.oneswap.gui.ThreatArcs.Arc;
+import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.ThreatAwareness.Burst;
+import com.oneswap.core.ThreatAwareness.Charge;
+import com.oneswap.core.ThreatAwareness.Cue;
+import com.oneswap.core.ThreatAwareness.Flight;
+import com.oneswap.core.ThreatAwareness.Phase;
 import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.BufferAllocator;
+import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3x2f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
+import static com.oneswap.gui.ThreatArcs.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThreatArcsTest {
+    static final UUID SHOOTER = new UUID(10, 1);
+    static final Vec3d FRONT = new Vec3d(0, 0, -1);
+    static final Burst SHOT = new Burst(new UUID(2, 20), SHOOTER, 5, 20, FRONT);
+
+    static Cue aim(int tick, Vec3d direction) {
+        return new Cue(SHOOTER, 5, direction, direction, true, tick, -100, -100, -100, Charge.UNKNOWN);
+    }
+
+    static Flight shot(int id, Burst burst, Phase phase, double t, Vec3d direction) {
+        return new Flight(new UUID(7, id), id, Kind.ARROW, burst, direction, phase, t, 20);
+    }
+
+    static Plan frame(ThreatMotion motion, long now, Flight... shots) {
+        return frame(motion, now, List.of(), shots);
+    }
+
+    static Plan frame(ThreatMotion motion, long now, List<Cue> cues, Flight... shots) {
+        return motion.sample(1, 20, 0, now, d -> Math.atan2(d.z, d.x), Vec3d.ZERO, cues, List.of(shots));
+    }
+
     @Test
-    void attacksWinAcrossTheAngleSeamAndSeparateDirectionsSurvive() {
-        var yellow = new Arc(Math.PI - 0.03, false, 1);
-        var red = new Arc(-Math.PI + 0.02, true, 0.5f);
-        var other = new Arc(0, false, 1);
-        var dimmer = new Arc(-Math.PI + 0.05, true, 0.1f);
-        for (var list : List.of(List.of(yellow, other, red, dimmer), List.of(dimmer, red, other, yellow))) {
-            var result = ThreatArcs.prioritize(new ArrayList<>(list));
-            assertEquals(List.of(red, other), result);
-            assertEquals(0x73FF425A, result.getFirst().color());
-            assertEquals(0xE6FFD65A, result.getLast().color());
-        }
-        var dense = new ArrayList<Arc>();
-        for (int i = 0; i < 360; i++) dense.add(new Arc(Math.toRadians(i), i % 90 == 0, 1));
-        var selected = ThreatArcs.prioritize(dense);
-        assertEquals(4, selected.stream().filter(Arc::attack).count());
-        for (var a : selected) for (var b : selected) {
-            if (a != b) assertTrue(Math.abs(Math.IEEEremainder(a.angle() - b.angle(), Math.PI * 2)) >= ThreatArcs.SPAN);
+    void singleReplacementAtEveryFrameRateAndAfterAStall() {
+        for (var fps : List.of(30, 60, 144, 5)) {
+            var motion = new ThreatMotion();
+            assertEquals(0xE6FFD65A, frame(motion, 0, List.of(aim(20, FRONT))).inner().getFirst().color());
+            var arrow = shot(8, SHOT, Phase.DIRECT, 12, FRONT);
+            double previous = 0;
+            boolean shrinking = false;
+            for (int i = 0; i <= fps; i++) {
+                long t = Math.round(i * 1000.0 / fps);
+                var plan = frame(motion, t, arrow);
+                assertEquals(1, plan.inner().size());
+                var arc = plan.inner().getFirst();
+                assertEquals(RED, arc.color() & 0xffffff);
+                assertEquals(-Math.PI / 2, arc.angle(), 1e-7);
+                if (i == 0) assertEquals(0xFFFF425A, arc.color());
+                if (arc.kick() < previous) shrinking = true;
+                if (shrinking) assertTrue(arc.kick() <= previous);
+                if (t >= 104) assertEquals(0, arc.kick());
+                previous = arc.kick();
+            }
         }
     }
 
     @Test
-    void arcIsOneContinuousTranslucentStripWithoutOutline() {
-        var arc = new Arc(-Math.PI / 2, true, 0.75f);
-        var band = new ThreatArcs.Band(List.of(arc), new Matrix3x2f().translate(150, 100), 40, 2,
-                new ScreenRect(108, 58, 84, 84));
+    void exactPeakAndColorTimingDoNotChangeTheRealRisk() {
+        for (var phase : List.of(Phase.DIRECT, Phase.BLAST, Phase.MISS, Phase.UNKNOWN)) {
+            var motion = new ThreatMotion();
+            var arrow = shot(7, SHOT, phase, 3, FRONT);
+            long[] times = {0, 16, 32, 68, 104, 150};
+            double[] kick = {0, 0.875, 1, 0.5, 0, 0};
+            for (int i = 0; i < times.length; i++) {
+                var plan = frame(motion, times[i], arrow);
+                var arc = plan.inner().getFirst();
+                assertEquals(kick[i], arc.kick(), 1e-8);
+                assertEquals(16 * (1 + kick[i] * 0.15), Math.toDegrees(arc.span()), 1e-8);
+                int target = phase == Phase.BLAST ? AMBER : phase == Phase.MISS ? ORANGE : RED;
+                if (times[i] <= 32) assertEquals(0xFFFF425A, arc.color());
+                if (times[i] >= 68) assertEquals(target, arc.color() & 0xffffff);
+                if (times[i] == 104) assertEquals(phase == Phase.UNKNOWN ? 140 : 230, arc.color() >>> 24);
+                assertEquals(phase.danger(), !plan.waves().isEmpty());
+                if (phase.danger()) {
+                    assertEquals(target, arc.wave().rgb());
+                    assertEquals(1, arc.wave().progress());
+                    assertEquals(0.95, arc.wave().outer());
+                }
+            }
+        }
+    }
+
+    @Test
+    void remainingTicksHaveOneFractionalCorrectionAndNoIndependentTimer() {
+        var motion = new ThreatMotion();
+        for (double time : new double[]{32, 16, 14, 12, 10, 8, 6, 5, 3, 5.1, 10.5, 15.999, 16.5}) {
+            for (float partial : new float[]{0, 0.25f, 0.99f}) {
+                var arrow = shot(5, null, Phase.DIRECT, time, FRONT);
+                var plan = motion.sample(1, 20, partial, 8020, d -> 0, Vec3d.ZERO, List.of(), List.of(arrow));
+                var arc = plan.inner().getFirst();
+                assertEquals(0, arc.kick());
+                double p = Math.clamp((16 - (time - partial)) / 11, 0, 1);
+                if (p == 0) assertTrue(plan.waves().isEmpty());
+                else {
+                    assertEquals(p, arc.wave().progress(), 1e-8);
+                    double u = Math.max(0, 2 * p - 1);
+                    assertEquals(0.95 * u * u * (3 - 2 * u), arc.wave().outer(), 1e-8);
+                }
+            }
+        }
+    }
+
+    @Test
+    void dodgeRemovesOuterImmediatelyAndReentryUsesCurrentEstimateWithoutReplay() {
+        var motion = new ThreatMotion();
+        var danger = shot(1, SHOT, Phase.DIRECT, 6, FRONT);
+        var miss = shot(1, SHOT, Phase.MISS, 0, FRONT);
+        var unknown = shot(1, SHOT, Phase.UNKNOWN, 0, FRONT);
+        var old = frame(motion, 0, danger).waves().getFirst().wave();
+        assertTrue(old.outer() > 0);
+        var fade = frame(motion, 120, miss).waves().getFirst().wave();
+        assertEquals(old.progress(), fade.progress());
+        assertEquals(0, fade.outer());
+        assertFalse(fade.edge());
+        var halfway = frame(motion, 160, miss).inner().getFirst();
+        assertEquals(0.5, halfway.wave().fill());
+        assertEquals(ORANGE, halfway.color() & 0xffffff);
+        var reentry = frame(motion, 170, shot(1, SHOT, Phase.BLAST, 3, FRONT)).waves().getFirst();
+        assertEquals(0.95, reentry.wave().outer());
+        assertEquals(AMBER, reentry.wave().rgb());
+        assertEquals(0, reentry.kick());
+        assertTrue(frame(motion, 190, unknown).waves().isEmpty());
+        assertEquals(0x8CFF425A, frame(motion, 245, unknown).inner().getFirst().color());
+        assertTrue(frame(motion, 450, unknown).inner().isEmpty());
+        assertEquals(0, frame(motion, 850, danger).inner().getFirst().kick());
+        frame(motion, 900, miss);
+        assertTrue(frame(motion, 980, miss).waves().isEmpty());
+        assertEquals(230, frame(motion, 1020, miss).inner().getFirst().color() >>> 24);
+        assertEquals(115, frame(motion, 1090, miss).inner().getFirst().color() >>> 24);
+        assertTrue(frame(motion, 1160, miss).inner().isEmpty());
+    }
+
+    @Test
+    void onlyConfirmedContactFadesAnAlreadyVisibleOuterArc() {
+        for (double t : List.of(12.0, 6.0, 3.0)) {
+            var motion = new ThreatMotion();
+            var danger = shot(1, SHOT, Phase.BLAST, t, FRONT);
+            var end = shot(1, SHOT, Phase.RESOLVED, 0, FRONT);
+            var outer = frame(motion, 0, danger).waves().getFirst().wave().outer();
+            var contact = frame(motion, 10, end);
+            assertTrue(contact.inner().isEmpty());
+            assertEquals(outer > 0, !contact.waves().isEmpty());
+            if (outer > 0) {
+                var echo = frame(motion, 60, end).waves().getFirst().wave();
+                assertEquals(0, echo.fill());
+                assertEquals(outer * 0.5, echo.outer());
+                assertFalse(echo.edge());
+            }
+            assertTrue(frame(motion, 110, end).waves().isEmpty());
+            var removed = new ThreatMotion();
+            frame(removed, 0, danger);
+            assertEquals(Plan.EMPTY, frame(removed, 10));
+        }
+    }
+
+    @Test
+    void orderIsStableAcrossTheSeamAndNeverMixesWaveColors() {
+        var motion = new ThreatMotion();
+        var a = shot(1, null, Phase.BLAST, 5, new Vec3d(-1, 0, 0.03));
+        var b = shot(2, null, Phase.DIRECT, 6, new Vec3d(-1, 0, -0.03));
+        for (var volley : List.of(List.of(a, b), List.of(b, a))) {
+            var plan = frame(motion, 0, volley.toArray(Flight[]::new));
+            assertEquals(1, plan.inner().size());
+            assertEquals(a.uuid(), plan.inner().getFirst().id());
+            assertEquals(a.uuid(), plan.waves().getFirst().id());
+            assertEquals(AMBER, plan.waves().getFirst().wave().rgb());
+            assertFalse(plan.warning(true, a.uuid()));
+            assertFalse(plan.warning(true, b.uuid()));
+            assertTrue(plan.warning(false, a.uuid()));
+            assertTrue(Plan.EMPTY.warning(true, a.uuid()));
+        }
+        var tie = shot(2, null, Phase.DIRECT, 5, b.direction());
+        assertEquals(b.uuid(), frame(motion, 10, a, tie).inner().getFirst().id());
+        var later = shot(1, null, Phase.DIRECT, 5, a.direction());
+        assertEquals(b.uuid(), frame(motion, 20, later, tie).waves().getFirst().id());
+        assertEquals(a.uuid(), frame(new ThreatMotion(), 0, tie, later).waves().getFirst().id());
+        assertEquals(Math.PI, Math.abs(ThreatMotion.turn(Math.PI - 0.03, -Math.PI + 0.03, 0.5)), 1e-8);
+    }
+
+    @Test
+    void volleyKicksOnceAndNewAimSharesTheOldBandOnlyIfExpanded() {
+        var motion = new ThreatMotion();
+        var a = shot(1, SHOT, Phase.DIRECT, 8, FRONT);
+        var b = shot(2, SHOT, Phase.BLAST, 9, new Vec3d(1, 0, 0));
+        frame(motion, 0, a, b);
+        var peak = frame(motion, 32, b, a);
+        assertEquals(1, peak.inner().stream().filter(arc -> arc.kick() > 0).count());
+        var aim = List.of(aim(20, FRONT));
+        var next = frame(motion, 120, aim, a);
+        assertEquals(SHOOTER, next.inner().getFirst().id());
+        assertEquals(a.uuid(), next.waves().getFirst().id());
+        var far = frame(motion, 140, aim, shot(1, SHOT, Phase.DIRECT, 17, FRONT));
+        assertEquals(a.uuid(), far.inner().getFirst().id());
+        assertTrue(far.waves().isEmpty());
+        var newShot = new Burst(new UUID(0, 3), SHOOTER, 5, 20, FRONT);
+        var c = shot(3, newShot, Phase.DIRECT, 14, FRONT);
+        frame(motion, 160, c, a);
+        var repeat = frame(motion, 192, a, c);
+        assertEquals(1, repeat.inner().getFirst().kick());
+        assertEquals(c.uuid(), repeat.inner().getFirst().id());
+        assertEquals(a.uuid(), repeat.waves().getFirst().id());
+    }
+
+    @Test
+    void handoffUsesTheLastAimAndPauseFreezesTheAbsoluteClock() {
+        var motion = new ThreatMotion();
+        var right = new Vec3d(1, 0, 0);
+        var arrow = shot(1, SHOT, Phase.DIRECT, 8, right);
+        frame(motion, 0, List.of(aim(20, FRONT)));
+        assertEquals(-Math.PI / 2, frame(motion, 10, arrow).inner().getFirst().angle());
+        motion.pause(26);
+        motion.pause(900);
+        assertEquals(0.875, frame(motion, 1026, arrow).inner().getFirst().kick());
+        assertEquals(-Math.PI / 4, frame(motion, 1078, arrow).inner().getFirst().angle(), 1e-7);
+        assertEquals(0, frame(motion, 1114, arrow).inner().getFirst().angle(), 1e-7);
+        assertEquals(0, frame(new ThreatMotion(), 10, shot(1, SHOT, Phase.DIRECT, 4, right)).inner().getFirst().angle());
+        assertEquals(Plan.EMPTY, motion.sample(2, 0, 0, 2000, d -> 0, Vec3d.ZERO, List.of(), List.of()));
+        motion.reset();
+        assertEquals(Plan.EMPTY, frame(motion, 2200));
+    }
+
+    @Test
+    void staticArcUsesOneContinuousTranslucentStripWithoutOutline() {
+        var arc = frame(new ThreatMotion(), 0, shot(1, null, Phase.DIRECT, 24, FRONT));
+        var band = new Band(arc, new Matrix3x2f().translate(150, 100), 200, new ScreenRect(92, 42, 116, 116));
         var format = VertexFormats.POSITION_COLOR;
         try (var allocator = new BufferAllocator(1024)) {
             var buffer = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, format);
@@ -53,16 +248,100 @@ class ThreatArcsTest {
                 for (int i = 0; i < 48; i++) {
                     int pos = i * format.getVertexSize() + format.getOffset(VertexFormatElement.POSITION);
                     double x = data.getFloat(pos) - 150, y = data.getFloat(pos + 4) - 100;
-                    assertEquals(i % 4 < 2 ? 39 : 41, Math.hypot(x, y), 1e-4);
-                    assertEquals(arc.angle() + ((i / 4 + (i % 4 == 1 || i % 4 == 2 ? 1 : 0)) / 12.0 - 0.5)
-                            * ThreatArcs.SPAN, Math.atan2(y, x), 1e-5);
+                    assertEquals(i % 4 < 2 ? 45 : 47, Math.hypot(x, y), 1e-4);
+                    assertEquals(-Math.PI / 2 + ((i / 4 + (i % 4 == 1 || i % 4 == 2 ? 1 : 0)) / 12.0 - 0.5)
+                            * SPAN, Math.atan2(y, x), 1e-5);
                     int c = i * format.getVertexSize() + format.getOffset(VertexFormatElement.COLOR);
                     assertEquals(0xFF, data.get(c) & 255);
                     assertEquals(0x42, data.get(c + 1) & 255);
                     assertEquals(0x5A, data.get(c + 2) & 255);
-                    assertEquals(arc.color() >>> 24, data.get(c + 3) & 255);
+                    assertEquals(230, data.get(c + 3) & 255);
                 }
             }
         }
+    }
+
+    @Test
+    void fullBandSharesEdgesAndLeavesRoomForLockedTargetsAtEveryScale() {
+        var motion = new ThreatMotion();
+        var shot = shot(7, SHOT, Phase.BLAST, 3, FRONT);
+        frame(motion, 0, shot);
+        var peak = frame(motion, 32, shot);
+        for (int side : List.of(180, 240, 270, 360, 540, 1080)) {
+            double width = Math.clamp(side / 140.0, 2, 3);
+            var slices = new ArrayList<double[]>();
+            mesh(peak, side, (a, b, x, y, c, d) -> {
+                assertTrue(y > x);
+                if (a < -Math.PI / 2 && b >= -Math.PI / 2) slices.add(new double[]{x, y});
+            });
+            assertEquals(3, slices.size());
+            assertEquals(width * 1.5, slices.getFirst()[1] - slices.getFirst()[0], 1e-6);
+            assertEquals(slices.getFirst()[1], slices.get(1)[0]);
+            assertEquals(slices.get(1)[1], slices.getLast()[0]);
+            assertEquals(side * 0.28 + width / 2, slices.getLast()[1], 1e-6);
+            var arrow = peak.arrow(AimProjection.place(0, 1, true, 2 * side, side), 2 * side, side);
+            assertTrue(arrow.y() - side / 2.0 - 8.5 > slices.getLast()[1]);
+        }
+    }
+    @Test
+    void rapidFireStartsAtTheExistingSizeAndPriorityIgnoresAnimatedSpan() {
+        var motion = new ThreatMotion();
+        var first = shot(1, SHOT, Phase.DIRECT, 8, FRONT);
+        frame(motion, 0, first);
+        var next = new Burst(new UUID(20, 22), SHOOTER, 5, 20, FRONT);
+        var second = shot(2, next, Phase.DIRECT, 7, FRONT);
+        assertEquals(0.875, frame(motion, 16, first, second).inner().getFirst().kick());
+        var peak = frame(motion, 48, first, second);
+        assertEquals(1, peak.inner().getFirst().kick());
+        assertEquals(second.uuid(), peak.waves().getFirst().id());
+        var adjacent = shot(3, null, Phase.DIRECT, 8, FRONT.rotateY((float) Math.toRadians(16.1)));
+        var pair = frame(motion, 48, second, adjacent);
+        assertEquals(2, pair.inner().size());
+        assertEquals(2, pair.waves().size());
+        var intervals = new java.util.HashMap<Double, Double>();
+        mesh(pair, 400, (a, b, x, y, c, d) -> {
+            assertTrue(x >= intervals.getOrDefault(a, 0.0));
+            intervals.put(a, y);
+        });
+    }
+
+    @Test
+    void trackedThreatSurvivesTheOldAttackLifetimeAndChangingCamera() {
+        var motion = new ThreatMotion();
+        for (int t = 0; t <= 35; t++) {
+            var shot = new Flight(new UUID(70, 1), 1, Kind.FIREBALL, null, FRONT, Phase.BLAST, 40 - t, t);
+            double yaw = Math.toRadians(170 + t);
+            var frame = motion.sample(5, t, 0.5f, 50L * t, d -> delta(Math.atan2(d.z, d.x) + yaw),
+                    Vec3d.ZERO, List.of(), List.of(shot));
+            var arc = frame.inner().getFirst();
+            assertEquals(delta(yaw - Math.PI / 2), arc.angle(), 1e-7);
+            assertEquals(0, arc.kick());
+            assertEquals(t >= 24, !frame.waves().isEmpty());
+        }
+    }
+
+    @Test
+    void unrelatedAimAndWeakFeedbackNeverReplaceAnUnexpandedDanger() {
+        var motion = new ThreatMotion();
+        var far = shot(2, null, Phase.DIRECT, 24, FRONT);
+        var miss = shot(1, SHOT, Phase.MISS, 0, FRONT);
+        var aim = List.of(aim(20, FRONT));
+        assertEquals(far.uuid(), frame(motion, 0, aim, miss, far).inner().getFirst().id());
+        assertEquals(SHOOTER, frame(motion, 32, aim, miss).inner().getFirst().id());
+        var fading = List.of(aim(16, FRONT));
+        var cancel = frame(motion, 50, fading).inner().getFirst();
+        assertEquals(YELLOW, cancel.color() & 0xffffff);
+        assertTrue((cancel.color() >>> 24) < 230);
+        assertEquals(0, cancel.kick());
+    }
+    @Test
+    void longDisplayGapWithinOneVolleyCannotCreateASecondKick() {
+        var motion = new ThreatMotion();
+        frame(motion, 0, shot(1, SHOT, Phase.DIRECT, 8, FRONT));
+        assertEquals(Plan.EMPTY, frame(motion, 500));
+        assertEquals(Plan.EMPTY, frame(motion, 600));
+        var second = shot(2, SHOT, Phase.DIRECT, 7, FRONT);
+        frame(motion, 700, second);
+        assertEquals(0, frame(motion, 732, second).inner().getFirst().kick());
     }
 }

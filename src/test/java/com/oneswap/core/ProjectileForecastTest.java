@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ProjectileForecast.*;
+import com.oneswap.core.ThreatAwareness.Phase;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -295,5 +296,180 @@ class ProjectileForecastTest {
         cfg.dangerWarning = true;
         assertTrue(ProjectileForecast.options(cfg, true).warnings());
         assertFalse(ProjectileForecast.options(cfg, false).active());
+    }
+    private static final Options SENSE = new Options(false, false, false, false, false, true);
+
+    @Test
+    void noPathIsNeededForDirectRiskInterceptionOrACompletePass() {
+        var arrow = shot(22, Kind.ARROW, Source.UNKNOWN, 0);
+        var direct = ProjectileForecast.solve(arrow, List.of(), SELF, player(0), OPEN, SENSE);
+        assertTrue(direct.path().isEmpty());
+        assertFalse(direct.credible());
+        assertEquals(Evidence.CONTACT, direct.evidence());
+        assertEquals(Risk.DIRECT, direct.risk());
+        assertEquals(ProjectileForecast.solve(arrow, List.of(), SELF, player(0), OPEN, ALL).time(), direct.time());
+        var front = new ProjectilePath.Body(OTHER, Box.of(new Vec3d(0, 1, 6), 0.6, 2, 0.6), Vec3d.ZERO, null);
+        var blocked = ProjectileForecast.solve(arrow, List.of(front), SELF, player(0), OPEN, SENSE);
+        assertEquals(Evidence.CONTACT, blocked.evidence());
+        assertFalse(blocked.threatensSelf());
+        var dodged = ProjectileForecast.solve(arrow, List.of(), SELF, player(0.65), OPEN, SENSE);
+        assertEquals(Evidence.CLEAR_PASS, dodged.evidence());
+        assertFalse(dodged.threatensSelf());
+        assertFalse(ProjectileForecast.passed(arrow.origin(), arrow.velocity(), player(0).at(0), Kind.ARROW));
+        assertTrue(ProjectileForecast.passed(new Vec3d(0, 1, -1), arrow.velocity(), player(0).at(0), Kind.ARROW));
+        assertFalse(ProjectileForecast.passed(new Vec3d(0, 1, -1), arrow.velocity(), player(0).at(0), Kind.BREEZE));
+        var unknown = ProjectileForecast.solve(arrow, List.of(), SELF, player(0),
+                wall(1, ProjectilePath.Type.UNKNOWN), SENSE);
+        assertEquals(Evidence.UNKNOWN, unknown.evidence());
+        var slow = new Launch(22, arrow.uuid(), Kind.WIND, arrow.source(), arrow.origin(),
+                new Vec3d(0, 0, -0.1), 8, Set.of(), true, arrow.body(), 0);
+        assertEquals(Evidence.UNKNOWN, ProjectileForecast.solve(slow, List.of(), SELF, player(0), OPEN, SENSE).evidence());
+    }
+
+    @Test
+    void matchedVolleyConsumesOneAimButTracksSeparateShotsThroughDodgeAndUncertainty() {
+        var history = new ShotHistory();
+        var book = new ThreatAwareness();
+        var archer = new ShotHistory.Key(OTHER, 2, Kind.ARROW, true);
+        var a = shot(12, Kind.ARROW, Source.UNKNOWN, 0);
+        var b = shot(13, Kind.ARROW, Source.UNKNOWN, 0);
+        var third = shot(14, Kind.ARROW, Source.UNKNOWN, 0);
+        book.signal(OTHER, 2, a.origin(), true, ThreatAwareness.Charge.UNKNOWN, 8);
+        history.prepare(archer, a.origin(), a.velocity(), 8);
+        var first = history.release(archer, a.uuid(), a.origin(), a.velocity(), 9);
+        assertNull(history.release(archer, a.uuid(), a.origin(), a.velocity(), 10));
+        var second = history.release(archer, b.uuid(), b.origin(), b.velocity(), 9);
+        assertTrue(first.matched() && second.matched());
+        assertEquals(first.volley(), second.volley());
+        book.observe(a, null, first, 9);
+        assertTrue(book.snapshot(9).isEmpty());
+        assertEquals(199, book.state(OTHER, 2, 9).bowTicks());
+        var blocked = ProjectileForecast.solve(b, List.of(), SELF, player(0), wall(1, ProjectilePath.Type.BLOCK), SENSE);
+        var hit = ProjectileForecast.solve(a, List.of(), SELF, player(0), OPEN, SENSE);
+        book.observe(a, hit, history.recent(a.uuid()), 9);
+        book.observe(b, blocked, second, 9);
+        book.observe(third, ProjectileForecast.solve(third, List.of(), SELF, player(0),
+                wall(1, ProjectilePath.Type.BLOCK), SENSE), null, 9);
+        var snapshot = book.flights(9);
+        assertEquals(2, snapshot.size());
+        assertEquals(1, snapshot.stream().filter(f -> f.phase() == Phase.MISS).count());
+        assertEquals(1, snapshot.stream().filter(f -> f.phase() == Phase.DIRECT).count());
+        assertThrows(UnsupportedOperationException.class, snapshot::clear);
+        history.forget(OTHER);
+        var dodge = ProjectileForecast.solve(a, List.of(), SELF, player(0.65), OPEN, SENSE);
+        book.observe(a, dodge, null, 10);
+        assertEquals(Phase.MISS, book.flights(10).getFirst().phase());
+        var unknown = ProjectileForecast.solve(a, List.of(), SELF, player(0), wall(1, ProjectilePath.Type.UNKNOWN), SENSE);
+        book.observe(a, unknown, null, 11);
+        assertEquals(Phase.UNKNOWN, book.flights(11).getFirst().phase());
+        book.observe(a, null, null, 12);
+        assertEquals(Phase.UNKNOWN, book.flights(12).getFirst().phase());
+        book.observe(a, hit, null, 16);
+        assertEquals(Phase.DIRECT, book.flights(16).getFirst().phase());
+        assertEquals(first.volley(), book.flights(16).getFirst().burst().volley());
+        assertEquals(2, snapshot.size());
+        assertFalse(book.contact(b.id(), a.uuid(), 16));
+        assertTrue(book.contact(a.id(), a.uuid(), 16));
+        book.observe(a, hit, null, 17);
+        book.unload(a.uuid(), a.id());
+        assertEquals(Phase.RESOLVED, book.flights(17).getFirst().phase());
+        assertTrue(book.flights(21).isEmpty());
+    }
+
+    @Test
+    void directAndSplashRequireNoShooterAndDoNotBorrowSomeoneElsesRelease() {
+        var book = new ThreatAwareness();
+        book.signal(OTHER, 2, new Vec3d(0, 1, 9), true, ThreatAwareness.Charge.UNKNOWN, 5);
+        var a = shot(1, Kind.WIND, Source.UNKNOWN, 1);
+        var b = shot(2, Kind.TRIDENT, Source.UNKNOWN, 0);
+        var splash = ProjectileForecast.solve(a, List.of(), SELF, player(0), wall(2, ProjectilePath.Type.BLOCK), SENSE);
+        book.observe(a, splash, null, 6);
+        var direct = ProjectileForecast.solve(b, List.of(), SELF, player(0), OPEN, SENSE);
+        book.observe(b, direct, null, 6);
+        assertEquals(1, book.snapshot(6).size());
+        assertEquals(2, book.flights(6).size());
+        assertTrue(book.flights(6).stream().allMatch(f -> f.burst() == null));
+        assertEquals(1, book.flights(6).stream().filter(f -> f.phase() == Phase.BLAST).count());
+        assertFalse(book.block(6));
+        book.unload(a.uuid(), a.id());
+        assertFalse(book.tracking(a.uuid(), a.id()));
+        assertTrue(book.block(8));
+        assertEquals(Phase.RESOLVED, book.flights(8).getFirst().phase());
+        assertFalse(book.block(8));
+        var reuse = new Launch(b.id(), new UUID(3, 3), Kind.TRIDENT, Source.UNKNOWN, b.origin(),
+                b.velocity(), 8, Set.of(), true, b.body(), 0);
+        var live = ProjectileForecast.solve(reuse, List.of(), SELF, player(0), OPEN, SENSE);
+        book.observe(reuse, live, null, 9);
+        assertTrue(book.tracking(reuse.uuid(), reuse.id()));
+        assertFalse(book.contact(a.id(), reuse.uuid(), 9));
+        book.unload(reuse.uuid(), reuse.id());
+        assertFalse(book.tracking(reuse.uuid(), reuse.id()));
+    }
+
+    @Test
+    void ambiguousBlockOrUnreliableMotionCannotManufactureASafePass() {
+        var book = new ThreatAwareness();
+        for (int id : List.of(1, 2)) {
+            var arrow = shot(id, Kind.ARROW, Source.HOSTILE, 0);
+            var direct = ProjectileForecast.solve(arrow, List.of(), SELF, player(0), OPEN, SENSE);
+            book.observe(arrow, direct, null, 1);
+            var uncertain = new PlayerPath(player(0).at(0), (v, tick) -> new Vec3d(0.1, 0, 0), new PlayerPath.Terrain() {
+                public Vec3d adjust(Box body, Vec3d step) { return step; }
+                public boolean known(Box body) { return false; }
+            });
+            var clipped = ProjectileForecast.solve(arrow, List.of(), SELF, uncertain, wall(3, ProjectilePath.Type.BLOCK), SENSE);
+            assertEquals(Evidence.UNKNOWN, clipped.evidence());
+        }
+        assertFalse(book.block(3));
+    }
+
+    @Test
+    void allDisplayCombinationsPreserveCollisionAndGuardEligibility() {
+        var cfg = OneSwapConfig.defaults();
+        cfg.smartOffhand = cfg.smartShield = cfg.cheatsEnabled = true;
+        for (int bits = 0; bits < 16; bits++) {
+            cfg.threatAwareness = (bits & 1) != 0;
+            cfg.dangerWarning = (bits & 2) != 0;
+            cfg.incomingPaths = (bits & 4) != 0;
+            cfg.incomingAim = (bits & 8) != 0;
+            var options = ProjectileForecast.options(cfg, true);
+            var history = new ShotHistory();
+            assertEquals((bits & 9) != 0, history.begin(1, options.sense(), cfg.incomingAim, key -> true));
+            var hidden = ProjectileForecast.options(cfg, false);
+            assertTrue(hidden.guard());
+            assertFalse(hidden.paths() || hidden.warnings() || hidden.sense());
+            for (var source : List.of(Source.HOSTILE, Source.UNKNOWN)) {
+                var launch = shot(1, Kind.ARROW, source, 0);
+                assertEquals(source == Source.HOSTILE || (bits & 7) != 0, options.tracks(Kind.ARROW, source));
+                if (!options.tracks(Kind.ARROW, source)) continue;
+                var hit = ProjectileForecast.solve(launch, List.of(), SELF, player(0), OPEN, options);
+                assertEquals(source == Source.HOSTILE, hit.credible());
+                assertEquals(Risk.DIRECT, hit.risk());
+                assertEquals((bits & 6) != 0, !hit.path().isEmpty());
+                assertEquals(cfg.incomingPaths, hit.showPath(cfg));
+                assertEquals(cfg.threatAwareness, options.sense());
+                assertEquals(cfg.dangerWarning, options.warnings());
+            }
+        }
+    }
+    @Test
+    void resumingWithAnExistingArrowPublishesLiveRiskWithoutReplayingItsRelease() {
+        var a = shot(20, Kind.ARROW, Source.UNKNOWN, 0);
+        var b = shot(21, Kind.ARROW, Source.UNKNOWN, 0);
+        var key = new ShotHistory.Key(OTHER, 2, Kind.ARROW, true);
+        var history = new ShotHistory();
+        history.prepare(key, a.origin(), a.velocity(), 8);
+        var release = history.release(key, a.uuid(), a.origin(), a.velocity(), 9);
+        var book = new ThreatAwareness();
+        var hit = ProjectileForecast.solve(a, List.of(), SELF, player(0), OPEN, SENSE);
+        book.observe(a, hit, release, 10);
+        assertNull(book.flights(10).getFirst().burst());
+        assertEquals(Phase.DIRECT, book.flights(10).getFirst().phase());
+        book.observe(b, hit, null, 10);
+        assertFalse(book.tracking(b.uuid(), b.id()));
+        book.observe(a, ProjectileForecast.solve(b, List.of(), SELF, player(0), OPEN, SENSE), null, 11);
+        assertEquals(Phase.UNKNOWN, book.flights(11).getFirst().phase());
+        book.unload(a.uuid(), a.id());
+        assertTrue(book.flights(11).isEmpty());
     }
 }

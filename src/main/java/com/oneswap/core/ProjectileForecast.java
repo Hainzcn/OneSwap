@@ -77,8 +77,9 @@ public final class ProjectileForecast {
     }
     public enum Source { SELF, TEAM, HOSTILE, UNKNOWN }
     public enum Risk { NONE, DIRECT, BLAST }
+    public enum Evidence { CONTACT, CLEAR_PASS, UNKNOWN }
     public record Prediction(int id, UUID uuid, Kind kind, Source source, Vec3d origin, Vec3d direction,
-                             Vec3d impact, Direction side, Box arrival, double time, double speed, Risk risk,
+                             Vec3d impact, Direction side, Box arrival, double time, double speed, Risk risk, Evidence evidence,
                              List<Vec3d> path, boolean showsImpact, boolean aimedAtSelf) {
         public boolean launched() { return id != HELD_PEARL; }
 
@@ -181,9 +182,18 @@ public final class ProjectileForecast {
     }
 
     private static void released(MinecraftClient mc, LivingEntity owner, Kind kind, ProjectileEntity shot) {
-        var key = ShotHistory.Key.of(owner, kind);
-        if (ShotHistory.INSTANCE.release(key, shot.getUuid(), shot.getEntityPos(), shot.getVelocity(), mc.player.age - shot.age)
-                && OneSwapConfig.get().threatAwareness) ThreatAwareness.attack(mc, owner);
+        if (shot.age > 2 || ShotHistory.INSTANCE.recent(shot.getUuid()) != null) return;
+        var origin = shot.getEntityPos().subtract(shot.getVelocity().multiply(shot.age));
+        var muzzle = owner instanceof MobEntity mob && (kind.fireball() || kind == Kind.BREEZE)
+                ? MobShot.predict(mob, kind, mc.player).origin() : owner.getEyePos();
+        // 新进入跟踪范围的飞行实体在客户端同样可能从 age=0 开始。
+        if (origin.squaredDistanceTo(muzzle) > 4) return;
+        var release = ShotHistory.INSTANCE.release(ShotHistory.Key.of(owner, kind), shot.getUuid(), origin,
+                shot.getVelocity(), mc.player.age - shot.age);
+        if (release != null && release.matched() && OneSwapConfig.get().threatAwareness) {
+            ThreatAwareness.INSTANCE.observe(actual(shot, kind, Source.UNKNOWN), null, release, mc.player.age);
+            ThreatAwareness.ranged(mc, owner);
+        }
     }
 
     /** 贴身射击可能在首次刻末采集前就被格挡或移除，加载时同步交接出手状态并核验第一段。 */
@@ -201,7 +211,8 @@ public final class ProjectileForecast {
         if (!firstStepReaches(launch, mc.player.getBoundingBox())) return;
         var bodies = obstacles(mc, ProjectilePath.bodies(mc, Set.of(), other -> true), launch, owner);
         var result = solve(launch, bodies, mc.player.getUuid(), PlayerPath.of(mc), terrain(mc), SENSE_ONLY);
-        if (result != null && result.aimedAtSelf()) ThreatAwareness.attack(mc, owner);
+        ThreatAwareness.INSTANCE.observe(launch, result, ShotHistory.INSTANCE.recent(launch.uuid), mc.player.age);
+        if (result.threatensSelf()) ThreatAwareness.ranged(mc, owner);
     }
 
     static boolean firstStepReaches(Launch launch, Box target) {
@@ -243,15 +254,25 @@ public final class ProjectileForecast {
             if (!(entity instanceof ProjectileEntity e) || e.isRemoved()
                     || e.squaredDistanceTo(player) > TargetScan.RANGE * TargetScan.RANGE) continue;
             Kind kind = type(e);
-            if (kind == null) continue;
+            if (kind == null) {
+                if (options.sense) ThreatAwareness.INSTANCE.unload(e.getUuid(), e.getId());
+                continue;
+            }
             Entity owner = e.getOwner();
-            if (e.getVelocity().lengthSquared() < 1e-8
-                    || e.isInvisibleTo(player) && !(owner == player && kind == Kind.PEARL)) continue;
+            if (e.isInvisibleTo(player) && !(owner == player && kind == Kind.PEARL)) continue;
+            boolean moving = e.getVelocity().lengthSquared() >= 1e-8;
             // 投掷物的物品组件可能晚于出生包到达，离开第一段后仍可确认弹种与出手时间。
-            if (observeAim && kind != Kind.PEARL && e.age <= 2 && owner instanceof LivingEntity shooter
+            if (observeAim && moving && kind != Kind.PEARL && e.age <= 2 && owner instanceof LivingEntity shooter
                     && Targeting.opponent(player, shooter)) released(mc, shooter, kind, e);
-            if (!options.active() || e.isTouchingWater() || e.isInLava()) continue;
-            if (kind != Kind.PEARL && owner != player && !kind.explosive()
+            if (!options.active()) continue;
+            boolean tracked = options.sense && ThreatAwareness.INSTANCE.tracking(e.getUuid(), e.getId());
+            if (!moving || e.isTouchingWater() || e.isInLava()) {
+                if (tracked && owner != player && (owner == null || !player.isTeammate(owner))) {
+                    ThreatAwareness.INSTANCE.observe(actual(e, kind, Source.UNKNOWN), null, null, player.age);
+                }
+                continue;
+            }
+            if (!tracked && kind != Kind.PEARL && owner != player && !kind.explosive()
                     && !approaching(e.getEntityPos().subtract(eye), e.getVelocity(), player.getVelocity())) continue;
             Source source = source(owner == player, owner != null && player.isTeammate(owner),
                     owner != null && (ThreatTracker.isThreat(owner, player, cfg.hostilePlayerTracking)
@@ -270,7 +291,7 @@ public final class ProjectileForecast {
         if (launches.size() > fullPaths) {
             launches.sort(Comparator.comparingDouble(a -> a.origin.squaredDistanceTo(eye)));
         }
-        var shortPaths = new Options(false, false, false, true, options.guard, options.sense);
+        var shortPaths = new Options(false, false, false, options.warnings, options.guard, options.sense);
         int ownPaths = fullPaths;
         for (var launch : launches) {
             var detail = options;
@@ -286,13 +307,18 @@ public final class ProjectileForecast {
             var bodies = obstacles(mc, scene, launch, owner);
             var result = solve(launch, bodies, player.getUuid(), path, terrain, detail);
             if (result == null) continue;
-            if (options.sense && launch.source != Source.SELF && result.threatensSelf()) {
-                ThreatAwareness.attack(mc, owner instanceof LivingEntity ? owner : projectile);
+            if (options.sense && launch.source != Source.SELF && launch.kind != Kind.PEARL) {
+                if (!result.danger() && passed(launch.origin, launch.velocity, path.at(0), launch.kind)) {
+                    ThreatAwareness.INSTANCE.unload(launch.uuid, launch.id);
+                } else {
+                    ThreatAwareness.INSTANCE.observe(launch, result, ShotHistory.INSTANCE.recent(launch.uuid), player.age);
+                }
+                if (result.threatensSelf()) ThreatAwareness.ranged(mc, owner);
             }
             if (!result.path().isEmpty() || result.credible()) results.add(result);
         }
         results.sort(Comparator.comparing((Prediction p) -> !p.danger()).thenComparingDouble(Prediction::time)
-                .thenComparing(Prediction::uuid));
+                .thenComparing(p -> p.risk() != Risk.DIRECT).thenComparing(Prediction::uuid));
         if (draws.isEmpty()) return new Observation(List.copyOf(results), Map.of());
         var aims = new HashMap<UUID, IncomingAim>();
         var previewOnly = new Options(false, false, true, false, false, true);
@@ -360,6 +386,20 @@ public final class ProjectileForecast {
         return delta.add(relative.multiply(time)).horizontalLengthSquared() <= margin * margin;
     }
 
+    /** 在水平飞行方向上越过整个碰撞箱及最大波及范围才算通过。垂直落弹须已低于脚部。 */
+    static boolean passed(Vec3d point, Vec3d velocity, PlayerPath.Frame self, Kind kind) {
+        if (!self.reliable()) return false;
+        double clearance = kind.blastRadius() + ArrowBallistics.margin(ArrowBallistics.MAX_TICKS);
+        var relative = velocity.subtract(self.velocity());
+        if (velocity.y < 0 && relative.y < 0 && point.y < self.body().minY - clearance) return true;
+        if (velocity.horizontalLengthSquared() < 1e-9) return false;
+        var d = point.subtract(self.body().getCenter());
+        double along = d.x * velocity.x + d.z * velocity.z;
+        double extent = (Math.abs(velocity.x) * self.body().getLengthX() + Math.abs(velocity.z) * self.body().getLengthZ()) / 2;
+        return along > extent + clearance * velocity.horizontalLength()
+                && relative.x * velocity.x + relative.z * velocity.z > 0;
+    }
+
     private static boolean departed(Launch launch, List<ProjectilePath.Body> bodies, UUID player, PlayerPath path,
                                     Vec3d from, Vec3d velocity, int tick) {
         if (launch.owners.isEmpty()) return true;
@@ -408,7 +448,8 @@ public final class ProjectileForecast {
         boolean checkAim = options.sense && launch.age <= 2 && !pearl && launch.source != Source.SELF;
         int limit = pearl || launch.source == Source.SELF ? ArrowBallistics.MAX_TICKS
                 : !whole && !options.warnings && !options.sense ? 10 : launch.kind.fireball() ? 64 : 36;
-        for (int t = 0; t < limit; t++) {
+        int t = 0;
+        for (; t < limit; t++) {
             v = launch.kind.step(v, launch.acceleration);
             Vec3d to = from.add(v);
             var block = terrain.block(from, to, t);
@@ -440,7 +481,8 @@ public final class ProjectileForecast {
             if (tail != null) tail[t % 4] = from;
             if (first != null) {
                 Risk risk = risk(launch, first, player, path, terrain, t);
-                if (!whole && risk == Risk.NONE && !aimed) return null;
+                if (!whole && !options.sense && risk == Risk.NONE) return null;
+                var evidence = path.at(t + 1).reliable() ? Evidence.CONTACT : Evidence.UNKNOWN;
                 if (tail != null && risk != Risk.NONE) {
                     for (int i = Math.max(0, t - 2); i <= t; i++) nodes.add(tail[i % 4]);
                     nodes.add(end);
@@ -450,14 +492,16 @@ public final class ProjectileForecast {
                 var arrival = pearl && launch.source != Source.SELF && marker && first.side() == Direction.UP
                         ? terrain.standing(launch, from) : null;
                 return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                        end, first.side(), arrival, first.time(), v.length(), risk, List.copyOf(nodes), marker, aimed);
+                        end, first.side(), arrival, first.time(), v.length(), risk, evidence, List.copyOf(nodes), marker, aimed);
             }
             if (!left && !launch.kind.persistent()) left = departed(launch, bodies, player, path, to, v, t + 1);
             from = to;
             if (launch.kind.persistent()) v = ArrowBallistics.nextVelocity(v);
         }
-        if (!whole && !aimed) return null;
+        if (!whole && !options.sense) return null;
+        var evidence = t == limit && !pearl && launch.source != Source.SELF && passed(from, v, path.at(t), launch.kind)
+                ? Evidence.CLEAR_PASS : Evidence.UNKNOWN;
         return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                null, null, null, nodes.isEmpty() ? Double.POSITIVE_INFINITY : nodes.size() - 1, v.length(), Risk.NONE, List.copyOf(nodes), false, aimed);
+                null, null, null, t, v.length(), Risk.NONE, evidence, List.copyOf(nodes), false, aimed);
     }
 }

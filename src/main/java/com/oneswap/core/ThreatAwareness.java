@@ -1,6 +1,9 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.ProjectileForecast.Launch;
+import com.oneswap.core.ProjectileForecast.Prediction;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
@@ -8,6 +11,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.item.Items;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -27,6 +31,28 @@ public final class ThreatAwareness {
     private static final int HOLD = 6;
     private static final int FADE = 8;
     private final Map<UUID, Cue> sources = new HashMap<>();
+    private final Map<UUID, Flight> flights = new HashMap<>();
+    private int since = Integer.MAX_VALUE;
+    private final Map<Integer, Flight> departed = new HashMap<>();
+
+    public enum Phase {
+        DIRECT, BLAST, MISS, UNKNOWN, RESOLVED;
+
+        public boolean danger() { return this == DIRECT || this == BLAST; }
+    }
+
+    public record Burst(UUID volley, UUID shooter, int shooterId, int tick, Vec3d anchor) {}
+
+    public record Flight(UUID uuid, int id, Kind kind, Burst burst, Vec3d direction,
+                         Phase phase, double time, int sampled) {
+        public boolean matches(Entity e) {
+            return e instanceof ProjectileEntity && !e.isRemoved() && id == e.getId() && uuid.equals(e.getUuid());
+        }
+
+        Flight resolved(int tick) {
+            return phase == Phase.RESOLVED ? this : new Flight(uuid, id, kind, burst, direction, Phase.RESOLVED, 0, tick);
+        }
+    }
 
     public record Charge(int round, float from, float to) {
         public static final Charge UNKNOWN = new Charge(0, -1, -1);
@@ -68,9 +94,10 @@ public final class ThreatAwareness {
         return (float) (t * t * (3 - 2 * t));
     }
 
-    public record Cue(UUID uuid, int id, Vec3d previous, Vec3d origin, boolean player, int aimed, int attacked, Charge charge) {
+    public record Cue(UUID uuid, int id, Vec3d previous, Vec3d origin, boolean player, int aimed, int attacked,
+                      int strike, int released, Charge charge) {
         public Vec3d position(int tick, float progress) {
-            return Math.max(aimed, attacked) == tick ? previous.lerp(origin, progress) : origin;
+            return Math.max(aimed, strike) == tick ? previous.lerp(origin, progress) : origin;
         }
 
         State state(int tick) {
@@ -83,8 +110,10 @@ public final class ThreatAwareness {
             return red ? State.RED : State.NONE;
         }
 
-        public float attackStrength(double tick) { return smooth(1 - (tick - attacked - HOLD) / FADE); }
-        public float aimStrength(double tick) { return smooth(1 - (tick - aimed - 1) / FADE); }
+        public float attackStrength(double tick) { return smooth(1 - (tick - strike - HOLD) / FADE); }
+        public float aimStrength(double tick) {
+            return aimed <= released ? 0 : smooth(1 - (tick - aimed - 1) / FADE);
+        }
 
         boolean expired(int tick) {
             return player ? tick - aimed >= BOW_TICKS && attackStrength(tick) == 0
@@ -98,12 +127,20 @@ public final class ThreatAwareness {
 
     public static void reset() {
         INSTANCE.sources.clear();
+        INSTANCE.flights.clear();
+        INSTANCE.departed.clear();
+        INSTANCE.since = Integer.MAX_VALUE;
         AttackSignals.clear();
     }
 
     // 同一刻可能卸载又重新跟踪同一个 UUID，刻末按 ID 复核无法识别这段中断。
     public static void onUnload(Entity entity, ClientWorld world) {
-        if (!(entity instanceof LivingEntity) || world != MinecraftClient.getInstance().world) return;
+        if (world != MinecraftClient.getInstance().world) return;
+        if (entity instanceof ProjectileEntity) {
+            INSTANCE.unload(entity.getUuid(), entity.getId());
+            return;
+        }
+        if (!(entity instanceof LivingEntity)) return;
         var id = entity.getUuid();
         INSTANCE.sources.remove(id);
         ShotHistory.INSTANCE.forget(id);
@@ -116,6 +153,11 @@ public final class ThreatAwareness {
             return;
         }
         int tick = mc.player.age;
+        INSTANCE.since = Math.min(INSTANCE.since, tick);
+        INSTANCE.departed.values().removeIf(f -> tick - f.sampled > 2);
+        INSTANCE.flights.values().removeIf(f -> f.phase == Phase.RESOLVED
+                ? tick - f.sampled > 4 && !f.matches(mc.world.getEntityById(f.id))
+                : tick - f.sampled > 1 || !f.matches(mc.world.getEntityById(f.id)));
         INSTANCE.sources.values().removeIf(c -> {
             if (c.expired(tick)) return true;
             var e = mc.world.getEntityById(c.id);
@@ -133,20 +175,119 @@ public final class ThreatAwareness {
         int attacked = prior == null ? NEVER : prior.attacked;
         Vec3d from = point;
         if (prior != null && prior.origin.squaredDistanceTo(point) <= 16) {
-            int last = Math.max(aimed, attacked);
+            int last = Math.max(aimed, prior.strike);
             if (last == tick) from = prior.previous;
             if (last == tick - 1) from = prior.origin;
         }
         boolean attack = preparation == null;
         Charge previous = prior == null ? null : prior.charge;
         Charge charge = attack ? previous : preparation.after(aimed == tick - 1 ? previous : null);
-        sources.put(uuid, new Cue(uuid, id, from, point, player, attack ? aimed : tick, attack ? tick : attacked, charge));
+        int released = prior == null ? NEVER : prior.released;
+        sources.put(uuid, new Cue(uuid, id, from, point, player, attack ? aimed : tick, attack ? tick : attacked,
+                attack ? tick : prior == null ? NEVER : prior.strike, released, charge));
     }
 
     static void attack(MinecraftClient mc, Entity source) {
         if (source == null || !Targeting.opponent(mc.player, source)) return;
         INSTANCE.signal(source.getUuid(), source.getId(), source.getBoundingBox().getCenter(),
                 source instanceof PlayerEntity, null, mc.player.age);
+    }
+
+    static void ranged(MinecraftClient mc, Entity source) {
+        if (!(source instanceof LivingEntity) || source instanceof PlayerEntity || !Targeting.opponent(mc.player, source)) return;
+        INSTANCE.markAttack(source.getUuid(), source.getId(), source.getBoundingBox().getCenter(), mc.player.age);
+    }
+
+    // 飞行中的弹体可以刷新生物红名。射手的新瞄准位置与近战短弧时钟保持独立。
+    void markAttack(UUID uuid, int id, Vec3d point, int tick) {
+        var cue = sources.get(uuid);
+        if (cue == null || cue.id != id) {
+            sources.put(uuid, new Cue(uuid, id, point, point, false, NEVER, tick, NEVER, NEVER, null));
+        } else if (tick != cue.attacked) {
+            sources.put(uuid, new Cue(uuid, id, cue.previous, cue.origin, false, cue.aimed, tick,
+                    cue.strike, cue.released, cue.charge));
+        }
+    }
+
+    private Burst fire(ShotHistory.Release release) {
+        var key = release.owner();
+        var cue = sources.get(key.uuid());
+        Vec3d anchor = null;
+        if (release.matched() && cue != null && cue.id == key.id()
+                && cue.aimed <= release.tick() && cue.aimed >= release.tick() - 2) {
+            anchor = cue.origin;
+            sources.put(cue.uuid, new Cue(cue.uuid, cue.id, cue.previous, cue.origin, cue.player,
+                    cue.aimed, cue.attacked, cue.strike, release.tick(), cue.charge));
+        }
+        return new Burst(release.volley(), key.uuid(), key.id(), release.tick(), anchor);
+    }
+
+    boolean tracking(UUID uuid, int id) {
+        var prior = flights.get(uuid);
+        return prior != null && prior.id == id && prior.phase != Phase.RESOLVED;
+    }
+
+    /** 仅对已有关联或威胁证据的实弹保留非危险状态。出手身份固定，风险逐刻替换。 */
+    void observe(Launch shot, Prediction result, ShotHistory.Release release, int tick) {
+        if (shot.kind() == Kind.PEARL || shot.source() == ProjectileForecast.Source.SELF
+                || shot.source() == ProjectileForecast.Source.TEAM) return;
+        var prior = flights.get(shot.uuid());
+        if (prior != null && (prior.id != shot.id() || prior.kind != shot.kind())) {
+            flights.remove(shot.uuid());
+            prior = null;
+        }
+        if (prior != null && prior.phase == Phase.RESOLVED) return;
+        departed.remove(shot.id());
+        if (result != null && (result.id() != shot.id() || !result.uuid().equals(shot.uuid())
+                || result.kind() != shot.kind())) result = null;
+        since = Math.min(since, tick);
+        if (release != null && (release.owner().kind() != shot.kind() || release.tick() < since
+                || release.tick() > tick || tick - release.tick() > 2)) release = null;
+        if (prior == null && (release == null || !release.matched()) && (result == null || !result.threatensSelf())) return;
+        Burst burst = prior != null ? prior.burst : release == null ? null : fire(release);
+        var phase = result == null ? Phase.UNKNOWN : switch (result.risk()) {
+            case DIRECT -> Phase.DIRECT;
+            case BLAST -> Phase.BLAST;
+            case NONE -> result.evidence() == ProjectileForecast.Evidence.UNKNOWN ? Phase.UNKNOWN : Phase.MISS;
+        };
+        Vec3d direction = result == null ? shot.velocity().normalize().negate() : result.direction();
+        if (direction.lengthSquared() < 1e-8 && prior != null) direction = prior.direction;
+        flights.put(shot.uuid(), new Flight(shot.uuid(), shot.id(), shot.kind(), burst, direction,
+                phase, phase.danger() ? result.time() : Double.POSITIVE_INFINITY, tick));
+    }
+
+    void unload(UUID uuid, int id) {
+        if (tracking(uuid, id)) departed.put(id, flights.remove(uuid));
+    }
+
+    boolean recentlyRemoved(int id, Entity source, int tick) {
+        var flight = departed.get(id);
+        if (flight == null || tick - flight.sampled > 2) return false;
+        var burst = flight.burst;
+        return burst == null || burst.shooterId == source.getId() && burst.shooter.equals(source.getUuid());
+    }
+
+    boolean contact(int id, UUID uuid, int tick) {
+        var shot = flights.get(uuid);
+        if (shot == null || shot.id != id) return false;
+        flights.put(uuid, shot.resolved(tick));
+        return true;
+    }
+
+    // 格挡音效没有弹体编号。只有单一近端直击且没有近战候选时才可归因。
+    boolean block(int tick) {
+        Flight candidate = null;
+        for (var shot : flights.values()) {
+            if (shot.phase != Phase.DIRECT || shot.time > tick - shot.sampled + 1 || tick - shot.sampled > 2) continue;
+            if (candidate != null) return false;
+            candidate = shot;
+        }
+        return candidate != null && contact(candidate.id, candidate.uuid, tick);
+    }
+
+    List<Flight> flights(int tick) {
+        return flights.isEmpty() ? List.of() : flights.values().stream()
+                .filter(f -> f.sampled == tick || f.phase == Phase.RESOLVED && tick - f.sampled <= 4).toList();
     }
 
     static void aim(MinecraftClient mc, LivingEntity source, Charge preparation) {

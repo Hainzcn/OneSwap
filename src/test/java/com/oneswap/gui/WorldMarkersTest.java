@@ -5,6 +5,7 @@ import com.oneswap.core.AirLanding;
 import com.oneswap.core.IncomingAim;
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.ProjectileForecast.Prediction;
+import com.oneswap.core.ProjectileForecast.Evidence;
 import com.oneswap.core.ProjectileForecast.Risk;
 import com.oneswap.core.ProjectileForecast.Source;
 import com.oneswap.gui.WorldLines.Fade;
@@ -28,7 +29,7 @@ class WorldMarkersTest {
 
     private static Prediction pearl(int id, Source source, Vec3d point, Direction side, Box arrival) {
         return new Prediction(id, new UUID(1, 2), Kind.PEARL, source, ORIGIN, ORIGIN.subtract(point).normalize(),
-                point, side, arrival, 2.5, 1.5, Risk.NONE, List.of(ORIGIN, ORIGIN.lerp(point, 0.5), point), true, false);
+                point, side, arrival, 2.5, 1.5, Risk.NONE, Evidence.CONTACT, List.of(ORIGIN, ORIGIN.lerp(point, 0.5), point), true, false);
     }
 
     private static Vec3d center(WorldMarkers.Face face) {
@@ -178,7 +179,7 @@ class WorldMarkersTest {
         var points = List.of(ORIGIN, ORIGIN.lerp(HIT, 0.1), ORIGIN.lerp(HIT, 0.2),
                 ORIGIN.lerp(HIT, 0.3), ORIGIN.lerp(HIT, 0.7), HIT);
         var danger = new Prediction(5, new UUID(1, 5), Kind.TRIDENT, Source.HOSTILE, ORIGIN, new Vec3d(0, 1, 0),
-                HIT, null, null, 4.5, 1.5, Risk.DIRECT, points, false, false);
+                HIT, null, null, 4.5, 1.5, Risk.DIRECT, Evidence.CONTACT, points, false, false);
         for (boolean whole : new boolean[]{true, false}) {
             for (boolean warn : new boolean[]{true, false}) {
                 if (!whole && !warn) continue;
@@ -194,7 +195,7 @@ class WorldMarkersTest {
             }
         }
         var blast = new Prediction(6, new UUID(1, 6), Kind.WIND, Source.HOSTILE, ORIGIN, new Vec3d(0, 1, 0),
-                HIT, Direction.UP, null, 4.5, 1.5, Risk.BLAST, points, true, false);
+                HIT, Direction.UP, null, 4.5, 1.5, Risk.BLAST, Evidence.CONTACT, points, true, false);
         var result = new WorldMarkers();
         result.projectile(new CombatFrame.Projectile(blast, null, ORIGIN, true, true), 1);
         assertEquals(2, result.strokes.size());
@@ -209,7 +210,7 @@ class WorldMarkersTest {
     void warningTailHasNoLineAcrossTheMissingFlightAndNoContactBeyondTheVisiblePath() {
         var tail = List.of(ORIGIN.lerp(HIT, 0.6), ORIGIN.lerp(HIT, 0.8), ORIGIN.lerp(HIT, 0.95));
         var shot = new Prediction(2, new UUID(1, 2), Kind.ARROW, Source.UNKNOWN, ORIGIN, new Vec3d(0, 1, 0),
-                HIT, null, null, 8.5, 2.7, Risk.DIRECT, tail, false, false);
+                HIT, null, null, 8.5, 2.7, Risk.DIRECT, Evidence.CONTACT, tail, false, false);
         var result = new WorldMarkers();
         result.projectile(new CombatFrame.Projectile(shot, null, ORIGIN.add(0, 0, 1), false, true), 0.5f);
         assertEquals(1, result.strokes.size());

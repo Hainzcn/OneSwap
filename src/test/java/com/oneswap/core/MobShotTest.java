@@ -174,7 +174,7 @@ class MobShotTest {
         assertFalse(impact.credible());
         Terrain wall = (a, b, t) -> new ProjectilePath.Hit(ProjectilePath.Type.BLOCK, null, a.lerp(b, 0.3),
                 t + 0.3, Direction.SOUTH);
-        assertNull(solve(near, player(0), wall, WATCH));
+        assertFalse(solve(near, player(0), wall, WATCH).threatensSelf());
     }
 
     @Test
@@ -190,7 +190,7 @@ class MobShotTest {
         assertFalse(preview.intersects());
         assertTrue(solve(arrow, player(0), OPEN, WATCH).credible());
         var front = new ProjectilePath.Body(new UUID(4, 4), new Box(-1, 0, 5, 1, 3, 6), Vec3d.ZERO, null);
-        assertNull(ProjectileForecast.solve(arrow, List.of(front), SELF, player(0), OPEN, WATCH));
+        assertFalse(ProjectileForecast.solve(arrow, List.of(front), SELF, player(0), OPEN, WATCH).threatensSelf());
         var intercepted = ProjectileForecast.solve(arrow, List.of(front), SELF, player(0), OPEN, DISPLAY);
         assertFalse(intercepted.threatensSelf());
         assertNull(IncomingAim.from(null, intercepted));
@@ -321,7 +321,7 @@ class MobShotTest {
             if (t % 6 == 1) {
                 var projectile = UUID.randomUUID();
                 history.release(blaze, projectile, EYE, LOOK, t);
-                assertFalse(history.release(blaze, projectile, EYE, LOOK, t + 1));
+                assertNull(history.release(blaze, projectile, EYE, LOOK, t + 1));
             }
             var charge = observe(history, action, t);
             if (t % 6 == 1 || t >= 73) assertNull(charge);

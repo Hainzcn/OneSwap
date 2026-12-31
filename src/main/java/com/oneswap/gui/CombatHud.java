@@ -15,6 +15,7 @@ import java.util.UUID;
 public final class CombatHud {
     private static final TargetFrames TARGETS = new TargetFrames();
     private static final HudLayout LAYOUT = new HudLayout();
+    private static final ThreatMotion THREATS = new ThreatMotion();
     private static final AimMotion MOTION = new AimMotion();
     private static final int INK = 0xC0101520;
     private static CombatFrame pending;
@@ -28,14 +29,22 @@ public final class CombatHud {
 
     public static void reset() {
         pending = null;
+        THREATS.reset();
         MOTION.reset();
         TARGETS.reset();
         LAYOUT.reset();
     }
 
+    public static void suspend(MinecraftClient mc) {
+        pending = null;
+        if (mc.isPaused() && !mc.options.hudHidden && OneSwapConfig.get().hudActive()
+                && OneSwapConfig.get().threatAwareness) THREATS.pause(System.nanoTime() / 1_000_000);
+        else reset();
+    }
+
     // 1.21.11 在绘制 HUD 前已清空 WorldRenderState，仅将本帧的采样结果交给下一次 HUD 回调。
     static CombatFrame prepare(MinecraftClient mc, CombatScene scene, float progress, AimProjection.World world) {
-        pending = CombatFrame.capture(mc, scene, progress, world, MOTION);
+        pending = CombatFrame.capture(mc, scene, progress, world, MOTION, THREATS);
         return pending;
     }
 
@@ -44,20 +53,20 @@ public final class CombatHud {
         var sample = pending;
         pending = null;
         if (sample == null || sample.scene() != AimGuide.current() || !CombatScene.active(mc)) {
-            reset();
+            suspend(mc);
             return;
         }
         long now = System.nanoTime();
         var cfg = OneSwapConfig.get();
         var aim = sample.aim();
-        var view = HudView.capture(mc.gameRenderer);
+        var view = sample.view();
         if (sample.old() == null) LAYOUT.reset();
         var forecast = new ForecastHud(mc, draw, sample, view, LAYOUT);
         if (aim != null) {
             forecast.render(cfg);
             if (aim.area() != null) forecast.area(aim.area(), sample.color());
         }
-        if (cfg.threatAwareness) ThreatArcs.draw(draw, sample, view, mc.player.getLerpedPos(sample.progress()));
+        if (cfg.threatAwareness) ThreatArcs.draw(draw, sample.arcs());
         if (cfg.dangerWarning) forecast.warnings();
         TARGETS.draw(draw, forecast, sample, now, cfg);
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(cfg);

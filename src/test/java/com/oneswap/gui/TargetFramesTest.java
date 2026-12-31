@@ -126,7 +126,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), null, List.of());
+        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), null, List.of(), List.of());
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {

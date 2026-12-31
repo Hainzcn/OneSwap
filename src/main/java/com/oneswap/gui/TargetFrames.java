@@ -67,6 +67,7 @@ final class TargetFrames {
                 var edge = hud.bearing(center);
                 if (edge != null && edge.edge() && outside(current, width, height, edges.contains(mark.uuid()))) {
                     edges.add(mark.uuid());
+                    edge = sample.arcs().arrow(edge, width, height);
                     var x = edge.x();
                     var y = edge.y();
                     double bearing = Math.atan2(y - height / 2, x - width / 2);

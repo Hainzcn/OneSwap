@@ -244,4 +244,19 @@ class ThreatAwarenessTest {
         assertFalse(ProjectileForecast.options(cfg, true).sense());
         assertTrue(ProjectileForecast.options(cfg, true).paths());
     }
+    @Test
+    void refreshingAnOldProjectileDoesNotMoveTheNextAimOrRestartAMeleeArc() {
+        var book = new ThreatAwareness();
+        book.markAttack(A, 1, FRONT, 2);
+        assertEquals(State.RED, book.state(A, 1, 2));
+        assertTrue(book.snapshot(2).isEmpty());
+        book.signal(A, 1, FRONT, false, Charge.UNKNOWN, 3);
+        book.markAttack(A, 1, FRONT.negate(), 4);
+        assertEquals(FRONT, book.snapshot(4).getFirst().position(4, 1));
+        book.signal(A, 1, FRONT, false, null, 5);
+        for (int t = 6; t < 40; t++) book.markAttack(A, 1, FRONT.negate(), t);
+        assertTrue(book.snapshot(40).isEmpty());
+        assertEquals(State.RED, book.state(A, 1, 138));
+        assertEquals(State.NONE, book.state(A, 1, 139));
+    }
 }

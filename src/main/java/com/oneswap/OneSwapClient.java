@@ -3,6 +3,7 @@ package com.oneswap;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimAssist;
 import com.oneswap.core.AimGuide;
+import com.oneswap.core.CombatScene;
 import com.oneswap.core.AttackMemory;
 import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
@@ -237,6 +238,7 @@ public final class OneSwapClient implements ClientModInitializer {
     private void onEndTick(MinecraftClient mc) {
         syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
+        if (!CombatScene.active(mc)) CombatHud.suspend(mc);
         var observation = AimGuide.observe(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);

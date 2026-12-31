@@ -70,6 +70,7 @@ public final class AimGuide {
 
     public static ProjectileForecast.Observation observe(MinecraftClient mc) {
         long start = System.nanoTime();
+        if (suspended(mc)) return ProjectileForecast.Observation.EMPTY;
         if (mc.player != null) TargetTrack.begin(mc.player.age);
         ThreatAwareness.begin(mc);
         var paths = ProjectileForecast.observe(mc, budget.fullPaths());
@@ -115,7 +116,12 @@ public final class AimGuide {
         previewTicks = 80;
     }
 
+    private static boolean suspended(MinecraftClient mc) {
+        return mc.isPaused() && !mc.options.hudHidden && OneSwapConfig.get().hudActive();
+    }
+
     public static DiveForecast.Window tick(MinecraftClient mc, ProjectileForecast.Observation observation) {
+        if (suspended(mc)) return null;
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
             TargetLock.suspend();

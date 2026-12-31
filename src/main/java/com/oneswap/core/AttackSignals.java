@@ -64,7 +64,15 @@ public final class AttackSignals {
         if (source == null && packet.sourceDirectId() >= 0) source = mc.world.getEntityById(packet.sourceDirectId());
         if (source instanceof ProjectileEntity shot) source = shot.getOwner();
         DamageLedger.damage(mc, packet.entityId(), source);
-        if (packet.entityId() == mc.player.getId() && source instanceof LivingEntity && ThreatAwareness.active(mc)) {
+        if (packet.entityId() != mc.player.getId() || !ThreatAwareness.active(mc)) return;
+        var direct = packet.sourceDirectId() < 0 ? null : mc.world.getEntityById(packet.sourceDirectId());
+        boolean projectile = direct instanceof ProjectileEntity shot
+                && ThreatAwareness.INSTANCE.contact(shot.getId(), shot.getUuid(), mc.player.age);
+        boolean missing = direct == null && source != null && packet.sourceDirectId() >= 0
+                && ThreatAwareness.INSTANCE.recentlyRemoved(packet.sourceDirectId(), source, mc.player.age);
+        if (projectile || missing) {
+            ThreatAwareness.ranged(mc, source);
+        } else if (source instanceof LivingEntity) {
             ThreatAwareness.attack(mc, source);
         }
     }
@@ -113,6 +121,7 @@ public final class AttackSignals {
         var self = mc.player;
         if (shield && (!(self.isBlocking() || self.age - blocking <= WINDOW)
                 || point.squaredDistanceTo(self.getEntityPos()) > 0.64)) return;
+        if (shield && swings.isEmpty() && ThreatAwareness.INSTANCE.block(self.age)) return;
         sounds.add(new Sound(point, self.age, shield));
     }
 
