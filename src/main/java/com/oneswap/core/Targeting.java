@@ -62,6 +62,8 @@ final class Targeting {
             var box = e.getBoundingBox();
             var point = hitPoint(eye, end, box, frames.contains(e.getUuid()));
             if (point == null || !TargetScan.renderable(mc, e) || !open(mc, eye, point)) continue;
+            boolean body = box.contains(eye) || box.raycast(eye, end).isPresent();
+            if (!MarkerPolicy.allowed(mc, e, body || TargetLock.contains(e.getUuid()))) continue;
             hits.add(e.getUuid());
             double distance = box.squaredMagnitude(eye);
             if (distance < best) {

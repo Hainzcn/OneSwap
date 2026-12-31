@@ -136,7 +136,7 @@ class MotionFilterTest {
             assertFalse(state.snap(), context);
             assertEquals(speed, state.velocity().x, 0.001, context);
             if (intervals.length == 1) assertEquals(-6 + speed * (tick + phase), state.position().x, 0.001, context);
-            var path = TargetTrack.predict(state.position(), state.velocity(), 0, (v, offset) -> v);
+            var path = TargetTrack.predict(state.position(), state.velocity(), 0, 0, null, (v, offset) -> v);
             var target = new TargetTrack.Forecast(state, path, 0.6, 1.8, false);
             var hit = arrow.solve(target::center);
             var trail = ArrowAim.movement(target, hit.ticks(), p -> true);
@@ -194,7 +194,7 @@ class MotionFilterTest {
     @Test
     void jumpingPlayerLandsAndStopsAtWall() {
         Vec3d start = new Vec3d(0, 0.42, 0);
-        var points = TargetTrack.predict(start, new Vec3d(0.25, 0.42, 0), 0.08, (v, offset) ->
+        var points = TargetTrack.predict(start, new Vec3d(0.25, 0.42, 0), 0.08, 0, null, (v, offset) ->
                 new Vec3d(Math.min(v.x, 1.1 - offset.x), Math.max(v.y, -start.y - offset.y), 0));
         assertEquals(0.7532, points[1].y, 1e-7);
         assertTrue(points[4].y > 1.2);

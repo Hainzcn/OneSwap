@@ -3,11 +3,8 @@ package com.oneswap.core;
 import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
@@ -53,6 +50,7 @@ public final class TotemRefill {
     }
 
     public static void onActivation() {
+        OffhandCoordinator.totemUsed();
         OneSwapConfig cfg = OneSwapConfig.get();
         if (cfg.autoRefill()) {
             pending = new Request(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ActionTiming.UTILITY.sampleMs(cfg)));
@@ -63,78 +61,35 @@ public final class TotemRefill {
         pending = null;
     }
 
-    public static void tick(MinecraftClient mc, boolean manual) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        ClientPlayerEntity player = mc.player;
-        if (!cfg.enabled || player == null || mc.world == null || !player.isAlive() || player.isSpectator()) {
-            reset();
-            return;
-        }
-        if (!cfg.autoRefill()) {
-            reset();
-        }
-        boolean direct = manual && mc.currentScreen == null;
-        if (pending == null && !direct) {
-            return;
-        }
-        ItemStack offhand = player.getOffHandStack();
+    static boolean requested(MinecraftClient mc, boolean manual, boolean busy) {
+        var cfg = OneSwapConfig.get();
+        if (!cfg.autoRefill()) reset();
+        boolean direct = cfg.enabled && manual && mc.currentScreen == null;
+        if (pending == null && !direct) return false;
+        ItemStack offhand = mc.player.getOffHandStack();
         HandState state = offhand.isEmpty() ? HandState.EMPTY : offhand.isOf(Items.TOTEM_OF_UNDYING)
                 ? HandState.TOTEM : HandState.OTHER;
-        boolean busy = busy(mc, player);
         if (direct && busy) {
             Overlay.error(mc, "oneswap.totem.busy");
-            return;
+            return false;
         }
         Step step = direct ? Request.manual(state) : pending.advance(System.nanoTime(), state, busy);
-        if (step == Step.WAIT) {
-            return;
-        }
+        if (step == Step.WAIT) return false;
         reset();
-        switch (step) {
-            case REFILL -> refill(mc, player);
-            case OCCUPIED -> Overlay.error(mc, "oneswap.totem.occupied");
-            case EXPIRED -> Overlay.error(mc, "oneswap.totem.busy");
-            default -> { }
-        }
+        if (step == Step.OCCUPIED) Overlay.error(mc, "oneswap.totem.occupied");
+        if (step == Step.EXPIRED) Overlay.error(mc, "oneswap.totem.busy");
+        return step == Step.REFILL;
     }
 
-    private static boolean busy(MinecraftClient mc, ClientPlayerEntity player) {
-        return mc.interactionManager == null || mc.currentScreen != null || player.isUsingItem()
-                || player.currentScreenHandler != player.playerScreenHandler
-                || !player.playerScreenHandler.getCursorStack().isEmpty()
-                || GlideFirework.getInstance().holdsOffhand() || SwapController.getInstance().holdsInventory()
-                || ReturnScheduler.pending() || HotbarUse.usedThisTick();
+    static boolean pending() {
+        return pending != null;
     }
 
-    private static void refill(MinecraftClient mc, ClientPlayerEntity player) {
-        PlayerInventory inventory = player.getInventory();
-        PlayerScreenHandler handler = player.playerScreenHandler;
-        int index = findSpare(inventory);
-        if (index < 0) {
-            Overlay.error(mc, "oneswap.totem.empty");
-            return;
-        }
-        int slot = SlotLookup.screenSlot(handler, inventory, index);
-        if (player.getOffHandStack().isEmpty() && InventorySwapper.swapWithOffhand(mc, player, handler, slot)) {
+    static void complete(MinecraftClient mc, OffhandState.Result result) {
+        if (result == OffhandState.Result.READY) {
             Overlay.show(mc, Text.translatable("oneswap.totem.restored").formatted(Formatting.GREEN));
         } else {
-            Overlay.error(mc, "oneswap.totem.busy");
+            Overlay.error(mc, result == OffhandState.Result.MISSING ? "oneswap.totem.empty" : "oneswap.totem.busy");
         }
-    }
-
-    static int findSpare(PlayerInventory inventory) {
-        int hotbar = -1;
-        for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
-            if (index == inventory.getSelectedSlot() || !inventory.getStack(index).isOf(Items.TOTEM_OF_UNDYING)) {
-                continue;
-            }
-            if (!PlayerInventory.isValidHotbarIndex(index)) {
-                return index;
-            }
-            if (hotbar < 0) {
-                hotbar = index;
-            }
-        }
-        return hotbar;
     }
 }

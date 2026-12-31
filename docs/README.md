@@ -7,6 +7,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 - [PvP 技巧与适用范围](pvp-techniques.md)记录调研来源、适用版本和失败边界。
 - [战斗提示](combat-hud.md)说明重锤时机、投掷与落地瞄点、攻击意图识别、主次瞄点、出手虚线、中键锁定与辅助瞄准。
 - [多目标战斗 HUD 开发计划](combat-hud-plan.md)记录红名规则、穿墙显示边界、多目标预测、代码重构与验证结果。
+- [战斗预测与界面升级计划](combat-prediction-plan.md)列出运动预测、接珠瞄点、标记过滤、纵深选敌、战斗界面、投掷物预览、智能副手和辅助收翼的后续工作。
 - [战斗模式与时序](combat-modes.md)说明普通模式、作弊模式和原版交互边界。
 - [实施计划](combat-expansion-plan.md)和[开发记录](combat-implementation.md)记录本轮工作。
 

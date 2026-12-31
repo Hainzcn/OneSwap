@@ -31,10 +31,6 @@ final class PearlBallistics {
             return eye.add(direction.multiply(SPEED).add(carry).multiply(ticks));
         }
 
-        Shot next(boolean airborne) {
-            Vec3d movement = airborne ? new Vec3d(carry.x * 0.91, (carry.y - 0.08) * 0.98, carry.z * 0.91) : carry;
-            return new Shot(eye.add(movement), movement);
-        }
     }
 
     record Target(IntFunction<Vec3d> path, double height) {
@@ -72,6 +68,20 @@ final class PearlBallistics {
     }
 
     record Charge(int waitTicks, Shot shooter, Intercept intercept) {
+        /** 珍珠线段仍穿过收缩箱的最大余量，换算为风弹单位方向的保守偏移。 */
+        double tolerance() {
+            Pearl state = intercept.state;
+            var center = shooter.windPosition(intercept.direction, intercept.flightTicks);
+            var box = collisionBox(state.age).offset(center);
+            Vec3d end = state.next().position;
+            double low = 0, high = box.getLengthX() * 0.5;
+            for (int i = 0; i < 10; i++) {
+                double radius = (low + high) / 2;
+                if (box.contract(radius).raycast(state.position, end).isPresent()) low = radius;
+                else high = radius;
+            }
+            return low / (SPEED * intercept.flightTicks);
+        }
     }
 
     /** 实际散度可能使斜角交点提前。按距预定出手刻的差值选解，同差值优先较早者。 */
@@ -88,12 +98,13 @@ final class PearlBallistics {
             return new Window(0, 0, 3);
         }
 
-        Charge find(Shot shooter, boolean airborne, Pearl pearl, Target target, boolean track) {
+        Charge find(IntFunction<Shot> shots, Pearl pearl, Target target, boolean track) {
             Charge best = null;
             int difference = Integer.MAX_VALUE;
             for (int wait = 0; wait <= latest && pearl.age() < MAX_AGE; wait++) {
                 int gap = Math.abs(wait - preferred);
                 if (wait >= earliest && gap < difference) {
+                    Shot shooter = shots.apply(wait);
                     Intercept hit = track ? intercept(shooter, pearl, target, wait) : straightUp(shooter, pearl);
                     if (hit != null) {
                         best = new Charge(wait, shooter, hit);
@@ -103,7 +114,6 @@ final class PearlBallistics {
                 if (wait >= preferred && wait - preferred + 1 >= difference) {
                     break;
                 }
-                shooter = shooter.next(airborne);
                 pearl = pearl.next();
             }
             return best;
@@ -117,11 +127,12 @@ final class PearlBallistics {
     }
 
     /** 反解珍珠的水平初速，枚举整数相遇刻和出手间隔。偏差超过目标上方窗口则无解。 */
-    static Launch plan(Shot shooter, boolean airborne, Target target) {
+    static Launch plan(IntFunction<Shot> shots, Target target) {
+        Shot shooter = shots.apply(0);
         Shot[] future = new Shot[MAX_DELAY + 1];
         future[0] = shooter;
         for (int i = 1; i < future.length; i++) {
-            future[i] = future[i - 1].next(airborne);
+            future[i] = shots.apply(i);
         }
         Launch best = null;
         double bestCost = Double.POSITIVE_INFINITY;

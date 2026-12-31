@@ -67,7 +67,7 @@ final class ThreatTracker {
     }
 
     /** 中立生物的怒气未同步到客户端，以近期被本地玩家攻击过作为近似条件。 */
-    private static boolean isThreat(Entity entity, PlayerEntity player, boolean trackPlayers) {
+    static boolean isThreat(Entity entity, PlayerEntity player, boolean trackPlayers) {
         if (!Targeting.opponent(player, entity)) {
             return false;
         }

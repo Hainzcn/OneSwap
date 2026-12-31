@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import org.junit.jupiter.api.Test;
 
-import static com.oneswap.core.MaceWindow.Cue.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MaceWindowTest {
@@ -10,41 +9,29 @@ class MaceWindowTest {
     private final MaceWindow.Timeline timeline = new MaceWindow.Timeline();
 
     @Test
-    void onlyRecentUnattemptedOpportunitiesProduceAMiss() {
-        assertNull(timeline.update(true, false, null));
-        assertEquals(WAIT, timeline.update(false, true, WAIT));
-        assertEquals(READY, timeline.update(false, true, READY));
-        assertNull(timeline.update(false, true, null));
-        for (int t = 0; t < 6; t++) {
-            assertEquals(MISSED, timeline.update(true, false, null));
+    void everyDescentStartsAtZeroEvenWithoutAnEarlierTarget() {
+        assertFalse(timeline.update(false));
+        for (int t = 0; t < 12; t++) {
+            assertTrue(timeline.update(true));
+            assertEquals(t, timeline.elapsed());
         }
-        assertNull(timeline.update(true, false, null));
+        assertFalse(timeline.update(false));
+        assertTrue(timeline.update(true));
+        assertEquals(0, timeline.elapsed());
     }
 
     @Test
-    void waitingWithoutReachOrAnOldOpportunityDoesNotCountAsMissed() {
-        for (var cue : new MaceWindow.Cue[] {WAIT, DETACH, SHIELD}) {
-            assertEquals(cue, timeline.update(false, true, cue));
-            assertNull(timeline.update(true, false, null));
-        }
-        timeline.update(false, true, READY);
-        for (int i = 0; i < 4; i++) {
-            timeline.update(false, true, WAIT);
-        }
-        assertNull(timeline.update(true, false, null));
-    }
-
-    @Test
-    void attackAndResetSuppressAStaleMiss() {
-        timeline.update(false, true, READY);
+    void strikeStopsTrackingUntilDescentEndsOrSessionResets() {
+        assertTrue(timeline.update(true));
         timeline.strike();
-        assertNull(timeline.update(false, true, READY));
-        assertNull(timeline.update(true, false, null));
-        assertEquals(DETACH, timeline.update(false, true, DETACH));
-        assertNull(timeline.update(true, false, null));
-        assertEquals(SHIELD, timeline.update(false, true, SHIELD));
+        assertFalse(timeline.update(true));
+        assertFalse(timeline.update(true));
+        assertFalse(timeline.update(false));
+        assertTrue(timeline.update(true));
+        timeline.strike();
         timeline.clear();
-        assertNull(timeline.update(true, false, null));
+        assertTrue(timeline.update(true));
+        assertEquals(0, timeline.elapsed());
     }
 
     @Test
@@ -63,8 +50,6 @@ class MaceWindowTest {
         assertTrue(immediate.timing(new MaceReach.Window(0, 1), true, false, zero).signal(0));
         assertEquals(4.6, new MaceWindow.Approach(0, WeaponKind.MACE, false, 0).timing(next, false, true, null).countdown(0));
         assertEquals(0, new MaceWindow.Approach(4.6, WeaponKind.MACE, false, 0).timing(next, false, false, null).countdown(0));
-        assertNull(timeline.update(false, true, null));
-        assertNull(timeline.update(true, false, null));
     }
 
     @Test
@@ -127,7 +112,7 @@ class MaceWindowTest {
     }
 
     @Test
-    void glidingCueCannotRecordAMissedSmashAndClosedCornersSurviveDetachment() {
+    void closedCornersSurviveDetachment() {
         var glide = new MaceWindow.Approach(4, WeaponKind.MACE, true, 30);
         var cue = glide.timing(new MaceReach.Window(4, 5), false, true, null);
         assertTrue(cue.signal(0) && cue.gliding());
@@ -136,7 +121,6 @@ class MaceWindowTest {
                 .timing(new MaceReach.Window(3, 3.8), false, true, cue);
         assertTrue(released.signal(0));
         assertFalse(released.gliding());
-        assertEquals(DETACH, timeline.update(false, true, DETACH));
-        assertNull(timeline.update(true, false, null));
+        assertEquals(0, released.opening(0));
     }
 }

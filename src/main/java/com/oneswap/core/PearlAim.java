@@ -9,7 +9,6 @@ import com.oneswap.core.PearlBallistics.Shot;
 import com.oneswap.core.PearlBallistics.Target;
 import com.oneswap.core.PearlBallistics.Window;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
@@ -19,8 +18,9 @@ final class PearlAim {
     }
 
     static Launch plan(MinecraftClient mc, Target target) {
-        Shot shot = shot(mc.player, 0);
-        Launch launch = PearlBallistics.plan(shot, !mc.player.isOnGround(), target);
+        var shooter = PlayerPath.of(mc);
+        Shot shot = shooter.shot(0);
+        Launch launch = PearlBallistics.plan(shooter::shot, target);
         if (launch == null) {
             return null;
         }
@@ -28,7 +28,8 @@ final class PearlAim {
         if (!ProjectilePath.pearlClear(mc, shot.launch(launch.direction()), ticks, null)) {
             return null;
         }
-        Shot wind = shot(mc.player, launch.delay());
+        if (!shooter.at(launch.delay()).reliable()) return null;
+        Shot wind = shooter.shot(launch.delay());
         Vec3d end = wind.windPosition(launch.intercept().direction(), launch.intercept().flightTicks());
         return ProjectilePath.clear(mc, wind.eye(), end, null) ? launch : null;
     }
@@ -38,9 +39,9 @@ final class PearlAim {
         if (estimate == null) {
             return null;
         }
-        Charge charge = window.find(shot(mc.player, 0), !mc.player.isOnGround(), estimate,
+        Charge charge = window.find(PlayerPath.of(mc)::shot, estimate,
                 target, track);
-        if (charge == null) {
+        if (charge == null || !PlayerPath.of(mc).at(charge.waitTicks()).reliable()) {
             return null;
         }
         Intercept solution = charge.intercept();
@@ -49,14 +50,6 @@ final class PearlAim {
         }
         Vec3d end = charge.shooter().windPosition(solution.direction(), solution.flightTicks());
         return ProjectilePath.clear(mc, charge.shooter().eye(), end, flight.entity()) ? charge : null;
-    }
-
-    private static Shot shot(ClientPlayerEntity player, int wait) {
-        Shot shot = new Shot(player.getEyePos(), Targeting.carry(player));
-        for (int i = 0; i < wait; i++) {
-            shot = shot.next(!player.isOnGround());
-        }
-        return shot;
     }
 
     static Target targetOf(PlayerEntity player) {

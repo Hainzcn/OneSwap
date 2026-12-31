@@ -6,6 +6,7 @@ import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.HudView;
+import com.oneswap.core.ProjectileForecast;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -23,11 +24,13 @@ final class ForecastHud {
     private final AimMotion.Frame frame;
     private final ArrowAim priorTarget;
     private final MinecraftClient mc;
-    private final HudView view;
+    final HudLayout layout;
+    final HudView view;
     private final DrawContext draw;
     private final int width, height;
 
-    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous, HudView view) {
+    ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous, HudView view, HudLayout layout) {
+        this.layout = layout;
         this.view = view;
         this.mc = mc;
         this.draw = draw;
@@ -53,8 +56,6 @@ final class ForecastHud {
 
     void guides(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
         if (scene.guides().isEmpty()) return;
-        Pixel primary = frame == null ? null : pixel(frame.marker().direction());
-        Pixel[] positions = new Pixel[scene.guides().size()];
         for (var entry : scene.guides().entrySet()) {
             var id = entry.getKey();
             var guide = entry.getValue();
@@ -63,31 +64,16 @@ final class ForecastHud {
             var mark = scene.byId().get(entity.getId());
             if (mark == null || !mark.visible() || !mark.matches(mc, entity)) continue;
             var before = old == null ? null : old.guides().get(id);
-            positions[guide.rank()] = pixel(interpolate(before, guide, progress));
-        }
-        for (var entry : scene.guides().entrySet()) {
-            var guide = entry.getValue();
-            var p = positions[guide.rank()];
-            if (p == null || p.x() < 3 || p.y() < 3 || p.x() > width - 3 || p.y() > height - 3
-                    || overlaps(primary, p, cfg.aimWidth / 2f + 4)) continue;
-            boolean hidden = false;
-            for (int i = 0; i < guide.rank(); i++) {
-                if (overlaps(positions[i], p, 7)) {
-                    hidden = true;
-                    break;
-                }
-            }
-            if (hidden) continue;
+            var axis = interpolate(before, guide, progress);
+            var p = pixel(axis);
+            if (p == null || p.x() < 3 || p.y() < 3 || p.x() > width - 3 || p.y() > height - 3) continue;
             var solution = guide.solution();
-            float projected = AimProjection.diameter(view, solution.direction(), solution.radius(), width, height);
+            float projected = AimProjection.diameter(view, axis, solution.radius(), width, height);
             float size = Math.clamp(projected, 4, Math.min(6, cfg.aimWidth));
             int color = AimStyle.color(entry.getKey(), solution, false, old, progress);
-            CombatHud.rangedDiamond(draw, p.x(), p.y(), size, 1, color);
+            layout.add(id, HudLayout.Layer.GUIDE, guide.rank(), List.of(HudLayout.Shape.diamond(p.x(), p.y(), size)),
+                    () -> CombatHud.rangedDiamond(draw, p.x(), p.y(), size, cfg.aimThickness, color));
         }
-    }
-
-    static boolean overlaps(Pixel a, Pixel b, float distance) {
-        return a != null && Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) < distance;
     }
 
     static Vec3d interpolate(CombatScene.Guide old, CombatScene.Guide next, float progress) {
@@ -141,6 +127,84 @@ final class ForecastHud {
         matrix.translate(-SIZE * 0.5F, -SIZE * 0.5F);
         HEAT.draw(mc, draw, field, old, frame.progress(), opacity);
         matrix.popMatrix();
+    }
+
+    void dive(com.oneswap.core.DiveForecast.Preview preview) {
+        if (preview.gliding() != null) landingCross(preview.gliding(), 0xD95DE4C7);
+        if (preview.folded() != null) landingCross(preview.folded(), 0xEA85D5FF);
+        for (var edge : preview.coverage()) segment(world(edge.from()), world(edge.to()), 0xDA85D5FF, false);
+    }
+
+    private void landingCross(Vec3d point, int tint) {
+        segment(world(point.add(-0.28, 0, 0)), world(point.add(0.28, 0, 0)), tint, false);
+        segment(world(point.add(0, 0, -0.28)), world(point.add(0, 0, 0.28)), tint, false);
+    }
+
+    void projectiles(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
+        for (var p : scene.projectiles()) {
+            if (p.id() >= 0) {
+                var e = mc.world.getEntityById(p.id());
+                if (e == null || e.isRemoved() || !p.uuid().equals(e.getUuid())) continue;
+            }
+            boolean pearl = p.kind() == ProjectileForecast.Kind.PEARL;
+            boolean warn = p.danger() && cfg.dangerWarning;
+            boolean whole = pearl ? cfg.pearlLanding : cfg.incomingPaths;
+            if (!whole && !warn) continue;
+            var previous = old == null ? null : old.projectiles().stream()
+                    .filter(a -> p.id() == a.id() && p.uuid().equals(a.uuid())).findFirst().orElse(null);
+            int color = pearl ? p.source() == ProjectileForecast.Source.SELF ? 0xCE94FF : 0xF781B7
+                    : p.source() == ProjectileForecast.Source.HOSTILE ? 0xFFA568 : 0xB6B9C2;
+            var nodes = p.path();
+            if (whole) {
+                path(nodes, previous == null ? List.of() : previous.path(), color, progress);
+                if (p.impact() != null && !nodes.isEmpty() && nodes.getLast().equals(p.impact())) collision(p, p.impact(), color, false);
+                if (p.teleport() != null) collision(p, p.teleport(), 0xCE94FF, true);
+            }
+            if (!warn) continue;
+            int danger = p.risk() == ProjectileForecast.Risk.BLAST ? 0xFFBE48 : 0xFF594E;
+            var source = AimProjection.project(view, p.origin().subtract(view.origin()), width, height);
+            if (source != null && source.edge()) {
+                warning(p, source, danger);
+            } else {
+                path(nodes.subList(Math.max(0, nodes.size() - 4), nodes.size()), List.of(), danger, progress);
+            }
+        }
+    }
+
+    private void collision(ProjectileForecast.Prediction p, Vec3d position, int tint, boolean teleport) {
+        var pixel = world(position);
+        if (!TargetFrames.inside(pixel, width, height, 100)) return;
+        layout.add(p.uuid(), HudLayout.Layer.IMPACT, p.time(),
+                List.of(HudLayout.Shape.square(pixel.x(), pixel.y(), 7)), () -> {
+                    var matrix = draw.getMatrices();
+                    matrix.pushMatrix();
+                    matrix.translate(pixel.x(), pixel.y());
+                    if (teleport) {
+                        TargetFrames.square(draw, 6, 1, 0xE0000000 | tint);
+                    } else {
+                        matrix.rotate((float) Math.PI / 4);
+                        draw.fill(-3, 0, 4, 1, 0xE0000000 | tint);
+                        draw.fill(0, -3, 1, 4, 0xE0000000 | tint);
+                    }
+                    matrix.popMatrix();
+                });
+    }
+
+    private void warning(ProjectileForecast.Prediction p, AimProjection source, int tint) {
+        double angle = Math.atan2(source.y() - height / 2, source.x() - width / 2);
+        float radius = Math.min(width, height) * 0.32f;
+        float x = width / 2f + radius * (float) Math.cos(angle);
+        float y = height / 2f + radius * (float) Math.sin(angle);
+        int length = (int) Math.clamp(11 - p.time() / 2, 4, 11);
+        layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
+                List.of(HudLayout.Shape.square(x, y, 22)), () -> {
+                    var matrix = draw.getMatrices();
+                    matrix.pushMatrix();
+                    matrix.translate(x, y);
+                    matrix.rotate((float) angle);
+                    draw.fill(-1, -length, 1, length, 0xEF000000 | tint);
+                    matrix.popMatrix();
+                });
     }
 
     void area(AimGuide.Area area, int color) {

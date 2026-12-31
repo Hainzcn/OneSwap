@@ -13,12 +13,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class AimMotionTest {
     private static Snapshot point(Kind kind, long source, double radians, boolean snap) {
         var direction = new Vec3d(Math.sin(radians), 0, Math.cos(radians));
-        return new Snapshot(new Marker(kind, direction, 3), null, null, null, source, snap);
+        return new Snapshot(new Marker(kind, direction), null, null, null, source, snap);
     }
 
     private static Snapshot intercept(double x, int id) {
         var area = new Area(Box.of(new Vec3d(x, 68, 10), 0.6, 1.8, 0.6), 4, 0.8);
-        return new Snapshot(new Marker(Kind.PEARL, new Vec3d(0, 0, 1), 0), area, null, null, id, false);
+        return new Snapshot(new Marker(Kind.PEARL, new Vec3d(0, 0, 1)), area, null, null, id, false);
     }
 
     @Test

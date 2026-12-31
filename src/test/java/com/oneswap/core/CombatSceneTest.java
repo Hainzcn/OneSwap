@@ -119,7 +119,7 @@ class CombatSceneTest {
     @Test
     void manyTargetsShareOneFallAndBlockedWindowsNeverOpen() {
         var calls = new AtomicInteger();
-        var eyes = MaceReach.fall(new Vec3d(0, 10, 0), new Vec3d(0, -1, 0), (v, tick) -> v, 10, (v, off) -> {
+        var eyes = MaceReachTest.fall(new Vec3d(0, 10, 0), new Vec3d(0, -1, 0), (v, tick) -> v, 10, (v, off) -> {
             calls.incrementAndGet();
             return v;
         });
@@ -127,22 +127,10 @@ class CombatSceneTest {
         for (int n = 0; n < 64; n++) {
             int i = n % 8;
             var box = new Box(-0.5, i, -0.5, 0.5, i + 1, 0.5);
-            assertEquals(Math.max(0, 6 - i), reach.window(box, Vec3d.ZERO, (a, b) -> true).enter());
-            assertNull(reach.window(box, Vec3d.ZERO, (a, b) -> false));
+            assertEquals(Math.max(0, 6 - i), reach.window(box, t -> Vec3d.ZERO, (a, b) -> true).enter());
+            assertNull(reach.window(box, t -> Vec3d.ZERO, (a, b) -> false));
         }
         assertEquals(10, calls.get());
-    }
-
-    @Test
-    void meleeOverlapRespectsCrosshairThenLockThenWindowBeforeRed() {
-        var actual = new CombatScene.Mark(2, SECOND, 0xffffff, false, false, true, false,
-                false, false, false, null, new MaceWindow.Timing(0, 4, false, true, false, 0));
-        var imminent = new CombatScene.Mark(2, SECOND, 0xffffff, false, false, true, false,
-                false, false, false, null, new MaceWindow.Timing(4, 4, false, false, false, 0));
-        var red = player(true, false);
-        assertTrue(actual.priority(Set.of(FIRST)) < red.priority(Set.of(FIRST)));
-        assertTrue(red.priority(Set.of(FIRST)) < imminent.priority(Set.of(FIRST)));
-        assertTrue(imminent.priority(Set.of()) < red.priority(Set.of()));
     }
 
     private CombatScene.Mark player(boolean visible, boolean full) {

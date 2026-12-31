@@ -1,6 +1,8 @@
 package com.oneswap.mixin;
 
 import com.oneswap.OneSwapClient;
+import com.oneswap.core.OffhandCoordinator;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,5 +32,14 @@ public abstract class KeyBindingMixin {
         }
         timesPressed = 0;
         cir.setReturnValue(false);
+    }
+
+    @Inject(method = "wasPressed", at = @At("RETURN"))
+    private void oneswap$manualSwap(CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValueZ()) return;
+        var mc = MinecraftClient.getInstance();
+        if (mc != null && mc.options != null && (Object) this == mc.options.swapHandsKey) {
+            OffhandCoordinator.manualChange();
+        }
     }
 }

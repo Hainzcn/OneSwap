@@ -85,7 +85,7 @@ final class TargetScan {
                 && DamageLedger.INSTANCE.hostile(entity.getUuid()) : DamageLedger.INSTANCE.attackedBy(entity.getUuid());
     }
 
-    private static Kind classify(LivingEntity e) {
+    static Kind classify(LivingEntity e) {
         if (e instanceof PlayerEntity) return Kind.FRIEND;
         var type = e.getType();
         if (e instanceof Angerable || type == EntityType.SPIDER || type == EntityType.CAVE_SPIDER
@@ -120,9 +120,12 @@ final class TargetScan {
             boolean near = !ordinaryView && freeSmash && self.canInteractWithEntity(e, 0);
             if (!ordinaryView && !near && (!tracking || !view.intersects(box, 100))) continue;
             if (!inViewDistance(mc, e, chunks)) continue;
-            boolean enemy = !self.isTeammate(e);
-            boolean manual = enemy && e instanceof PlayerEntity p && EnemyMarks.preferred(p);
-            boolean red = enemy && red(e, manual, cfg);
+            var relation = MarkerPolicy.relation(mc, e, cfg);
+            String type = net.minecraft.registry.Registries.ENTITY_TYPE.getId(e.getType()).toString();
+            if (!relation.shown(cfg, type, locks.contains(e.getUuid()))) continue;
+            boolean enemy = !relation.teammate();
+            boolean manual = relation.manual();
+            boolean red = relation.red();
             Vec3d meleeMotion = tracking ? descent.candidateMotion(e) : null;
             if (!ordinaryView && !(near && red) && meleeMotion == null) continue;
             boolean recent = AttackMemory.INSTANCE.strength(e.getUuid(), self.age) > 0;

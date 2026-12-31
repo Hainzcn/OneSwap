@@ -39,7 +39,7 @@ record AimProjection(float x, float y, boolean edge) {
         }
         int cx = width / 2;
         int cy = height / 2;
-        if (!behind && Math.abs(dx) < cx - 9 && Math.abs(dy) < cy - 9) {
+        if (!behind && Math.abs(dx) <= width * 0.5 && Math.abs(dy) <= height * 0.5) {
             return new AimProjection((float) (cx + dx), (float) (cy + dy), false);
         }
         if (Math.abs(dx) + Math.abs(dy) < 1e-6) {

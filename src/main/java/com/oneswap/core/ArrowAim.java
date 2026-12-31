@@ -2,9 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -68,19 +66,13 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
 
     private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,
                                         BiPredicate<Vec3d, Vec3d> clear) {
-        var self = mc.player;
-        Vec3d velocity = self.isOnGround() ? shot.carry() : self.getVelocity();
-        Box box = self.getBoundingBox();
+        var shooter = PlayerPath.of(mc);
         List<Vec3d> path = new ArrayList<>();
         for (int wait = 1; wait <= TargetTrack.PREVIEW_TICKS; wait++) {
-            Vec3d moved = Entity.adjustMovementForCollisions(self, velocity, box, mc.world, List.of());
-            box = box.offset(moved);
-            shot = shot.next(moved);
-            if (!self.isOnGround() && !self.isGliding() && !self.isTouchingWater()) {
-                velocity = LandingPhysics.nextVelocity(moved, self.getFinalGravity());
-            }
+            var frame = shooter.at(wait);
+            if (!frame.reliable()) break;
             if (wait % 2 == 0) {
-                var solution = delayed(shot, target, wait, clear);
+                var solution = delayed(shot.after(wait, frame), target, wait, clear);
                 if (solution == null) {
                     break;
                 }

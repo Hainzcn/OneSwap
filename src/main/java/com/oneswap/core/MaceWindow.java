@@ -16,39 +16,22 @@ import java.util.UUID;
 
 /** 只观察本次下落。实际发出重锤攻击后停止提示，不能从客户端推断服务端伤害。 */
 public final class MaceWindow {
-    public enum Cue { WAIT, READY, MISSED, SHIELD, DETACH }
-
     static final class Timeline {
-        private int elapsed;
-        private int recent;
-        private int missed;
+        private int elapsed = -1;
         private boolean attacked;
 
-        Cue update(boolean grounded, boolean descending, Cue visible) {
-            if (grounded) {
-                elapsed = 0;
-                if (recent > 0 && !attacked) {
-                    missed = 6;
-                }
-                recent = 0;
-                attacked = false;
-                if (missed > 0) {
-                    missed--;
-                    return Cue.MISSED;
-                }
-                return null;
-            }
-            missed = 0;
+        boolean update(boolean descending) {
             if (!descending) {
                 clear();
-                return null;
+                return false;
             }
-            if (attacked) {
-                return null;
-            }
+            if (attacked) return false;
             elapsed++;
-            recent = visible == Cue.READY ? 4 : Math.max(0, recent - 1);
-            return visible;
+            return true;
+        }
+
+        int elapsed() {
+            return elapsed;
         }
 
         void strike() {
@@ -56,9 +39,7 @@ public final class MaceWindow {
         }
 
         void clear() {
-            elapsed = 0;
-            recent = 0;
-            missed = 0;
+            elapsed = -1;
             attacked = false;
         }
     }
@@ -86,12 +67,13 @@ public final class MaceWindow {
         }
     }
 
-    record Result(Cue cue, Map<UUID, Timing> windows) {}
+    record Result(boolean ready, Map<UUID, Timing> windows, DiveForecast.Preview preview,
+                  DiveForecast.Window assisted) {}
 
     private final MinecraftClient mc;
     private final OneSwapConfig cfg;
     private final Approach approach;
-    private final boolean descending;
+    private final boolean tracking;
     private final boolean armed;
     private MaceReach reach;
 
@@ -99,12 +81,11 @@ public final class MaceWindow {
         this.mc = mc;
         this.cfg = cfg;
         var player = mc.player;
-        boolean active = cfg.maceGuide && canFall(player);
-        if (!active) reset();
-        descending = active && descending(player);
-        WeaponKind hand = descending ? WeaponScanner.kindOf(player.getMainHandStack()) : WeaponKind.OTHER;
-        armed = descending && hasWeapon(player, cfg, hand);
-        approach = new Approach(cfg.maceLeadMs / 50.0, hand, player.isGliding(), timeline.elapsed);
+        boolean needed = cfg.maceGuide || player.isGliding() && cfg.divePreview;
+        tracking = timeline.update(needed && canFall(player) && descending(player));
+        WeaponKind hand = tracking ? WeaponScanner.kindOf(player.getMainHandStack()) : WeaponKind.OTHER;
+        armed = tracking && hasWeapon(player, cfg, hand);
+        approach = new Approach(cfg.maceLeadMs / 50.0, hand, player.isGliding(), timeline.elapsed());
     }
 
     static boolean descending(PlayerEntity player) {
@@ -112,7 +93,7 @@ public final class MaceWindow {
     }
 
     static boolean canFall(ClientPlayerEntity player) {
-        return !player.isTouchingWater() && !player.hasVehicle() && !player.getAbilities().flying && !player.isClimbing();
+        return !player.isTouchingWater() && !player.isInLava() && !player.hasVehicle() && !player.getAbilities().flying && !player.isClimbing();
     }
 
     public static void recordAttack() {
@@ -124,39 +105,54 @@ public final class MaceWindow {
     }
 
     boolean tracking() {
-        return descending && !timeline.attacked;
+        return tracking;
     }
 
     Vec3d candidateMotion(LivingEntity target) {
-        if (!armed && !target.isBlocking()) return null;
+        if (!cfg.maceGuide && !cfg.divePreview || !armed && !target.isBlocking() && !cfg.divePreview) return null;
         if (reach == null) reach = MaceReach.predict(mc, cfg.fallThreshold);
         Vec3d motion = Targeting.movement(target);
         return reach.inCylinder(target.getBoundingBox(), motion) ? motion : null;
     }
 
-    Result evaluate(List<TargetScan.Candidate> candidates, CombatScene previous) {
+    Result evaluate(List<TargetScan.Candidate> candidates, CombatScene previous, AimAssist.Focus assist) {
         var player = mc.player;
-        if (reach == null) return new Result(timeline.update(player.isOnGround(), descending, null), Map.of());
-        Cue observed = null;
+        boolean ready = false;
         var windows = new HashMap<UUID, Timing>();
         boolean available = !player.isUsingItem() && !SwapController.getInstance().holdsInventory();
+        var dive = tracking && player.isGliding() && (reach != null || cfg.divePreview)
+                ? new DiveForecast(mc, cfg.fallThreshold) : null;
+        DiveForecast.Window assisted = null, display = null;
         for (var a : candidates) {
-            if (a.meleeMotion() == null || !a.visible()) continue;
+            boolean selected = assist != null && assist.mode() == AimAssist.Mode.SMASH
+                    && assist.matches(a.entity().getId(), a.id());
+            if (!a.visible() || a.meleeMotion() == null && !(selected && dive != null)) continue;
             LivingEntity e = a.entity();
-            var window = available ? reach.window(e.getBoundingBox(), a.meleeMotion(),
-                    (eye, center) -> ProjectilePath.clear(mc, eye, center, e)) : null;
+            MaceReach.Window window = null;
+            if (available && dive != null) {
+                var option = dive.solve(e);
+                if (option != null) {
+                    if (selected) assisted = option;
+                    if (display == null || a.actual() || option.detachIn() < display.detachIn()) display = option;
+                    window = new MaceReach.Window(option.detachIn(), option.exit());
+                }
+            } else if (available && reach != null) {
+                var track = TargetTrack.get(mc, e);
+                var box = e.getBoundingBox();
+                window = reach.window(box, t -> track.centerAt(t).subtract(box.getCenter()),
+                        (eye, center) -> ProjectilePath.clear(mc, eye, center, e));
+            }
+            if (!cfg.maceGuide && !(cfg.divePreview && dive != null)) continue;
             var prior = previous != null && previous.tick() == player.age - 1 ? previous.byId().get(e.getId()) : null;
             Timing last = prior != null && prior.uuid().equals(a.id()) ? prior.timing() : null;
             Timing timing = approach.timing(window, e.isBlocking(), a.actual(), last);
             windows.put(a.id(), timing);
-            if (!armed || !a.enemy()) continue;
-            if (timing.gliding()) {
-                if (cfg.elytraSwap && (a.actual() || a.hovered()) && timing.signal(0)) observed = Cue.DETACH;
-            } else if (a.actual()) {
-                observed = observe(player, e, cfg);
+            if (available && armed && a.enemy() && a.actual() && !player.isGliding()) {
+                ready = readyToSmash(player, e, cfg);
             }
         }
-        return new Result(timeline.update(player.isOnGround(), descending, observed), Map.copyOf(windows));
+        var preview = cfg.divePreview && dive != null ? dive.preview(assisted != null ? assisted : display) : null;
+        return new Result(ready, Map.copyOf(windows), preview, assisted);
     }
 
     record Approach(double lead, WeaponKind hand, boolean gliding, int elapsed) {
@@ -200,18 +196,12 @@ public final class MaceWindow {
         return false;
     }
 
-    private static Cue observe(ClientPlayerEntity player, LivingEntity living, OneSwapConfig cfg) {
-        if (!player.canInteractWithEntity(living, 0) || !MaceEvaluator.canSmash(player, cfg)
-                || player.isUsingItem() || SwapController.getInstance().holdsInventory()) return Cue.WAIT;
-        if (living.isBlocking()) {
-            return Cue.SHIELD;
+    private static boolean readyToSmash(ClientPlayerEntity player, LivingEntity target, OneSwapConfig cfg) {
+        if (target.isBlocking() || !player.canInteractWithEntity(target, 0) || !MaceEvaluator.canSmash(player, cfg)) {
+            return false;
         }
-        if (!player.getMainHandStack().isOf(Items.MACE)) {
-            MeleePlan plan = MeleePlan.choose(player, living, cfg);
-            if (plan == null || plan.action() != MeleePlan.Action.MACE) {
-                return Cue.WAIT;
-            }
-        }
-        return Cue.READY;
+        if (player.getMainHandStack().isOf(Items.MACE)) return true;
+        MeleePlan plan = MeleePlan.choose(player, target, cfg);
+        return plan != null && plan.action() == MeleePlan.Action.MACE;
     }
 }

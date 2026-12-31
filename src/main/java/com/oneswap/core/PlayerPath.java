@@ -1,0 +1,158 @@
+package com.oneswap.core;
+
+import com.oneswap.mixin.FireworkRocketAccessor;
+import com.oneswap.mixin.LivingEntityAccessor;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.projectile.FireworkRocketEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+/** 刻末为零点。眼位与继承位移取同一帧，运动模型的速度只用于推进下一帧。 */
+final class PlayerPath {
+    record Frame(Box body, Vec3d eye, Vec3d carry, Vec3d velocity, boolean grounded, boolean reliable) {
+        Vec3d feet() {
+            return body.getCenter().add(0, -body.getLengthY() * 0.5, 0);
+        }
+    }
+
+    @FunctionalInterface
+    interface Motion {
+        Vec3d step(Vec3d velocity, int tick);
+    }
+
+    interface Terrain {
+        Vec3d adjust(Box body, Vec3d step);
+
+        default boolean known(Box body) {
+            return true;
+        }
+    }
+
+    private static PlayerPath cached;
+    private static int age;
+    private static Object owner;
+    private final List<Frame> frames = new ArrayList<>();
+    private final Motion motion;
+    private final Terrain terrain;
+
+    PlayerPath(Frame initial, Motion motion, Terrain terrain) {
+        frames.add(initial);
+        this.motion = motion;
+        this.terrain = terrain;
+    }
+
+    static PlayerPath of(MinecraftClient mc) {
+        var player = mc.player;
+        if (owner != player || age != player.age) {
+            owner = player;
+            age = player.age;
+            Vec3d carry = Targeting.carry(player);
+            Motion motion;
+            if (player.isGliding()) {
+                motion = glide(((LivingEntityAccessor) player)::oneswap$calcGlidingVelocity,
+                        player.getRotationVector(), boostTicks(mc));
+            } else if (player.getAbilities().flying || player.isTouchingWater() || player.isOnGround()) {
+                motion = (v, t) -> v;
+            } else {
+                motion = falling(player.getFinalGravity());
+            }
+            Vec3d velocity = player.isOnGround() || player.getAbilities().flying ? carry : player.getVelocity();
+            var first = new Frame(player.getBoundingBox(), player.getEyePos(), carry, velocity,
+                    player.isOnGround(), true);
+            cached = new PlayerPath(first, motion, terrain(mc));
+        }
+        return cached;
+    }
+
+    static void clear() {
+        owner = null;
+        cached = null;
+    }
+
+    static Terrain terrain(MinecraftClient mc) {
+        return new Terrain() {
+            public Vec3d adjust(Box body, Vec3d step) {
+                return Entity.adjustMovementForCollisions(mc.player, step, body, mc.world, List.of());
+            }
+
+            public boolean known(Box body) {
+                var pos = BlockPos.ofFloored(body.getCenter().add(0, -body.getLengthY() * 0.5, 0));
+                return mc.world.getChunkManager().isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)
+                        && mc.world.getWorldBorder().contains(pos) && !mc.world.isOutOfHeightLimit(pos)
+                        && mc.world.getFluidState(pos).isEmpty();
+            }
+        };
+    }
+
+    private static int boostTicks(MinecraftClient mc) {
+        int boost = 0;
+        for (var rocket : mc.world.getEntitiesByClass(FireworkRocketEntity.class, mc.player.getBoundingBox().expand(4),
+                r -> ((FireworkRocketAccessor) r).oneswap$getShooter() == mc.player)) {
+            var fireworks = rocket.getStack().get(DataComponentTypes.FIREWORKS);
+            int flight = fireworks == null ? 0 : fireworks.flightDuration();
+            // 服务端的两次寿命随机数未同步，按其均值估算。
+            boost = Math.max(boost, Math.max(1, 10 * (1 + flight) + 6 - rocket.age));
+        }
+        return boost;
+    }
+
+    static Motion falling(double gravity) {
+        return (v, tick) -> tick == 1 ? v : LandingPhysics.nextVelocity(v, gravity);
+    }
+
+    static Motion glide(UnaryOperator<Vec3d> physics, Vec3d look, int boostTicks) {
+        // 观测速度已含本刻烟花推力。滑翔在移动前计算，下一次推力在移动后生效。
+        Vec3d thrust = look.multiply(0.85);
+        return (v, tick) -> physics.apply(tick > 1 && tick <= boostTicks + 1 ? v.multiply(0.5).add(thrust) : v);
+    }
+
+    Frame at(int tick) {
+        return advance(tick, false);
+    }
+
+    private Frame advance(int tick, boolean descending) {
+        while (frames.size() <= tick) {
+            Frame prior = frames.getLast();
+            Vec3d step = motion.step(prior.velocity, frames.size());
+            if (descending && step.y >= 0) return null;
+            if (prior.grounded && step.y < 0) step = step.multiply(1, 0, 1);
+            if (!prior.reliable || step.lengthSquared() < 1e-12 && prior.grounded) {
+                frames.add(prior);
+                continue;
+            }
+            boolean known = terrain.known(prior.body.offset(step));
+            Vec3d move = known ? terrain.adjust(prior.body, step) : Vec3d.ZERO;
+            boolean grounded = move.y > step.y + 1e-6 || prior.grounded && step.y == 0;
+            Vec3d next = new Vec3d(move.x == step.x ? step.x : 0,
+                    move.y == step.y ? step.y : 0, move.z == step.z ? step.z : 0);
+            frames.add(new Frame(prior.body.offset(move), prior.eye.add(move),
+                    grounded ? move.multiply(1, 0, 1) : move, next, grounded, known));
+        }
+        return frames.get(tick);
+    }
+
+    PearlBallistics.Shot shot(int tick) {
+        Frame f = at(tick);
+        return new PearlBallistics.Shot(f.eye, f.carry);
+    }
+
+    List<Vec3d> descent(double height, int ticks) {
+        var eyes = new ArrayList<Vec3d>(ticks + 1);
+        for (int i = 0; i <= ticks; i++) {
+            var f = advance(i, true);
+            if (f == null) break;
+            Vec3d eye = f.feet().add(0, height, 0);
+            if (i > 0 && (!f.reliable || f.grounded || eye.y >= eyes.getLast().y)) break;
+            eyes.add(eye);
+            if (eye.y < eyes.getFirst().y - TargetScan.RANGE) break;
+        }
+        return eyes;
+    }
+}

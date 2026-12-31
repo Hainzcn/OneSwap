@@ -26,7 +26,7 @@ class AimFieldTest {
     private TargetTrack.Forecast target(double distance, double vx, double turn) {
         Vec3d feet = new Vec3d(0, -0.9, distance), velocity = new Vec3d(vx, 0, 0);
         var estimate = new MotionFilter.Estimate(feet, velocity, 0.0003, 0, 0.00003, turn, false);
-        return new TargetTrack.Forecast(estimate, TargetTrack.predict(feet, velocity, 0, (v, p) -> v), 0.6, 1.8, false);
+        return new TargetTrack.Forecast(estimate, TargetTrack.predict(feet, velocity, 0, 0, null, (v, p) -> v), 0.6, 1.8, false);
     }
 
     private AimField field(TargetTrack.Forecast target, boolean shield, BiPredicate<Vec3d, Vec3d> clear) {
@@ -224,6 +224,10 @@ class AimFieldTest {
         assertTrue(peaks >= 2, "peaks=" + peaks);
     }
 
+    private static PlayerPath.Frame moved(Vec3d step) {
+        return new PlayerPath.Frame(null, step.add(0, 0.1, 0), step, step, false, true);
+    }
+
     @Test
     void futureAimIncludesIncreasingChargeTargetAndShooterMovement() {
         var target = target(18, 0.18, 0);
@@ -231,13 +235,13 @@ class AimFieldTest {
         var now = ArrowAim.delayed(bow, target, 0, CLEAR);
         assertNotNull(now);
         for (int i = 0; i < 10; i++) {
-            bow = bow.next(Vec3d.ZERO);
+            bow = bow.after(1, moved(Vec3d.ZERO));
         }
         var later = ArrowAim.delayed(bow, target, 10, CLEAR);
         assertNotNull(later);
         assertTrue(later.direction().y < now.direction().y);
         assertTrue(later.direction().x > now.direction().x);
-        var moving = ArrowAim.delayed(bow.next(new Vec3d(0.12, 0, 0)), target, 10, CLEAR);
+        var moving = ArrowAim.delayed(bow.after(1, moved(new Vec3d(0.12, 0, 0))), target, 10, CLEAR);
         assertNotNull(moving);
         assertTrue(moving.direction().x < later.direction().x);
         assertNull(ArrowAim.delayed(bow, target, 10, (a, b) -> b.z < 8));
@@ -248,7 +252,7 @@ class AimFieldTest {
         Vec3d velocity = new Vec3d(0.3, 0, 0);
         var trident = new RangedShot(RangedShot.Weapon.TRIDENT, 9, 0, Vec3d.ZERO, velocity);
         assertEquals(0, trident.projectile().speed());
-        assertEquals(2.5, trident.next(velocity).projectile().speed());
+        assertEquals(2.5, trident.after(1, moved(velocity)).projectile().speed());
         assertEquals(velocity, trident.projectile().carry());
         var crossbow = new RangedShot(RangedShot.Weapon.CROSSBOW, 0, 0, Vec3d.ZERO, velocity);
         assertEquals(Vec3d.ZERO, crossbow.projectile().carry());
@@ -299,11 +303,11 @@ class AimFieldTest {
         var memory = new AttackMemory();
         var input = new AimFocus.Observation(Vec3d.ZERO, aim.direction(), 1, java.util.Map.of(),
                 ProjectilePath.Trace.EMPTY, last);
-        focus.select(List.of(direct), null, input, memory, 0, java.util.Set.of(), 0);
-        assertSame(held, focus.select(List.of(held), null, input, memory, 1, java.util.Set.of(), 0).main());
+        focus.select(List.of(direct), java.util.Set.of(), input, memory, 0, java.util.Set.of(), 0);
+        assertSame(held, focus.select(List.of(held), java.util.Set.of(), input, memory, 1, java.util.Set.of(), 0).main());
         var away = new AimFocus.Observation(Vec3d.ZERO, aim.direction().negate(), 1, java.util.Map.of(),
                 ProjectilePath.Trace.EMPTY, last);
-        assertNull(focus.select(List.of(held), null, away, memory, 2, java.util.Set.of(), 0).main());
+        assertNull(focus.select(List.of(held), java.util.Set.of(), away, memory, 2, java.util.Set.of(), 0).main());
         for (int count : new int[] {0, 3, 7}) {
             var calls = new AtomicInteger();
             for (int i = 0; i < count; i++) {

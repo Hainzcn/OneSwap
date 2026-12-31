@@ -64,16 +64,16 @@ final class AimMotion {
         if (previous != null) {
             Vec3d before = previous.marker().direction();
             Vec3d next = marker.direction();
-            boolean urgent = marker.kind() != Kind.ARROW && marker.kind() != Kind.PEARL;
-            if (urgent) {
-                // 最多保留很小的出手方向误差，避免快速下落时显示上一刻的投掷角。
-                t = Math.max(t, (float) (1 - 0.0015 / Math.max(1e-9, before.distanceTo(next))));
-            }
+            var catchPoint = marker.intercept();
+            boolean rescue = catchPoint == null && marker.kind() != Kind.ARROW && marker.kind() != Kind.PEARL;
+            double bound = rescue ? 0.002 : marker.kind() == Kind.CHARGE ? catchPoint.tolerance() * 0.9 : Double.POSITIVE_INFINITY;
+            double gap = before.distanceTo(next);
+            if (gap > bound) t = Math.max(t, (float) (1 - bound * 0.75 / gap));
             Vec3d raw = before.lerp(next, t).normalize();
-            Vec3d filtered = direction.apply(raw, dt, urgent ? amount * 0.15 : amount,
-                    42, urgent ? 0.0005 : 0.003).normalize();
+            Vec3d filtered = direction.apply(raw, dt, rescue ? amount * 0.15 : amount,
+                    42, Math.min(0.003, bound * 0.24)).normalize();
             shift = filtered.subtract(raw);
-            marker = new Marker(marker.kind(), filtered, marker.ticks());
+            marker = new Marker(marker.kind(), filtered, marker.intercept());
         } else {
             direction.reset(marker.direction());
         }

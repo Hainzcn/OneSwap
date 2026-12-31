@@ -21,7 +21,7 @@ class AimFocusTest {
     private final AimFocus focus = new AimFocus();
     private final AttackMemory memory = new AttackMemory();
     private final Map<UUID, SecondaryAim.Solution> solutions = new HashMap<>();
-    private UUID lock;
+    private Set<UUID> locks = Set.of();
     private int tick;
     private double charge = 1;
 
@@ -40,10 +40,55 @@ class AimFocusTest {
 
     private Candidate step(double angle, UUID hit, Candidate... targets) {
         var first = hit == null ? null : new ProjectilePath.Hit(ProjectilePath.Type.ENTITY, hit, look(angle), 5);
-        var trace = new ProjectilePath.Trace(first, List.of(), Map.of());
+        var trace = new ProjectilePath.Trace(first, List.of(), Map.of(), 3);
         var input = new AimFocus.Observation(Vec3d.ZERO, look(angle), charge, solutions, trace, null);
-        var pool = focus.shortlist(List.of(targets), lock == null ? Set.of() : Set.of(lock), memory, tick, Set.of());
-        return focus.select(pool, lock, input, memory, tick++, Set.of(), 3).main();
+        var pool = focus.shortlist(List.of(targets), locks, memory, tick, Set.of());
+        return focus.select(pool, locks, input, memory, tick++, Set.of(), 3).main();
+    }
+
+    @Test
+    void depthBandsSurviveCrowdsAndManualMarksCompeteOnlyWithEachOther() {
+        List<Candidate> crowd = new ArrayList<>();
+        for (int i = 1; i < 24; i++) {
+            var id = new UUID(0, i);
+            crowd.add(new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, false,
+                    i == 23 ? 60 : i == 22 ? 30 : 8, 0, true, i == 1, false, null));
+            solutions.put(id, aim(0));
+        }
+        var pool = focus.shortlist(crowd, Set.of(), memory, 1, Set.of());
+        assertEquals(Set.of(8.0, 30.0, 60.0), pool.stream().map(Candidate::distance).collect(java.util.stream.Collectors.toSet()));
+        var near = crowd.getFirst();
+        var middle = crowd.get(21);
+        var far = crowd.getLast();
+        locks = Set.of(near.id(), middle.id());
+        assertSame(near, step(0, null, near, middle, far));
+        for (int t = 0; t < 26; t++) step(0, null, near, middle, far);
+        assertSame(middle, step(0, null, near, middle, far));
+        assertEquals(LOCKED, focus.state());
+        assertSame(near, step(0, near.id(), near, far));
+        for (int t = 0; t < 30; t++) step(t * 0.5, null, near, far);
+        assertTrue(focus.concentration() < 0.3);
+        step(-15, null, near);
+        assertEquals(0, focus.concentration());
+    }
+
+    @Test
+    void stableDepthReplay() {
+        solutions.put(A, aim(0));
+        solutions.put(B, aim(0));
+        var near = mob(A, 0, true);
+        var far = mob(B, 0, false);
+        int switches = 0, transfer = -1;
+        UUID last = null;
+        for (int t = 0; t < 40; t++) {
+            UUID id = step(0, null, near, far).id();
+            if (last != null && !last.equals(id)) switches++;
+            if (transfer < 0 && id.equals(B)) transfer = t;
+            last = id;
+        }
+        assertEquals(1, switches);
+        assertTrue(transfer >= 10 && transfer < 24);
+        System.out.printf("depth transfer %d switches %d%n", transfer, switches);
     }
 
     @Test
@@ -119,18 +164,17 @@ class AimFocusTest {
         manual.finish();
         var a = mob(A, 40, false);
         var b = mob(B, 0, true);
-        lock = TargetLock.primary(List.of(a, b), manual.selected());
-        assertEquals(A, lock);
+        locks = manual.selected();
         for (int i = 0; i < 12; i++) assertSame(a, step(0, B, b, a));
         assertEquals(LOCKED, focus.state());
         manual.begin(Set.of(B), 1, true);
         manual.finish();
         assertEquals(Set.of(A, B), manual.selected());
-        lock = TargetLock.primary(List.of(a, b), manual.selected());
-        assertEquals(B, lock);
+        locks = manual.selected();
+        for (int i = 0; i < 4; i++) step(0, B, b, a);
         assertSame(b, step(0, B, b, a));
-        assertEquals(A, TargetLock.primary(List.of(a), manual.selected()));
-        assertNull(TargetLock.primary(List.of(), manual.selected()));
+        assertSame(a, step(0, null, a));
+        assertNull(step(0, null));
     }
 
     @Test
@@ -175,7 +219,7 @@ class AimFocusTest {
             assertEquals(pool, focus.shortlist(targets.reversed(), Set.of(A), memory, 0, Set.of()));
             var input = new AimFocus.Observation(Vec3d.ZERO, look(0), 1, solutions, ProjectilePath.Trace.EMPTY, null);
             for (int limit : new int[] {0, 3, 7}) {
-                var selection = focus.select(pool, A, input, memory, 0, Set.of(), limit);
+                var selection = focus.select(pool, Set.of(A), input, memory, 0, Set.of(), limit);
                 assertEquals(A, selection.main().id());
                 assertEquals(limit, selection.others().size());
                 assertFalse(selection.others().contains(selection.main()));
@@ -228,9 +272,9 @@ class AimFocusTest {
         assertSame(away, step(10, B, away, b));
         assertSame(a, step(0, A, a));
         assertSame(away, step(10, B, away, b));
-        lock = B;
+        locks = Set.of(B);
         var hidden = new Candidate(B, null, TargetScan.Kind.MONSTER, true, false, true, 15, 0, false, false, false, null);
-        assertNull(step(0, A, a, hidden));
+        assertSame(a, step(0, A, a, hidden));
         assertSame(b, step(0, A, a, b));
         assertEquals(LOCKED, focus.state());
     }

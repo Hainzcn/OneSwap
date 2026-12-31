@@ -58,15 +58,19 @@ record RangedShot(Weapon weapon, int ticks, int power, Vec3d origin, Vec3d carry
         return new ArrowBallistics(origin, weapon == Weapon.CROSSBOW ? Vec3d.ZERO : carry, speed);
     }
 
-    RangedShot next(Vec3d movement) {
-        return new RangedShot(weapon, ticks + 1, power, origin.add(movement), movement);
+    RangedShot after(int wait, PlayerPath.Frame frame) {
+        return new RangedShot(weapon, ticks + wait, power, frame.eye().add(0, -0.1, 0), frame.carry());
+    }
+
+    int minimumDamage(double speed) {
+        return weapon == Weapon.TRIDENT ? 8 : (int) Math.ceil(speed * (power > 0 ? 2.5 + power * 0.5 : 2));
     }
 
     double damage(double speed) {
         if (weapon == Weapon.TRIDENT) {
             return 8;
         }
-        int base = (int) Math.ceil(speed * (power > 0 ? 2.5 + power * 0.5 : 2));
+        int base = minimumDamage(speed);
         return charge() == 1 ? base + (base / 2 + 1) * 0.5 : base;
     }
 }

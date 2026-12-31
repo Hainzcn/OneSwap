@@ -74,7 +74,7 @@ public final class ElytraSwapper {
         if (ctx == null || !isElytra(ctx.worn())) {
             return Result.BLOCKED;
         }
-        GlideFirework.getInstance().returnOffhandNow(mc);
+        if (!OffhandCoordinator.beforeDetach(mc)) return Result.BLOCKED;
         int sourceIndex = find(ctx.inventory(), ElytraSwapper::isChestplate);
         // 背包里一件胸甲都没有：R 退化成「脱」，把身上这件鞘翅放回背包
         return sourceIndex < 0 ? takeOffToInventory(mc, ctx) : swapInto(mc, ctx, sourceIndex);
@@ -154,7 +154,7 @@ public final class ElytraSwapper {
         int bestIndex = Integer.MAX_VALUE;
         for (int screenSlot = 0; screenSlot < handler.slots.size(); screenSlot++) {
             Slot slot = handler.getSlot(screenSlot);
-            if (screenSlot != excludedSlot && slot.getIndex() < bestIndex
+            if (screenSlot != excludedSlot && !OffhandCoordinator.reserved(slot.getIndex()) && slot.getIndex() < bestIndex
                     && SlotLookup.isMainSlot(slot, inventory) && slot.getStack().isEmpty()) {
                 best = screenSlot;
                 bestIndex = slot.getIndex();
@@ -226,7 +226,7 @@ public final class ElytraSwapper {
     /** 在背包里按 Predicate 找第一件（快捷栏优先），返回物品栏索引。 */
     private static int find(PlayerInventory inventory, Predicate<ItemStack> wanted) {
         for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
-            if (wanted.test(inventory.getStack(index))) {
+            if (!OffhandCoordinator.reserved(index) && wanted.test(inventory.getStack(index))) {
                 return index;
             }
         }

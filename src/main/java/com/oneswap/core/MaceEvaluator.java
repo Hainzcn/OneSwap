@@ -140,20 +140,20 @@ final class MaceEvaluator {
     }
 
     /** 按原版重锤加成、密度、护甲与破甲规则估算实际伤害。 */
-    private static float expectedDamage(ItemStack stack, Context ctx) {
+    static float expectedDamage(ItemStack stack, Context ctx) {
         float raw = ctx.base();
         if (ctx.state().smash()) {
             raw += smashBonus(ctx.fall())
                     + 0.5F * WeaponScanner.level(stack, Enchantments.DENSITY) * (float) ctx.fall();
         }
-        float armor = ctx.target().armor();
-        if (armor <= 0.0F) {
-            return raw;
-        }
-        float toughness = ctx.target().toughness();
-        float reduction = MathHelper.clamp(armor - raw / (2.0F + toughness / 4.0F), armor * 0.2F, 20.0F);
-        float effectiveness = reduction / 25.0F - 0.15F * WeaponScanner.level(stack, Enchantments.BREACH);
-        return raw * (1.0F - MathHelper.clamp(effectiveness, 0.0F, 1.0F));
+        return afterArmor(raw, ctx.target, WeaponScanner.level(stack, Enchantments.BREACH));
+    }
+
+    static float afterArmor(float raw, Target target, int breach) {
+        float armor = target.armor;
+        if (armor <= 0) return raw;
+        float reduction = MathHelper.clamp(armor - raw / (2 + target.toughness / 4), armor * 0.2F, 20);
+        return raw * (1 - MathHelper.clamp(reduction / 25 - 0.15F * breach, 0, 1));
     }
 
     /** 原版砸击基础加成：分段线性，拐点在 3 格与 8 格。 */
@@ -173,7 +173,7 @@ final class MaceEvaluator {
      * <p>取属性值而不是物品修饰符：它已经把力量效果与武器底子算进来了。几把候选锤的底子相同，
      * 所以这个近似只影响破甲项的绝对值，不改变排序方向。</p>
      */
-    private static float baseAttackDamage(PlayerEntity player) {
+    static float baseAttackDamage(PlayerEntity player) {
         double value = player.getAttributeValue(EntityAttributes.ATTACK_DAMAGE);
         return value > 1.0 ? (float) value : 1.0F;
     }
@@ -195,11 +195,11 @@ final class MaceEvaluator {
             return new Target(living.getArmor(),
                     (float) living.getAttributeValue(EntityAttributes.ARMOR_TOUGHNESS),
                     living.getHealth() + living.getAbsorptionAmount(),
-                    reductionOf(living));
+                    reductionOf(living, false));
         }
 
         /** 合并抗性提升与保护附魔的减伤；保护附魔的等级客户端可读。 */
-        private static float reductionOf(LivingEntity living) {
+        static float reductionOf(LivingEntity living, boolean projectile) {
             float factor = 1.0F;
             StatusEffectInstance resistance = living.getStatusEffect(StatusEffects.RESISTANCE);
             if (resistance != null) {
@@ -211,7 +211,9 @@ final class MaceEvaluator {
             }
             int points = 0;
             for (EquipmentSlot slot : ARMOR_SLOTS) {
-                points += WeaponScanner.level(living.getEquippedStack(slot), Enchantments.PROTECTION);
+                var stack = living.getEquippedStack(slot);
+                points += WeaponScanner.level(stack, Enchantments.PROTECTION);
+                if (projectile) points += 2 * WeaponScanner.level(stack, Enchantments.PROJECTILE_PROTECTION);
             }
             factor *= 1.0F - MathHelper.clamp((float) points, 0.0F, 20.0F) / 25.0F;
             return Math.max(factor, 0.0F);

@@ -272,7 +272,7 @@ public final class TakeoffSequence {
      *
      * <p>点火与展翼放在同一 tick：包按发送顺序被服务端处理，{@code START_FALL_FLYING} 先到，
      * 服务端的 {@code FireworkRocketItem#use} 读到的就是滑翔状态；护航会话与第一发火箭
-     * 再由 {@code GlideFirework#onClientTick} 在同一 tick 末尾出手。展翼越早，火箭推力越早
+     * 再由 {@code OffhandCoordinator#tick} 在同一 tick 末尾出手。展翼越早，火箭推力越早
      * 叠上去，起跳的上升速度不会被滑翔态白白吃掉。</p>
      */
     private void deploy(MinecraftClient mc, ClientPlayerEntity player, boolean keyDown, OneSwapConfig cfg) {

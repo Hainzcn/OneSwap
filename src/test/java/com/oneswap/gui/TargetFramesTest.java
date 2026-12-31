@@ -131,7 +131,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true);
+        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, List.of(), Map.of(), null);
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {
@@ -158,8 +158,51 @@ class TargetFramesTest {
         assertTrue(mid.x > 0 && mid.x < b.solution().direction().x);
         var moved = new CombatScene.Guide(new Vec3d(5, 0, 0), b.solution(), 0);
         assertSame(b.solution().direction(), ForecastHud.interpolate(a, moved, 0.5f));
-        var main = new AimProjection.Pixel(160, 90);
-        assertTrue(ForecastHud.overlaps(main, new AimProjection.Pixel(163, 92), 7));
-        assertFalse(ForecastHud.overlaps(main, new AimProjection.Pixel(167, 91), 7));
+        var main = HudLayout.Shape.diamond(160, 90, 8);
+        assertTrue(main.intersects(HudLayout.Shape.diamond(163, 92, 6)));
+        assertFalse(main.intersects(HudLayout.Shape.diamond(167, 91, 6)));
+    }
+
+    @Test
+    void cornersDoNotOccupyTheWholeMeleeAreaAndHiddenMarksLeaveNoClaim() {
+        var waiting = new MaceWindow.Timing(Double.POSITIVE_INFINITY, 4, false, false, true, 1);
+        var bounds = TargetFrames.bounds(new AimProjection.Pixel(50, 50), 9, true, true, waiting, 0);
+        assertTrue(bounds.stream().noneMatch(s -> s.intersects(HudLayout.Shape.square(60, 50, 5))));
+        assertTrue(bounds.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(65, 65, 4))));
+        assertTrue(bounds.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(50, 41, 3))));
+        var layout = new HudLayout();
+        var visible = new java.util.ArrayList<Integer>();
+        UUID primary = new UUID(2, 8);
+        layout.add(new UUID(2, 1), HudLayout.Layer.NORMAL, 0, List.of(HudLayout.Shape.square(54, 50, 6)), () -> fail());
+        layout.add(primary, HudLayout.Layer.AIM, 0, List.of(HudLayout.Shape.diamond(50, 50, 6)), () -> visible.add(1));
+        layout.add(new UUID(2, 3), HudLayout.Layer.NORMAL, 0, List.of(HudLayout.Shape.square(58, 50, 5)), () -> visible.add(3));
+        layout.add(primary, HudLayout.Layer.PRIMARY, 0, List.of(HudLayout.Shape.square(50, 50, 6)), () -> visible.add(2));
+        layout.render();
+        assertEquals(List.of(1, 2, 3), visible);
+    }
+
+    @Test
+    void actualAndImminentWindowsPrecedeLocksAndOrdinaryEnemyMarks() {
+        var imminent = new CombatScene.Mark(1, new UUID(2, 1), 1, false, false, true, false, false, false,
+                false, null, new MaceWindow.Timing(4, 4, false, false, true, 0));
+        assertEquals(HudLayout.Layer.IMMINENT, TargetFrames.priority(imminent, false, false));
+        assertEquals(HudLayout.Layer.ASSIST, TargetFrames.priority(imminent, true, true));
+        assertTrue(HudLayout.Layer.IMMINENT.compareTo(HudLayout.Layer.LOCK) < 0);
+        assertTrue(HudLayout.Layer.LOCK.compareTo(HudLayout.Layer.RED) < 0);
+    }
+
+    @Test
+    void viewportEdgeUsesTheBodyAndNeverTheMarkerBand() {
+        var p = new AimProjection.Pixel(319, 179);
+        assertFalse(TargetFrames.inside(p, 320, 180, 85));
+        assertFalse(TargetFrames.outside(p, 320, 180, true));
+        assertFalse(AimProjection.place(159, 89, false, 320, 180).edge());
+        assertTrue(TargetFrames.outside(null, 320, 180, false));
+        for (int sign : new int[]{-1, 1}) {
+            for (int y : new int[]{-1, 1}) {
+                assertTrue(AimProjection.place(sign * 182, y * 112, false, 320, 180).edge());
+                assertFalse(AimProjection.place(sign * 182, y * 112, false, 640, 360).edge());
+            }
+        }
     }
 }

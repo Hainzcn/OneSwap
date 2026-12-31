@@ -7,6 +7,8 @@ import com.oneswap.core.AttackMemory;
 import com.oneswap.core.CursorGuard;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.MaceWindow;
+import com.oneswap.core.OffhandCoordinator;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.Entity;
@@ -45,6 +47,9 @@ public abstract class ClientPlayerInteractionManagerMixin {
         ActionResult result = original.call(player, hand);
         MinecraftClient mc = MinecraftClient.getInstance();
         if (result.isAccepted() && player == mc.player) {
+            if (hand == Hand.OFF_HAND && item == Items.FIREWORK_ROCKET && !player.isInCreativeMode()) {
+                OffhandCoordinator.fireworkUsed();
+            }
             if (charged) AttackMemory.rememberShot(mc);
             HotbarUse.onItemUse(mc, item);
         }
@@ -54,6 +59,11 @@ public abstract class ClientPlayerInteractionManagerMixin {
     @Inject(method = "clickSlot", at = @At("HEAD"))
     private void oneswap$beforeClickSlot(int syncId, int slotId, int button, SlotActionType actionType,
                                          PlayerEntity player, CallbackInfo ci) {
+        if (player != null && MinecraftClient.getInstance().currentScreen != null
+                && (actionType == SlotActionType.SWAP && button == PlayerInventory.OFF_HAND_SLOT
+                || player.currentScreenHandler == player.playerScreenHandler && slotId == 45)) {
+            OffhandCoordinator.manualChange();
+        }
         CursorGuard.beforeClick(player == null ? null : player.currentScreenHandler, slotId);
     }
 

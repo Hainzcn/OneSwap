@@ -42,11 +42,11 @@ class InventoryTest {
     void totemNeverTakesSelectedHandAndPrefersStorage() {
         inventory.setSelectedSlot(3);
         inventory.setStack(3, new ItemStack(Items.TOTEM_OF_UNDYING));
-        assertEquals(-1, TotemRefill.findSpare(inventory));
+        assertEquals(-1, OffhandState.spare(inventory, OffhandState.Need.REFILL, -1));
         inventory.setStack(7, new ItemStack(Items.TOTEM_OF_UNDYING));
-        assertEquals(7, TotemRefill.findSpare(inventory));
+        assertEquals(7, OffhandState.spare(inventory, OffhandState.Need.REFILL, -1));
         inventory.setStack(35, new ItemStack(Items.TOTEM_OF_UNDYING));
-        assertEquals(35, TotemRefill.findSpare(inventory));
+        assertEquals(35, OffhandState.spare(inventory, OffhandState.Need.REFILL, -1));
     }
 
     @Test
@@ -88,14 +88,13 @@ class InventoryTest {
         var original = new ItemStack(Items.SHIELD);
         var rocket = new ItemStack(Items.FIREWORK_ROCKET, 5);
         inventory.setStack(10, original.copy());
-        assertEquals(10, GlideFirework.pickRestoreTarget(handler, inventory, rocket, 10, original));
+        inventory.setStack(PlayerInventory.OFF_HAND_SLOT, rocket);
+        var loan = new OffhandState.Loan(OffhandState.Need.FIREWORK, 10, original, rocket.copy());
+        assertTrue(loan.matches(inventory));
         inventory.setStack(10, new ItemStack(Items.APPLE));
-        assertEquals(9, GlideFirework.pickRestoreTarget(handler, inventory, rocket, 10, original));
-        for (int i = 1; i < 36; i++) {
-            inventory.setStack(i, new ItemStack(Items.STONE));
-        }
-        assertEquals(-1, GlideFirework.pickRestoreTarget(handler, inventory, rocket, 10, original));
-        inventory.setStack(1, ItemStack.EMPTY);
-        assertEquals(37, GlideFirework.pickRestoreTarget(handler, inventory, rocket, 10, original));
+        assertFalse(loan.matches(inventory));
+        var state = new OffhandState();
+        for (int i = 1; i < 36; i++) inventory.setStack(i, new ItemStack(Items.STONE));
+        assertFalse(state.available(inventory, OffhandState.Need.SHIELD));
     }
 }

@@ -368,22 +368,22 @@ public final class OneSwapConfigScreen extends Screen {
      *
      * <p>白名单 / 黑名单各占一行，两份都能直接编辑，不用先切模式。</p>
      */
-    private void filterListRow(OneSwapConfig cfg, SpearFilterMode mode, String labelKey) {
+    private void filterListRow(String labelKey, List<String> target, List<String> initial, boolean entities) {
         if (!beginRow()) {
             return;
         }
         addLabel(labelKey);
-        List<String> target = mode == SpearFilterMode.WHITELIST ? cfg.spearWhitelist : cfg.spearBlacklist;
-        addDrawableChild(ButtonWidget.builder(filterListLabel(target), b -> {
+        addDrawableChild(ButtonWidget.builder(entities && target.isEmpty() && target == OneSwapConfig.get().markerWhitelist
+                ? Text.translatable("oneswap.gui.markerEmpty") : filterListLabel(target), b -> {
             if (this.client != null) {
-                this.client.setScreen(new SpearFilterScreen(this, mode));
+                this.client.setScreen(new FilterScreen(this, labelKey, target, initial, entities));
             }
         }).dimensions(this.controlX, controlY(), this.controlWidth, CONTROL_HEIGHT)
                 .tooltip(Tooltip.of(Text.translatable("oneswap.gui.filter.edit.tip")))
                 .build());
-        addResetButton(!target.equals(OneSwapConfig.defaultSpearFilter(mode)), () -> {
+        addResetButton(!target.equals(initial), () -> {
             target.clear();
-            target.addAll(OneSwapConfig.defaultSpearFilter(mode));
+            target.addAll(initial);
             rebuildLater();
         });
     }
@@ -532,8 +532,10 @@ public final class OneSwapConfigScreen extends Screen {
                         v -> cfg.spearFilterMode = v);
 
                 // 两份名单各占一行：白名单在上、黑名单在下
-                filterListRow(cfg, SpearFilterMode.WHITELIST, "oneswap.gui.spearFilterWhitelist");
-                filterListRow(cfg, SpearFilterMode.BLACKLIST, "oneswap.gui.spearFilterBlacklist");
+                filterListRow("oneswap.gui.spearFilterWhitelist", cfg.spearWhitelist,
+                        OneSwapConfig.defaultSpearFilter(SpearFilterMode.WHITELIST), false);
+                filterListRow("oneswap.gui.spearFilterBlacklist", cfg.spearBlacklist,
+                        OneSwapConfig.defaultSpearFilter(SpearFilterMode.BLACKLIST), false);
 
                 // 延迟这一列与重锤页复用同一组翻译键，只是绑定不同字段
                 intSliderRow("oneswap.gui.returnDelay", cfg.spearReturnDelayMs, defaults.spearReturnDelayMs, 0, 500, 5,
@@ -576,18 +578,64 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.targetTrail, defaults.targetTrail, v -> cfg.targetTrail = v);
                 toggleRow("oneswap.gui.projectileTrail", "oneswap.gui.projectileTrail.tip",
                         cfg.projectileTrail, defaults.projectileTrail, v -> cfg.projectileTrail = v);
+                toggleRow("oneswap.gui.targetHealth", "oneswap.gui.targetHealth.tip",
+                        cfg.targetHealth, defaults.targetHealth, v -> cfg.targetHealth = v);
+                toggleRow("oneswap.gui.attackCooldown", "oneswap.gui.attackCooldown.tip",
+                        cfg.attackCooldown, defaults.attackCooldown, v -> cfg.attackCooldown = v);
+                toggleRow("oneswap.gui.divePreview", "oneswap.gui.divePreview.tip",
+                        cfg.divePreview, defaults.divePreview, v -> cfg.divePreview = v);
+                toggleRow("oneswap.gui.pearlLanding", "oneswap.gui.pearlLanding.tip",
+                        cfg.pearlLanding, defaults.pearlLanding, v -> cfg.pearlLanding = v);
+                toggleRow("oneswap.gui.incomingPaths", "oneswap.gui.incomingPaths.tip",
+                        cfg.incomingPaths, defaults.incomingPaths, v -> cfg.incomingPaths = v);
+                toggleRow("oneswap.gui.dangerWarning", "oneswap.gui.dangerWarning.tip",
+                        cfg.dangerWarning, defaults.dangerWarning, v -> cfg.dangerWarning = v);
                 toggleRow("oneswap.gui.combatForecast", "oneswap.gui.combatForecast.tip",
                         cfg.combatForecast, defaults.combatForecast, v -> cfg.combatForecast = v);
                 intSliderRow("oneswap.gui.heatOpacity", "oneswap.gui.heatOpacity.tip", "oneswap.unit.percent",
                         cfg.heatOpacity, defaults.heatOpacity, 0, 100, 5, v -> cfg.heatOpacity = v);
                 toggleRow("oneswap.gui.landingGuide", "oneswap.gui.landingGuide.tip",
                         cfg.landingGuide, defaults.landingGuide, v -> cfg.landingGuide = v);
+                toggleRow("oneswap.gui.markerOnly", "oneswap.gui.markerOnly.tip",
+                        cfg.markerOnly, defaults.markerOnly, v -> cfg.markerOnly = v);
+                filterListRow("oneswap.gui.markerWhitelist", cfg.markerWhitelist, List.of(), true);
+                filterListRow("oneswap.gui.markerBlacklist", cfg.markerBlacklist, List.of(), true);
+                toggleRow("oneswap.gui.hideTeammates", "oneswap.gui.hideTeammates.tip",
+                        cfg.hideTeammates, defaults.hideTeammates, v -> cfg.hideTeammates = v);
+                toggleRow("oneswap.gui.ignorePets", "oneswap.gui.ignorePets.tip",
+                        cfg.ignorePets, defaults.ignorePets, v -> cfg.ignorePets = v);
+                toggleRow("oneswap.gui.ignorePassive", "oneswap.gui.ignorePassive.tip",
+                        cfg.ignorePassive, defaults.ignorePassive, v -> cfg.ignorePassive = v);
                 toggleRow("oneswap.gui.targetLock", "oneswap.gui.targetLock.tip",
                         cfg.targetLock, defaults.targetLock, v -> cfg.targetLock = v);
                 toggleRow("oneswap.gui.enemyMarks", "oneswap.gui.enemyMarks.tip",
                         cfg.enemyMarks, defaults.enemyMarks, v -> cfg.enemyMarks = v);
             }
             case SURVIVAL -> {
+                toggleRow("oneswap.gui.smartOffhand", "oneswap.gui.smartOffhand.tip",
+                        cfg.smartOffhand, defaults.smartOffhand, v -> cfg.smartOffhand = v);
+                toggleRow("oneswap.gui.smartTotem", "oneswap.gui.smartTotem.tip",
+                        cfg.smartTotem, defaults.smartTotem, v -> cfg.smartTotem = v);
+                intSliderRow("oneswap.gui.smartLowHealth", "oneswap.gui.smartLowHealth.tip", null,
+                        cfg.smartLowHealth, defaults.smartLowHealth, 1, 39, 1, v -> {
+                            cfg.smartLowHealth = v;
+                            if (cfg.smartRecoverHealth <= v) {
+                                cfg.smartRecoverHealth = v + 1;
+                                rebuildLater();
+                            }
+                        });
+                intSliderRow("oneswap.gui.smartRecoverHealth", "oneswap.gui.smartRecoverHealth.tip", null,
+                        cfg.smartRecoverHealth, defaults.smartRecoverHealth, 2, 40, 1, v -> {
+                            cfg.smartRecoverHealth = v;
+                            if (cfg.smartLowHealth >= v) {
+                                cfg.smartLowHealth = v - 1;
+                                rebuildLater();
+                            }
+                        });
+                toggleRow("oneswap.gui.smartShield", "oneswap.gui.smartShield.tip",
+                        cfg.smartShield, defaults.smartShield, v -> cfg.smartShield = v);
+                toggleRow("oneswap.gui.smartFirework", "oneswap.gui.smartFirework.tip",
+                        cfg.smartFirework, defaults.smartFirework, v -> cfg.smartFirework = v);
                 toggleRow("oneswap.gui.autoTotem", "oneswap.gui.autoTotem.tip",
                         cfg.autoTotem, defaults.autoTotem, v -> cfg.autoTotem = v);
                 choiceRow("oneswap.gui.landingMode", cfg.landingMode, defaults.landingMode, v -> cfg.landingMode = v);

@@ -1,6 +1,5 @@
 package com.oneswap.core;
 
-import com.oneswap.OneSwapClient;
 import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.mixin.MinecraftClientAccessor;
@@ -11,23 +10,16 @@ import net.minecraft.component.type.FireworksComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.Slot;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
-import org.slf4j.Logger;
 
 import java.util.concurrent.TimeUnit;
 
-/** 烟花助推、滑翔护航与临时副手换位。 */
+/** 管理三种烟花护航的需求与点火时机，副手归属由 OffhandCoordinator 统一决定。 */
 public final class GlideFirework {
     private static final GlideFirework INSTANCE = new GlideFirework();
-    private static final Logger LOGGER = OneSwapClient.LOGGER;
     private static final int USE_INTERVAL_TICKS = 4;
     private static final int BOOST_TIMEOUT_TICKS = 200;
-    private static final int RESTORE_MAX_ATTEMPTS = 40;
-    private static final int RESTORE_WAIT_TICKS = 600;
-    private static final int RESTORE_SETTLE_TICKS = 4;
     private static final long GLIDE_REFIRE_RETRY_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
 
     private enum Trigger {
@@ -57,22 +49,7 @@ public final class GlideFirework {
         }
     }
 
-    private static final class OffhandReturn {
-        final int sourceIndex;
-        final ItemStack original;
-        int attempts;
-        int waitTicks;
-        int settleTicks;
-        ItemStack expectedOffhand;
-
-        OffhandReturn(int sourceIndex, ItemStack original) {
-            this.sourceIndex = sourceIndex;
-            this.original = original;
-        }
-    }
-
     private Session session;
-    private OffhandReturn offhandReturn;
     private boolean firing;
     /** 起飞键是否仍按住；松开后由 {@link #minEscortTicks} 保住最后一段护航。 */
     private boolean takeoffHeld;
@@ -98,10 +75,6 @@ public final class GlideFirework {
         }
         this.takeoffHeld = held;
         this.minEscortTicks = Math.max(0, escortTicks);
-        // 展翼那一 tick 就出手：不把第一发留给下一次续发轮询，否则顶点处会空掉一 tick
-        if (session.phase == Phase.GLIDE) {
-            tickFlight(mc, player, session);
-        }
         return true;
     }
 
@@ -110,14 +83,11 @@ public final class GlideFirework {
         return session != null;
     }
 
-    boolean holdsOffhand() {
-        return session != null || offhandReturn != null;
-    }
-
     /** 右键烟花优先权也用于判断长矛预备是否需要归还主手。 */
     static boolean reservesUseKey(ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        return cfg.enabled && cfg.glideFirework && ElytraSwapper.wears(player);
+        return cfg.enabled && cfg.glideFirework && ElytraSwapper.wears(player)
+                && (!cfg.smartActive() || cfg.smartFirework || isFirework(player.getOffHandStack()));
     }
 
     boolean isFiring() {
@@ -128,90 +98,38 @@ public final class GlideFirework {
         return session != null || start(mc, player, Trigger.USE_KEY);
     }
 
-    /**
-     * 立刻结束会话并把借用的副手还回去。
-     *
-     * <p>脱鞘翅前必须先把副手还清：烟花是从主背包某一格换进副手的，副手原本为空时那一格
-     * 此刻也空着，而胸甲槽的落点正是「主背包第一个空格」。先脱再还，鞘翅会占掉那一格。
-     * 归还失败时不强行处理，保留待还状态交给 {@link #onClientTick} 重试。</p>
-     */
-    void returnOffhandNow(MinecraftClient mc) {
+    void stop() {
         session = null;
-        ClientPlayerEntity player = mc.player;
-        if (player == null || offhandReturn == null) {
-            return;
-        }
-        restore(mc, player, offhandReturn);
     }
 
-    public void onClientTick(MinecraftClient mc) {
-        ClientPlayerEntity player = mc.player;
-        if (mc.world == null || player == null || !player.isAlive()) {
-            return;
-        }
-
-        OneSwapConfig cfg = OneSwapConfig.get();
-        // 点按起飞：松开后还得把承诺的那一段飞完。按住时不计时，由按键本身说了算
+    boolean requested(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
         if (session != null && session.trigger == Trigger.TAKEOFF && !takeoffHeld && minEscortTicks > 0) {
             minEscortTicks--;
         }
-
-        startFromSprint(mc, player, cfg);
-
-        if (session != null) {
-            if (wantsToContinue(mc, player, cfg, session)) {
-                if (session.phase == Phase.BOOST) {
-                    tickBoost(mc, player, session);
-                } else if (player.isGliding()) {
-                    tickFlight(mc, player, session);
-                } else {
-                    session = null;
-                }
-            } else {
-                session = null;
-            }
+        if (session == null && cfg.enabled && cfg.glideFirework && player.isGliding() && mc.options.sprintKey.isPressed()) {
+            start(mc, player, Trigger.SPRINT);
         }
-        if (session == null && offhandReturn != null) {
-            restore(mc, player, offhandReturn);
-        }
+        if (session != null && (!wantsToContinue(mc, player, cfg, session)
+                || session.phase == Phase.GLIDE && !player.isGliding())) stop();
+        return session != null;
+    }
+
+    void fire(MinecraftClient mc, ClientPlayerEntity player) {
+        if (session == null || !isFirework(player.getOffHandStack())) return;
+        if (session.phase == Phase.BOOST) tickBoost(mc, player, session);
+        else tickFlight(mc, player, session);
     }
 
     public void reset() {
         session = null;
-        offhandReturn = null;
         firing = false;
         takeoffHeld = false;
         minEscortTicks = 0;
     }
 
-    /**
-     * 疾跑键入队：只在滑翔中成立。
-     *
-     * <p>疾跑键归原版输入，这里只读状态，不消费、不改写，地面与空中的疾跑仍按原版走。</p>
-     */
-    private void startFromSprint(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
-        if (session != null || offhandReturn != null || !cfg.enabled || !cfg.glideFirework
-                || !player.isGliding() || !mc.options.sprintKey.isPressed()) {
-            return;
-        }
-        start(mc, player, Trigger.SPRINT);
-    }
-
     private boolean start(MinecraftClient mc, ClientPlayerEntity player, Trigger trigger) {
         if (mc.currentScreen != null || mc.interactionManager == null || !player.isAlive()
-                || player.isSpectator() || offhandReturn != null) {
-            return false;
-        }
-        ItemStack offhand = player.getOffHandStack();
-        if (!isFirework(offhand)) {
-            // 先留副本：换进来的烟花会占住副手，原来那件随后被挪进来源槽
-            ItemStack original = offhand.copy();
-            int source = loadFirework(mc, player, -1);
-            if (source < 0) {
-                return false;
-            }
-            offhandReturn = new OffhandReturn(source, original);
-        }
+                || player.isSpectator() || !hasFirework(player)) return false;
         session = new Session(trigger, player.isGliding() ? Phase.GLIDE : Phase.BOOST);
         return true;
     }
@@ -224,10 +142,8 @@ public final class GlideFirework {
         return switch (active.trigger) {
             case USE_KEY -> cfg.glideFirework && mc.options.useKey.isPressed()
                     && WeaponScanner.kindOf(player.getMainHandStack()).isSwordOrAxe();
-            // 按住就一直续发；松开后只再多飞 minEscortTicks 个 tick，随后立刻还副手
             case TAKEOFF -> cfg.glideBoost && (takeoffHeld || minEscortTicks > 0)
                     && (active.phase != Phase.BOOST || active.boostTicks < BOOST_TIMEOUT_TICKS);
-            // 松开疾跑键或落地就收尾；落地由 {@link #onClientTick} 的阶段分支处理
             case SPRINT -> cfg.glideFirework && mc.options.sprintKey.isPressed();
         };
     }
@@ -238,20 +154,12 @@ public final class GlideFirework {
             if (active.useCooldown > 0 && --active.useCooldown > 0) {
                 return;
             }
-            if (!ensureFirework(mc, player)) {
-                session = null;
-                return;
-            }
             useOffhand(mc, player);
             active.useCooldown = USE_INTERVAL_TICKS;
             return;
         }
         if (active.glideRetryCooldown > 0) {
             active.glideRetryCooldown--;
-            return;
-        }
-        if (!ensureFirework(mc, player)) {
-            session = null;
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
@@ -266,10 +174,6 @@ public final class GlideFirework {
     private void tickFlight(MinecraftClient mc, ClientPlayerEntity player, Session active) {
         long now = System.nanoTime();
         if (now - active.nextFireNanos < 0) {
-            return;
-        }
-        if (!ensureFirework(mc, player)) {
-            session = null;
             return;
         }
         int flight = flightDuration(player.getOffHandStack());
@@ -307,100 +211,6 @@ public final class GlideFirework {
         return result.isAccepted();
     }
 
-    private boolean ensureFirework(MinecraftClient mc, ClientPlayerEntity player) {
-        int stash = offhandReturn == null ? -1 : offhandReturn.sourceIndex;
-        ItemStack held = player.getOffHandStack();
-        return isFirework(held) || held.isEmpty() && loadFirework(mc, player, stash) >= 0;
-    }
-
-    /** 从主背包换一组烟花到副手，返回来源索引；找不到或换不成返回 -1。 */
-    private static int loadFirework(MinecraftClient mc, ClientPlayerEntity player, int stashIndex) {
-        PlayerScreenHandler handler = player.playerScreenHandler;
-        if (player.currentScreenHandler != handler) {
-            return -1;
-        }
-        PlayerInventory inventory = player.getInventory();
-        int selected = inventory.getSelectedSlot();
-        for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
-            if (index == selected || index == stashIndex || !isFirework(inventory.getStack(index))) {
-                continue;
-            }
-            int slot = SlotLookup.screenSlot(handler, inventory, index);
-            return InventorySwapper.swapWithOffhand(mc, player, handler, slot) ? index : -1;
-        }
-        return -1;
-    }
-
-    private void restore(MinecraftClient mc, ClientPlayerEntity player, OffhandReturn pending) {
-        PlayerScreenHandler handler = player.playerScreenHandler;
-        if (player.currentScreenHandler != handler || !handler.getCursorStack().isEmpty()) {
-            return;
-        }
-
-        ItemStack offhand = player.getOffHandStack();
-        if (pending.settleTicks > 0) {
-            if (--pending.settleTicks > 0) {
-                return;
-            }
-            if (ItemStack.areEqual(offhand, pending.expectedOffhand)) {
-                offhandReturn = null;
-                return;
-            }
-        }
-        if ((!offhand.isEmpty() && !isFirework(offhand)) || (pending.original.isEmpty() && offhand.isEmpty())) {
-            offhandReturn = null;
-            return;
-        }
-
-        int target = pickRestoreTarget(handler, player.getInventory(), offhand, pending.sourceIndex, pending.original);
-        if (target < 0) {
-            if (++pending.waitTicks > RESTORE_WAIT_TICKS) {
-                LOGGER.warn("[OneSwap] No room to restore the offhand swap; leaving the inventory as it is");
-                offhandReturn = null;
-            }
-            return;
-        }
-        pending.waitTicks = 0;
-        if (++pending.attempts > RESTORE_MAX_ATTEMPTS) {
-            LOGGER.warn("[OneSwap] Could not restore the offhand swap after {} attempts", RESTORE_MAX_ATTEMPTS);
-            offhandReturn = null;
-            return;
-        }
-        ItemStack expected = handler.getSlot(target).getStack().copy();
-        if (InventorySwapper.swapWithOffhand(mc, player, handler, target)) {
-            // 留出时间观察服务端是否纠正本地换位
-            pending.expectedOffhand = expected;
-            pending.settleTicks = RESTORE_SETTLE_TICKS;
-        }
-    }
-
-    static int pickRestoreTarget(PlayerScreenHandler handler, PlayerInventory inventory,
-                                 ItemStack moving, int sourceIndex, ItemStack original) {
-        int stashSlot = SlotLookup.screenSlot(handler, inventory, sourceIndex);
-        if (stashSlot >= 0) {
-            ItemStack stored = handler.getSlot(stashSlot).getStack();
-            if (stored.isEmpty() || ItemStack.areEqual(stored, original)) {
-                return stashSlot;
-            }
-        }
-        int hotbarFallback = -1;
-        for (int screenSlot = 0; screenSlot < handler.slots.size(); screenSlot++) {
-            Slot slot = handler.getSlot(screenSlot);
-            if (!SlotLookup.isMainSlot(slot, inventory)
-                    || slot.getIndex() == inventory.getSelectedSlot() || !slot.getStack().isEmpty()
-                    || (!moving.isEmpty() && !slot.canInsert(moving))) {
-                continue;
-            }
-            if (!PlayerInventory.isValidHotbarIndex(slot.getIndex())) {
-                return screenSlot;
-            }
-            if (hotbarFallback < 0) {
-                hotbarFallback = screenSlot;
-            }
-        }
-        return hotbarFallback;
-    }
-
     /** 副手或主背包里还有没有烟花。只用来决定要不要提示，不参与能否起飞。 */
     static boolean hasFirework(ClientPlayerEntity player) {
         if (isFirework(player.getOffHandStack())) {
@@ -408,7 +218,7 @@ public final class GlideFirework {
         }
         PlayerInventory inventory = player.getInventory();
         for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
-            if (isFirework(inventory.getStack(index))) {
+            if (index != inventory.getSelectedSlot() && isFirework(inventory.getStack(index))) {
                 return true;
             }
         }

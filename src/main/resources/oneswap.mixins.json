@@ -16,6 +16,8 @@
     "KeyBindingMixin",
     "InGameHudMixin",
     "InGameHudAccessor",
+    "PersistentProjectileAccessor",
+    "ProjectileAccessor",
     "LivingEntityAccessor"
   ],
   "injectors": {

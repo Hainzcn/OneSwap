@@ -3,9 +3,13 @@ package com.oneswap.gui;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimAssist;
 import com.oneswap.core.CombatScene;
+import com.oneswap.core.CombatVitals;
 import com.oneswap.core.CombatScene.Mark;
 import com.oneswap.core.MaceWindow;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import com.oneswap.gui.HudLayout.Layer;
+import com.oneswap.gui.HudLayout.Shape;
+import java.util.List;
+import java.util.ArrayList;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.Vec3d;
@@ -25,7 +29,7 @@ final class TargetFrames {
     private static final float CLOSED = MELEE + 2;
 
     private final Map<UUID, Float> animation = new HashMap<>();
-    private final LongOpenHashSet occupied = new LongOpenHashSet();
+    private final Set<UUID> edges = new HashSet<>();
     private final Set<UUID> active = new HashSet<>();
     private final Set<UUID> frameHits = new HashSet<>();
     private final Set<UUID> hitsView = Collections.unmodifiableSet(frameHits);
@@ -40,7 +44,7 @@ final class TargetFrames {
         animation.clear();
         active.clear();
         frameHits.clear();
-        occupied.clear();
+        edges.clear();
         timestamp = 0;
     }
 
@@ -52,7 +56,7 @@ final class TargetFrames {
         }
         float step = timestamp == 0 ? 0 : Math.clamp((now - timestamp) / 70_000_000f, 0f, 1f);
         timestamp = now;
-        occupied.clear();
+        edges.retainAll(scene.locks());
         active.clear();
         frameHits.clear();
         var assist = AimAssist.active(mc, cfg) ? scene.assist() : null;
@@ -67,10 +71,28 @@ final class TargetFrames {
             if (mark.primary() && !hud.blendsPrimary()) prior = null;
             boolean assisted = assist != null && assist.matches(mark.id(), mark.uuid());
             Vec3d point = !assisted && cfg.targetTrail && cfg.arrowGuide ? prediction(mark, prior, progress) : null;
-            var pixel = hud.world(point == null ? center : point);
-            boolean locked = mark.visible() && scene.locks().contains(mark.uuid());
+            boolean locked = cfg.targetLock && mark.visible() && scene.locks().contains(mark.uuid());
+            int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
+            var current = hud.world(center);
+            if (locked && !inside(current, width, height, 100)) {
+                var edge = AimProjection.project(hud.view, center.subtract(hud.view.origin()), width, height);
+                if (edge != null && edge.edge() && outside(current, width, height, edges.contains(mark.uuid()))) {
+                    edges.add(mark.uuid());
+                    var x = edge.x();
+                    var y = edge.y();
+                    double bearing = Math.atan2(y - height / 2, x - width / 2);
+                    hud.layout.add(mark.uuid(), assisted ? Layer.ASSIST : Layer.LOCK, mark.red() ? 0 : 1,
+                            List.of(Shape.square(x, y, 17)),
+                            () -> CombatHud.chevron(draw, x, y, bearing, 0xFF000000 | mark.rgb()));
+                }
+                continue;
+            }
+            edges.remove(mark.uuid());
+            var prediction = point == null ? null : hud.world(point);
+            boolean projected = point != null && (!locked || inside(prediction, width, height, 100));
+            var pixel = projected ? prediction : current;
             int range = assisted || locked || mark.primary() || mark.hover() || mark.timing() != null ? 100 : cfg.markerView;
-            if (!inside(pixel, draw.getScaledWindowWidth(), draw.getScaledWindowHeight(), range)) continue;
+            if (!inside(pixel, width, height, range)) continue;
             var timing = mark.timing();
             boolean enlarged = assisted || locked || mark.hover() || mark.recent();
             boolean melee = timing != null || assisted && smash;
@@ -78,37 +100,121 @@ final class TargetFrames {
             if (mark.visible() && intersectsCursor(pixel, size, draw.getScaledWindowWidth(), draw.getScaledWindowHeight())) {
                 frameHits.add(mark.uuid());
             }
-            if (!occupy(pixel)) continue;
-            if (point != null && !mark.primary() && scene.lines()) {
-                hud.segment(hud.world(center), pixel, 0x9972DDFF, false);
-            }
             if (size > BASE) {
                 active.add(mark.uuid());
                 animation.put(mark.uuid(), size);
             }
-            int alpha = opacity(size, mark.red() || locked);
-            var matrix = draw.getMatrices();
-            matrix.pushMatrix();
-            matrix.translate(pixel.x(), pixel.y());
-            square(draw, size, 1, alpha << 24 | mark.rgb());
-            if (assisted || locked) {
-                int tip = melee ? -7 : -6;
-                int color = indicatorColor(mark.rgb(), assisted);
-                draw.fill(-2, tip - 3, 3, tip - 2, color);
-                draw.fill(-1, tip - 2, 2, tip - 1, color);
-                draw.fill(0, tip - 1, 1, tip, color);
+            var layer = priority(mark, assisted, locked);
+            double order = timing != null && Double.isFinite(timing.enter()) ? timing.enter() : 0;
+            var vitals = scene.vitals().get(mark.uuid());
+            boolean hideTiming = smash && !cfg.divePreview;
+            var shapes = bounds(pixel, size, locked || assisted, melee, hideTiming ? null : timing, progress);
+            if (vitals != null && vitals.maximum() > 0) {
+                shapes.add(new Shape(pixel.x(), pixel.y() + size / 2 + 3, 8, 1, false));
             }
-            if (timing != null && !smash) {
-                if (timing.signal(progress)) {
-                    square(draw, CLOSED, 1, signalColor(timing));
-                } else {
-                    int tint = Double.isFinite(timing.enter()) ? 0xDA000000 : 0x66000000;
-                    corners(draw, outerSize(timing.opening(progress)), tint | mark.rgb());
-                }
-            }
-            matrix.popMatrix();
+            hud.layout.add(mark.uuid(), layer, order, shapes, () -> {
+                if (projected && !mark.primary() && scene.lines()) hud.segment(current, pixel, 0x9972DDFF, false);
+                paint(draw, mark, pixel, size, assisted, locked, melee, hideTiming, progress);
+                if (vitals != null) vitals(draw, pixel, size, vitals, scene.tick());
+            });
         }
         animation.keySet().retainAll(active);
+    }
+
+    static boolean outside(AimProjection.Pixel p, int width, int height, boolean prior) {
+        return p == null || !inside(p, width, height, 100) && (prior || p.x() < -1 || p.x() > width + 1
+                || p.y() < -1 || p.y() > height + 1);
+    }
+
+    static Layer priority(Mark mark, boolean assisted, boolean locked) {
+        if (assisted) return Layer.ASSIST;
+        var timing = mark.timing();
+        if (timing != null && (timing.actual() || timing.enter() <= timing.lead() + 1)) return Layer.IMMINENT;
+        if (locked) return Layer.LOCK;
+        if (mark.primary() || timing != null && Double.isFinite(timing.enter())) return Layer.PRIMARY;
+        if (mark.hover() || mark.recent()) return Layer.HOVER;
+        return mark.red() ? Layer.RED : Layer.NORMAL;
+    }
+
+    static List<Shape> bounds(AimProjection.Pixel p, float size, boolean tip, boolean melee,
+                              MaceWindow.Timing timing, float progress) {
+        float x = p.x(), y = p.y();
+        var shapes = new ArrayList<Shape>(10);
+        shapes.add(Shape.square(x, y, size));
+        if (tip) shapes.add(new Shape(x + 0.5f, y - (melee ? 8.5f : 7.5f), 2.5f, 1.5f, false));
+        if (timing != null) {
+            float outer = timing.signal(progress) ? CLOSED : outerSize(timing.opening(progress));
+            float length = timing.signal(progress) ? outer / 2 : Math.min(5, (int) (outer / 3));
+            for (int i = 0; i < 4; i++) {
+                int a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1;
+                shapes.add(new Shape(x + a * (outer - length) / 2, y + b * (outer - 1) / 2, length / 2, 0.5f, false));
+                shapes.add(new Shape(x + a * (outer - 1) / 2, y + b * (outer - length) / 2, 0.5f, length / 2, false));
+            }
+        }
+        return shapes;
+    }
+
+    private static void paint(DrawContext draw, Mark mark, AimProjection.Pixel pixel, float size, boolean assisted,
+                              boolean locked, boolean melee, boolean smash, float progress) {
+        var timing = mark.timing();
+        int alpha = opacity(size, mark.red() || locked);
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(pixel.x(), pixel.y());
+        square(draw, size, 1, alpha << 24 | mark.rgb());
+        if (assisted || locked) {
+            int tip = melee ? -7 : -6;
+            int color = indicatorColor(mark.rgb(), assisted);
+            draw.fill(-2, tip - 3, 3, tip - 2, color);
+            draw.fill(-1, tip - 2, 2, tip - 1, color);
+            draw.fill(0, tip - 1, 1, tip, color);
+        }
+        if (timing != null && !smash) {
+            if (timing.signal(progress)) {
+                square(draw, CLOSED, 1, signalColor(timing));
+            } else {
+                int tint = Double.isFinite(timing.enter()) ? 0xDA000000 : 0x66000000;
+                corners(draw, outerSize(timing.opening(progress)), tint | mark.rgb());
+            }
+        }
+        matrix.popMatrix();
+    }
+
+    private static void vitals(DrawContext draw, AimProjection.Pixel pixel, float size, CombatVitals data, int tick) {
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(pixel.x(), pixel.y());
+        if (data.cooldown() < 1) {
+            float extent = size - 2;
+            for (int sign : new int[]{-1, 1}) {
+                matrix.pushMatrix();
+                matrix.translate(sign * (size / 2 - 0.5f) - 0.5f, extent / 2);
+                matrix.scale(1, -extent * (1 - data.cooldown()));
+                draw.fill(0, 0, 1, 1, 0xD0181A22);
+                matrix.popMatrix();
+            }
+        }
+        if (data.maximum() > 0) {
+            if (data.lethal() && tick < data.flashUntil()) corners(draw, size + 4, 0xFFFCD592);
+            matrix.translate(-8, size / 2 + 2);
+            float scale = 16 / (data.maximum() + data.absorption());
+            float health = data.health() * scale;
+            float total = health + data.absorption() * scale;
+            bar(draw, 0, health, 0xFFDF6469);
+            bar(draw, health, total, 0xFFFFCC53);
+            bar(draw, total - data.loss() * scale, total, 0xAAFFF3E0);
+        }
+        matrix.popMatrix();
+    }
+
+    private static void bar(DrawContext draw, float start, float end, int tint) {
+        if (end <= start) return;
+        var matrix = draw.getMatrices();
+        matrix.pushMatrix();
+        matrix.translate(start, 0);
+        matrix.scale(end - start, 2);
+        draw.fill(0, 0, 1, 1, tint);
+        matrix.popMatrix();
     }
 
     static int indicatorColor(int identity, boolean assisted) {
@@ -130,17 +236,6 @@ final class TargetFrames {
         if (point == null || prior == null || prior.primary() != mark.primary() || prior.predicted() == null
                 || !prior.uuid().equals(mark.uuid()) || prior.predicted().squaredDistanceTo(point) >= 4) return point;
         return prior.predicted().lerp(point, progress);
-    }
-
-    private boolean occupy(AimProjection.Pixel p) {
-        int x = (int) (p.x() / 3), y = (int) (p.y() / 3);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                if (occupied.contains((long) (x + dx) << 32 | (y + dy) & 0xffffffffL)) return false;
-            }
-        }
-        occupied.add((long) x << 32 | y & 0xffffffffL);
-        return true;
     }
 
     static float innerSize(float prior, boolean triggered, boolean melee, float step) {

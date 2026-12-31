@@ -51,9 +51,14 @@ final class SecondaryAim {
                 Vec3d center = motion.position().add(0, entity.getBoundingBox().getLengthY() / 2, 0);
                 Vec3d v = motion.velocity();
                 var old = active.get(a.id());
-                if (!entity.isOnGround() || v.lengthSquared() > 1
-                        || old != null && old.velocity.squaredDistanceTo(v) > 0.04) continue;
-                Solution result = old == null || motion.snap() ? null : old.reuse(now, i, center, v, shot);
+                if (!entity.isOnGround()) {
+                    var path = TargetTrack.get(mc, entity);
+                    var hit = arrow.solve(path::center);
+                    if (hit != null) next.put(a.id(), new Solution(path.centerAt(hit.ticks()), hit.direction(), hit.ticks()));
+                    active.remove(a.id());
+                    continue;
+                }
+                Solution result = old == null || motion.snap() || old.velocity.squaredDistanceTo(v) > 0.04 ? null : old.reuse(now, i, center, v, shot);
                 if (result == null) {
                     result = predict(arrow, center, v);
                     if (result == null) continue;

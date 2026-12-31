@@ -15,7 +15,17 @@ import java.util.function.Supplier;
 public final class AimGuide {
     public enum Kind { PEARL, CHARGE, COUNTDOWN, ARROW, WATER, WIND, SNOW }
 
-    public record Marker(Kind kind, Vec3d direction, int ticks) {
+    public record Interception(UUID pearl, int age, Vec3d point, double tolerance) {
+        boolean follows(Interception old) {
+            return old != null && old.pearl.equals(pearl) && Math.abs(age - old.age) <= 1
+                    && point.squaredDistanceTo(old.point) < 4;
+        }
+    }
+
+    public record Marker(Kind kind, Vec3d direction, Interception intercept) {
+        public Marker(Kind kind, Vec3d direction) {
+            this(kind, direction, null);
+        }
     }
 
     public record Area(Box bounds, int ticks, double confidence) {
@@ -37,7 +47,9 @@ public final class AimGuide {
                     && area.bounds.getCenter().squaredDistanceTo(old.area.bounds.getCenter()) >= 4) {
                 return false;
             }
-            return marker.kind == old.marker.kind && marker.direction.dotProduct(old.marker.direction) > 0.995;
+            if (marker.direction.dotProduct(old.marker.direction) <= 0.995) return false;
+            if (marker.intercept != null) return marker.intercept.follows(old.marker.intercept);
+            return old.marker.intercept == null && marker.kind == old.marker.kind;
         }
     }
 
@@ -83,14 +95,14 @@ public final class AimGuide {
         previewTicks = 80;
     }
 
-    public static void tick(MinecraftClient mc) {
+    public static DiveForecast.Window tick(MinecraftClient mc, java.util.List<ProjectileForecast.Prediction> projectiles) {
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
             if (!OneSwapConfig.get().hudActive()) {
                 TargetLock.reset();
                 AttackMemory.reset();
             }
-            return;
+            return null;
         }
         long start = System.nanoTime();
         var cfg = OneSwapConfig.get();
@@ -108,7 +120,7 @@ public final class AimGuide {
         var assist = pick == null ? null : new AimAssist.Focus(mode, pick.id(), pick.entity().getId());
         var bowTarget = mode == AimAssist.Mode.BOW && pick != null ? pick.entity() : null;
         if (bowTarget != null) TargetTrack.motion(mc, bowTarget);
-        var mace = descent.evaluate(candidates, current);
+        var mace = descent.evaluate(candidates, current, assist);
         Snapshot pearl = null;
         if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
             pearl = pearlMarker(mc, cfg);
@@ -117,19 +129,21 @@ public final class AimGuide {
         }
         var ranged = intent.update(mc, cfg, candidates, locks, shot, pearl == null, bowTarget, current, budget);
         Snapshot prompt = pearl != null ? pearl : ranged.prompt();
-        if (prompt == null) prompt = landing(mc, cfg, mace.cue());
+        if (prompt == null && !mace.ready()) prompt = landing(mc, cfg);
+        var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace(), current);
         previous = current;
-        current = CombatScene.publish(mc, session, prompt, candidates, mace, ranged, locks, assist, budget.lines());
+        current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist, budget.lines(), projectiles, vitals, mace.preview());
         budget.record(System.nanoTime() - start);
+        return mace.assisted();
     }
 
     static Snapshot ranged(OneSwapConfig cfg, ArrowAim aim, Supplier<AimField> heat) {
-        var marker = new Marker(Kind.ARROW, aim.solution().direction(), 0);
+        var marker = new Marker(Kind.ARROW, aim.solution().direction());
         return new Snapshot(marker, null, aim, cfg.showAimHeat() ? heat.get() : null, 0, false);
     }
 
-    private static Snapshot landing(MinecraftClient mc, OneSwapConfig cfg, MaceWindow.Cue cue) {
-        if (cfg.landingGuide && !cfg.autoLanding() && cue != MaceWindow.Cue.READY) {
+    private static Snapshot landing(MinecraftClient mc, OneSwapConfig cfg) {
+        if (cfg.landingGuide && !cfg.autoLanding()) {
             LandingMode mode = cfg.landingMode == LandingMode.OFF ? LandingMode.WATER_FIRST : cfg.landingMode;
             LandingAssist.Rescue rescue = LandingAssist.predict(mc, mode);
             if (rescue != null) {
@@ -142,7 +156,7 @@ public final class AimGuide {
                 double x = Math.floor(feet.x), z = Math.floor(feet.z);
                 Area area = cfg.combatForecast ? new Area(new Box(x, feet.y, z, x + 1, feet.y, z + 1),
                         rescue.landing().tick(), 1) : null;
-                return new Snapshot(new Marker(kind, rescue.direction(), 0), area, null, null,
+                return new Snapshot(new Marker(kind, rescue.direction()), area, null, null,
                         BlockPos.ofFloored(feet).asLong(), rescue.landing().tick() <= 1);
             }
         }
@@ -181,7 +195,7 @@ public final class AimGuide {
             }
             delay = plan.delay();
             Area area = cfg.combatForecast ? interceptArea(plan.intercept(), delay, forecast) : null;
-            return new Snapshot(new Marker(Kind.PEARL, plan.direction(), delay), area, null, null,
+            return new Snapshot(new Marker(Kind.PEARL, plan.direction()), area, null, null,
                     pinned.getId(), forecast.estimate().snap());
         }
         var window = pinned == null ? PearlBallistics.Window.manual() : PearlBallistics.Window.diagonal(delay - flight.elapsed());
@@ -198,10 +212,11 @@ public final class AimGuide {
                         (a, b) -> ProjectilePath.clear(mc, a, b, flight.entity()));
             }
         }
+        var hit = charge.intercept();
+        var intercept = new Interception(flight.entity().getUuid(), hit.state().age(), hit.destination(), charge.tolerance());
         Marker marker = new Marker(charge.waitTicks() == 0 ? Kind.CHARGE : Kind.COUNTDOWN,
-                charge.intercept().direction(), charge.waitTicks());
-        return new Snapshot(marker, area, null, windField, flight.entity().getId(),
-                charge.waitTicks() == 0 || forecast != null && forecast.estimate().snap());
+                hit.direction(), intercept);
+        return new Snapshot(marker, area, null, windField, flight.entity().getId(), false);
     }
 
     private static Area interceptArea(PearlBallistics.Intercept hit, int wait, TargetTrack.Forecast target) {
@@ -223,6 +238,7 @@ public final class AimGuide {
         intent.reset();
         budget = new HudBudget();
         MaceWindow.reset();
+        PlayerPath.clear();
         TargetTrack.clear();
         previous = current = null;
     }

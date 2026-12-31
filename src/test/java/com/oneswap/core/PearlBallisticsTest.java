@@ -55,8 +55,8 @@ class PearlBallisticsTest {
 
     @Test
     void unreachableOrExpiredPearlsDoNotSuggestAStraightUpThrow() {
-        assertNull(PearlBallistics.plan(shooter, false, new Target(new Vec3d(0, 64, 170), Vec3d.ZERO, 12)));
-        assertNull(PearlBallistics.plan(shooter, false, new Target(new Vec3d(0, 164, 16), Vec3d.ZERO, 12)));
+        assertNull(PearlBallistics.plan(t -> shooter, new Target(new Vec3d(0, 64, 170), Vec3d.ZERO, 12)));
+        assertNull(PearlBallistics.plan(t -> shooter, new Target(new Vec3d(0, 164, 16), Vec3d.ZERO, 12)));
         assertNull(PearlBallistics.intercept(shooter,
                 new Pearl(new Vec3d(0, 40, 0), new Vec3d(0, -1, 0), 12), null, 0));
         assertNull(PearlBallistics.intercept(shooter,
@@ -69,7 +69,7 @@ class PearlBallisticsTest {
         int late = 0;
         for (int distance : new int[] {8, 12, 18, 24, 30, 36, 42, 48}) {
             Target target = new Target(new Vec3d(1, 64, distance + 1), Vec3d.ZERO, 12);
-            Launch plan = PearlBallistics.plan(shooter, false, target);
+            Launch plan = PearlBallistics.plan(t -> shooter, target);
             assertNotNull(plan);
             int age = Math.max(1, plan.delay() - 2);
             int solved = 0;
@@ -80,7 +80,7 @@ class PearlBallisticsTest {
                         var actual = new Pearl(shot.position(), shot.velocity().add(vx, vy, vz), 0);
                         var observed = actual.advance(age);
                         var window = Window.diagonal(plan.delay() - age);
-                        var charge = window.find(shooter, false, observed, target, true);
+                        var charge = window.find(t -> shooter, observed, target, true);
                         if (charge == null) {
                             continue;
                         }
@@ -95,7 +95,7 @@ class PearlBallisticsTest {
                         var hit = charge.intercept();
                         assertEquals(hit.flightTicks(), PearlBallistics.firstHit(actual.advance(at), shooter, hit.direction(), 40));
                         assertTrue(hit.destination().subtract(target.after(0)).horizontalLength() <= 3);
-                        var recheck = Window.diagonal(plan.delay() - at).find(shooter, false, actual.advance(at), target, true);
+                        var recheck = Window.diagonal(plan.delay() - at).find(t -> shooter, actual.advance(at), target, true);
                         assertNotNull(recheck);
                         assertEquals(0, recheck.waitTicks());
                     }
@@ -109,7 +109,7 @@ class PearlBallisticsTest {
     @Test
     void manualWindFieldUsesTheSolvedEncounterAndClipsObstructions() {
         Pearl rising = shooter.launch(new Vec3d(0, 1, 0));
-        var charge = Window.manual().find(shooter, false, rising.advance(7), null, true);
+        var charge = Window.manual().find(t -> shooter, rising.advance(7), null, true);
         assertNotNull(charge);
         var field = AimField.wind(charge, (a, b) -> true);
         int mid = AimField.SIZE / 2;
@@ -124,25 +124,25 @@ class PearlBallisticsTest {
     @Test
     void manualGuideCanCountDownToANearbyWindowAndVerticalRespectsFixedDelay() {
         Pearl rising = shooter.launch(new Vec3d(0, 1, 0));
-        var manual = Window.manual().find(shooter, false, rising.advance(7), null, true);
+        var manual = Window.manual().find(t -> shooter, rising.advance(7), null, true);
         assertNotNull(manual);
         assertEquals(1, manual.waitTicks());
-        var vertical = Window.vertical(3).find(shooter, false, rising.advance(1), null, false);
+        var vertical = Window.vertical(3).find(t -> shooter, rising.advance(1), null, false);
         assertNotNull(vertical);
         assertEquals(3, vertical.waitTicks());
-        assertNull(Window.diagonal(-7).find(shooter, false, rising.advance(2), null, true));
-        assertNull(Window.vertical(-7).find(shooter, false, rising.advance(2), null, false));
+        assertNull(Window.diagonal(-7).find(t -> shooter, rising.advance(2), null, true));
+        assertNull(Window.vertical(-7).find(t -> shooter, rising.advance(2), null, false));
     }
 
     private static void verify(Shot shot, Target target, boolean airborne) {
-        Launch launch = PearlBallistics.plan(shot, airborne, target);
+        Launch launch = PearlBallistics.plan(t -> after(shot, airborne, t), target);
         assertNotNull(launch, target::toString);
         assertEquals(1, launch.direction().length(), 1e-6);
         assertTrue(launch.delay() >= 1);
         Pearl observed = shot.launch(launch.direction()).advance(launch.delay());
         Shot wind = shot;
         for (int i = 0; i < launch.delay(); i++) {
-            wind = wind.next(airborne);
+            wind = after(wind, airborne, 1);
         }
         Target moved = new Target(t -> target.after(t + launch.delay()), target.height());
         Intercept hit = PearlBallistics.intercept(wind, observed, moved, 0);
@@ -152,5 +152,13 @@ class PearlBallisticsTest {
         Vec3d above = observed.advance(first).position().subtract(moved.after(first));
         assertTrue(above.horizontalLength() <= 3, above::toString);
         assertTrue(above.y >= 3 && above.y <= 30, above::toString);
+    }
+
+    private static Shot after(Shot shot, boolean airborne, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            Vec3d v = airborne ? LandingPhysics.nextVelocity(shot.carry(), 0.08) : shot.carry();
+            shot = new Shot(shot.eye().add(v), v);
+        }
+        return shot;
     }
 }

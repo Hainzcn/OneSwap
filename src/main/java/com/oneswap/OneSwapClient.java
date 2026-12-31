@@ -8,16 +8,16 @@ import com.oneswap.core.TargetLock;
 import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
-import com.oneswap.core.GlideFirework;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlTracker;
+import com.oneswap.core.ProjectileForecast;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
 import com.oneswap.core.ThrowController;
-import com.oneswap.core.TotemRefill;
+import com.oneswap.core.OffhandCoordinator;
 import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
 import net.fabricmc.api.ClientModInitializer;
@@ -192,7 +192,7 @@ public final class OneSwapClient implements ClientModInitializer {
         player = null;
         world = null;
         SwapController.getInstance().reset();
-        GlideFirework.getInstance().reset();
+        OffhandCoordinator.reset();
         ThrowController.reset();
         EnemyMarks.reset();
         TargetLock.reset();
@@ -200,7 +200,6 @@ public final class OneSwapClient implements ClientModInitializer {
         AimAssist.reset();
         AimGuide.reset();
         CombatHud.reset();
-        TotemRefill.reset();
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
         DamageLedger.reset();
@@ -232,17 +231,15 @@ public final class OneSwapClient implements ClientModInitializer {
     private void onEndTick(MinecraftClient mc) {
         syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
+        var projectiles = ProjectileForecast.observe(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
         ThrowController.tick(mc, windChargePress.pressed(), pearlPress.pressed(),
                 diagonalPress.pressed(), pearlCatchPress.pressed());
-        // 滑翔烟花护航：续发与收尾都按 tick 走，和秒切互不干涉
-        GlideFirework.getInstance().onClientTick(mc);
         ReturnScheduler.poll(mc);
-        TotemRefill.tick(mc, totemPress.pressed());
-        // 威胁账本放在 tick 末尾，下一次攻击读到的「身边有没有怪」最多旧一 tick
         DamageLedger.onClientTick(mc);
-        AimGuide.tick(mc);
+        OffhandCoordinator.tick(mc, totemPress.pressed(), projectiles);
+        AimGuide.tick(mc, projectiles);
         AimAssist.tick(mc);
     }
 

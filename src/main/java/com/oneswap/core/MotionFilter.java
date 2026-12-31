@@ -17,6 +17,54 @@ final class MotionFilter {
     private State state;
     private double xx, xv, vv;
     private double maneuver;
+    private boolean onGround;
+    private double yawRate;
+    private int turning;
+    private int lastInterval;
+
+    double turn() {
+        return turning >= 2 ? yawRate : 0;
+    }
+
+    /** 盘旋须由连续两次同向角速度确认。位置校正和俯冲立即撤销转向。 */
+    Estimate flight(int tick, Vec3d observed, Vec3d movement) {
+        int dt = tick - sampleTick;
+        if (sample == null || dt < 1 || dt > 5 || observed.squaredDistanceTo(sample) > 16 * dt * dt) {
+            turning = 0;
+            lastInterval = nominalInterval;
+            interval = nominalInterval;
+            received = tick;
+            state = State.INITIAL;
+            return restart(tick, observed, sample == null ? movement : Vec3d.ZERO, false, 0.6);
+        }
+        Vec3d measured = observed.subtract(sample).multiply(1.0 / dt);
+        if (measured.lengthSquared() < 1e-10) {
+            if (state != State.RESTING && dt <= Math.round(interval)) return project(tick);
+            turning = 0;
+            return rest(tick);
+        }
+        double rate = Math.atan2(velocity.x * measured.z - velocity.z * measured.x,
+                velocity.x * measured.x + velocity.z * measured.z) * 2 / (dt + lastInterval);
+        boolean snap = velocity.distanceTo(measured) > 0.25 || Math.abs(rate) > 0.22;
+        if (snap || measured.horizontalLength() < 0.03 || velocity.horizontalLength() < 0.03
+                || Math.abs(measured.y - velocity.y) > 0.1 || Math.abs(rate) < 0.004) {
+            turning = 0;
+        } else {
+            turning = Math.abs(rate - yawRate) < 0.024 && yawRate * rate > 0 ? turning + 1 : 1;
+            yawRate = Math.clamp(rate, -0.14, 0.14);
+        }
+        lastInterval = dt;
+        interval += (dt - interval) / 4;
+        received = sampleTick = tick;
+        state = State.MOVING;
+        sample = position = observed;
+        velocity = measured;
+        xx = NOISE;
+        xv = 0;
+        vv = snap ? 0.0036 : Math.max(0.00008, vv * 0.65);
+        maneuver = snap ? 1 : Math.max(0.15, maneuver * 0.8);
+        return new Estimate(position, velocity, xx, xv, vv, maneuver, snap);
+    }
 
     MotionFilter(int trackingInterval) {
         nominalInterval = Math.clamp(trackingInterval, 1, 4);
@@ -41,6 +89,8 @@ final class MotionFilter {
     }
 
     Estimate observe(int tick, Vec3d observed, Vec3d movement, boolean grounded, double gravity) {
+        boolean transition = sample != null && grounded != onGround;
+        onGround = grounded;
         int gap = tick - received;
         if (sample == null || gap <= 0 || gap > 5 || sample.squaredDistanceTo(observed) > 16 * gap * gap) {
             Vec3d seed = sample == null && movement.lengthSquared() < 4 ? movement : Vec3d.ZERO;
@@ -50,6 +100,17 @@ final class MotionFilter {
             return restart(tick, observed, seed, grounded, 0.45);
         }
         Vec3d delta = observed.subtract(sample);
+        if (transition) {
+            int dt = Math.max(1, tick - sampleTick);
+            received = tick;
+            state = State.MOVING;
+            Vec3d speed = delta.multiply(1.0 / dt);
+            if (!grounded && delta.y > 0) {
+                double impulse = movement.y > 0 && movement.y <= 1 ? movement.y : speed.y;
+                speed = new Vec3d(speed.x, dt == 1 ? delta.y : Math.max(impulse, vertical(speed.y, gravity, dt)), speed.z);
+            }
+            return restart(tick, observed, speed, grounded, 0.45);
+        }
         if (delta.lengthSquared() < 1e-10) {
             // 插值终点在两次同步间保持不变。外推结果不能成为下一次差分的观测基准。
             if (state != State.RESTING && Math.min(gap, tick - sampleTick) <= Math.round(interval)) return project(tick);
@@ -66,7 +127,7 @@ final class MotionFilter {
         sampleTick = state == State.INITIAL ? tick : sampleTick + dt;
         state = State.MOVING;
         Vec3d measured = delta.multiply(1.0 / dt);
-        double vy = grounded ? 0 : measured.y - gravity * (dt - 1) * 0.5;
+        double vy = grounded ? 0 : vertical(measured.y, gravity, dt);
         Vec3d predicted = position.add(velocity.multiply(dt));
         Vec3d residual = observed.subtract(predicted).multiply(1, 0, 1);
         double p = xx + dt * (2 * xv + dt * vv);
@@ -107,6 +168,13 @@ final class MotionFilter {
                     || error.horizontalLengthSquared() < 0.16 * velocity.horizontalLengthSquared()) return period;
         }
         return Math.max(1, elapsed);
+    }
+
+    private static double vertical(double average, double gravity, int ticks) {
+        if (ticks <= 1 || gravity <= 0) return average;
+        double factor = Math.pow(0.98, ticks);
+        double terminal = -49 * gravity;
+        return terminal + (average - terminal) * ticks * 0.02 / (1 - factor) * factor / 0.98;
     }
 
     private Estimate project(int tick) {

@@ -49,11 +49,23 @@ public final class OneSwapConfig {
     public boolean aimStats = false;
     public boolean targetTrail = false;
     public boolean projectileTrail = false;
+    public boolean targetHealth = false;
+    public boolean attackCooldown = false;
+    public boolean divePreview = false;
+    public boolean pearlLanding = false;
+    public boolean incomingPaths = false;
+    public boolean dangerWarning = false;
     public boolean combatForecast = false;
     public int heatOpacity = 75;
     public int aimSmoothing = 50;
     public boolean landingGuide = true;
     public boolean enemyMarks = true;
+    public List<String> markerBlacklist = new ArrayList<>();
+    public List<String> markerWhitelist = new ArrayList<>();
+    public boolean markerOnly = false;
+    public boolean hideTeammates = false;
+    public boolean ignorePets = false;
+    public boolean ignorePassive = false;
     public boolean targetLock = true;
     public int secondaryCount = 3;
     public int markerView = 85;
@@ -261,6 +273,16 @@ public final class OneSwapConfig {
      */
     public boolean pearlCatch = true;
     public boolean autoTotem = false;
+    public boolean smartOffhand = false;
+    public boolean smartTotem = true;
+    public boolean smartShield = true;
+    public boolean smartFirework = true;
+    public int smartLowHealth = 8;
+    public int smartRecoverHealth = 14;
+
+    public boolean smartActive() {
+        return cheatsActive() && smartOffhand;
+    }
 
     public boolean autoRefill() {
         return cheatsActive() && autoTotem;
@@ -509,6 +531,8 @@ public final class OneSwapConfig {
      * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
      */
     private void normalize() {
+        markerBlacklist = markerBlacklist == null ? new ArrayList<>() : filterEntries(markerBlacklist);
+        markerWhitelist = markerWhitelist == null ? new ArrayList<>() : filterEntries(markerWhitelist);
         if (this.spearFilterMode == null) {
             this.spearFilterMode = SpearFilterMode.BLACKLIST;
         }
@@ -537,6 +561,8 @@ public final class OneSwapConfig {
         diagonalHeight = Math.clamp(diagonalHeight, 4, 24);
         pearlCatchDelayTicks = Math.clamp(pearlCatchDelayTicks, 1, 10);
         stunSlamDelayTicks = Math.clamp(stunSlamDelayTicks, 0, 5);
+        smartLowHealth = Math.clamp(smartLowHealth, 1, 39);
+        smartRecoverHealth = Math.clamp(smartRecoverHealth, smartLowHealth + 1, 40);
         utilityDelayMs = Math.clamp(utilityDelayMs, 0, 150);
         utilityMinDelayMs = Math.clamp(utilityMinDelayMs, 0, 150);
         utilityMaxDelayMs = Math.clamp(utilityMaxDelayMs, 0, 150);

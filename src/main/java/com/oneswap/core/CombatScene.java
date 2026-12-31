@@ -7,7 +7,6 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,9 +14,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /** 一刻内共享的只读显示状态。实体引用仅在采集和渲染时按 ID 与 UUID 共同解析。 */
-public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, MaceWindow.Cue cue,
+public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
-                          UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines) {
+                          UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
+                          List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals, DiveForecast.Preview dive) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
@@ -31,25 +31,20 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
             return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!red || !mc.player.isTeammate(e));
         }
 
-        int priority(Set<UUID> locks) {
-            if (timing != null && timing.actual()) return 0;
-            if (visible && locks.contains(uuid)) return 1;
-            if (timing != null && Double.isFinite(timing.enter())) return 2;
-            if (primary) return 3;
-            if (hover) return 4;
-            return red ? 5 : 6;
-        }
     }
 
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
-                               List<TargetScan.Candidate> candidates, MaceWindow.Result mace,
-                               RangedIntent.Result ranged, Set<UUID> locks, AimAssist.Focus assist, boolean lines) {
+                               List<TargetScan.Candidate> candidates, Map<UUID, MaceWindow.Timing> windows,
+                               RangedIntent.Result ranged, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
+                          List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals, DiveForecast.Preview dive) {
         var shot = prompt == null ? null : prompt.shot();
         var trace = ranged.trace();
         var leads = ranged.guides();
         UUID hit = trace.hit() == null ? null : trace.hit().entity();
         var first = hit == null ? null : mc.world.getEntity(hit);
-        UUID visibleHit = TargetScan.renderable(mc, first) && Targeting.unobstructed(mc, first) ? hit : null;
+        UUID visibleHit = first instanceof net.minecraft.entity.LivingEntity living
+                && TargetScan.renderable(mc, first) && MarkerPolicy.allowed(mc, living, locks.contains(hit))
+                && Targeting.unobstructed(mc, first) ? hit : null;
         var list = new ArrayList<Mark>();
         var byId = new HashMap<Integer, Mark>();
         for (var a : candidates) {
@@ -69,16 +64,12 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt, Mace
             };
             var mark = new Mark(e.getId(), a.id(), rgb, a.red(), player, a.visible(), full, a.hovered(),
                     a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
-                    primary, point, mace.windows().get(a.id()));
+                    primary, point, windows.get(a.id()));
             list.add(mark);
             byId.put(e.getId(), mark);
         }
-        list.sort(Comparator.comparingInt((Mark a) -> assist != null && assist.target().equals(a.uuid)
-                        ? -1 : a.priority(locks))
-                .thenComparingDouble(a -> a.timing == null ? Double.POSITIVE_INFINITY : a.timing.enter())
-                .thenComparingInt(a -> a.red ? 0 : 1));
-        return new CombatScene(session, mc.player.age, prompt, mace.cue(), List.copyOf(list),
-                Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines);
+        return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
+                Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines, projectiles, vitals, dive);
     }
 
     public List<Vec3d> path() {

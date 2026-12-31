@@ -47,7 +47,7 @@ class AimAssistTest {
     void bowPreviewUsesFilteredMotionAndTheCorrectedLaunchDirection() {
         var feet = new Vec3d(0, -0.9, 30);
         var velocity = new Vec3d(0.3, 0, 0);
-        var path = TargetTrack.predict(feet, velocity, 0, (v, offset) -> v);
+        var path = TargetTrack.predict(feet, velocity, 0, 0, null, (v, offset) -> v);
         var track = new TargetTrack.Forecast(null, path, 0.6, 1.8, false);
         var arrow = new ArrowBallistics(Vec3d.ZERO, Vec3d.ZERO, 3);
         var solution = arrow.solve(track::center);

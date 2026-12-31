@@ -3,14 +3,13 @@ package com.oneswap.core;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.LivingEntity;
 
-import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** 多选集合按会话保存，每刻只指定一个可见的主目标。标记本身不授予穿墙权限。 */
+/** 多选集合按会话保存。标记本身不授予穿墙权限。 */
 public final class TargetLock {
     private static final TargetLock INSTANCE = new TargetLock();
     private final Set<UUID> selected = new HashSet<>();
@@ -99,24 +98,18 @@ public final class TargetLock {
         if (INSTANCE.finish()) EnemyMarks.reset();
     }
 
+    static boolean contains(UUID id) {
+        return OneSwapConfig.get().targetLock && INSTANCE.selected.contains(id);
+    }
+
     static Set<UUID> current(MinecraftClient mc) {
         if (!OneSwapConfig.get().targetLock) INSTANCE.selected.clear();
         INSTANCE.selected.removeIf(id -> {
             var entity = mc.world.getEntity(id);
-            return !TargetScan.eligible(mc, entity) || mc.player.isTeammate(entity);
+            return !(entity instanceof LivingEntity e) || !TargetScan.eligible(mc, e)
+                    || mc.player.isTeammate(e) || !MarkerPolicy.allowed(mc, e, true);
         });
         return INSTANCE.selected();
-    }
-
-    static final Comparator<TargetScan.Candidate> ORDER = Comparator.comparingDouble(TargetScan.Candidate::angle)
-            .thenComparing(a -> !a.hovered())
-            .thenComparingDouble(TargetScan.Candidate::distance)
-            .thenComparing(TargetScan.Candidate::id);
-
-    static UUID primary(List<TargetScan.Candidate> candidates, Set<UUID> locks) {
-        if (locks.isEmpty()) return null;
-        return candidates.stream().filter(a -> a.visible() && a.enemy() && locks.contains(a.id()))
-                .min(ORDER).map(TargetScan.Candidate::id).orElse(null);
     }
 
     public static void reset() {
