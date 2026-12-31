@@ -153,7 +153,7 @@ public final class OffhandCoordinator {
         float raw = switch (hit.kind()) {
             case TRIDENT -> 8;
             case ARROW -> (float) Math.ceil(hit.speed() * 2);
-            case WIND -> 1;
+            case WIND, BREEZE -> 1;
             case PEARL -> 0;
         };
         return MaceEvaluator.afterArmor(raw, MaceEvaluator.Target.of(player), 0)

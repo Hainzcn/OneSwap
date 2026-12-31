@@ -12,7 +12,6 @@ import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlTracker;
-import com.oneswap.core.ProjectileForecast;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
@@ -231,7 +230,7 @@ public final class OneSwapClient implements ClientModInitializer {
     private void onEndTick(MinecraftClient mc) {
         syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
-        var projectiles = ProjectileForecast.observe(mc);
+        var projectiles = AimGuide.observe(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
         ThrowController.tick(mc, windChargePress.pressed(), pearlPress.pressed(),

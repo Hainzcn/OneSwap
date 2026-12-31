@@ -7,14 +7,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 
-/** 候选评分只求无障碍中心解。进入显示预算后才按发射方向检查通路，绝不复用旧可见性。 */
+/** 地面候选可短暂复用中心解，离地候选按当前轨迹重算。首碰始终由本刻场景判断。 */
 final class SecondaryAim {
     record Solution(Vec3d point, Vec3d direction, double ticks) {
-        boolean clear(ArrowBallistics arrow, BiPredicate<Vec3d, Vec3d> clear) {
-            return arrow.clear(new ArrowBallistics.Solution(direction, ticks), clear);
-        }
     }
 
     record Estimate(RangedShot shot, Vec3d velocity, Solution solution, int tick) {

@@ -100,11 +100,6 @@ final class Targeting {
         return player.isOnGround() ? new Vec3d(delta.x, 0, delta.z) : delta;
     }
 
-    static Vec3d lead(PlayerEntity target) {
-        Vec3d motion = movement(target);
-        return motion.horizontalLengthSquared() <= 1 ? motion : Vec3d.ZERO;
-    }
-
     static boolean open(MinecraftClient mc, Vec3d eye, Vec3d point) {
         return mc.world.raycast(new RaycastContext(eye, point, RaycastContext.ShapeType.COLLIDER,
                 RaycastContext.FluidHandling.NONE, mc.player)).getType() == HitResult.Type.MISS;

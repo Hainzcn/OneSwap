@@ -8,7 +8,6 @@ import net.minecraft.util.math.Vec3d;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /** 预测只在逻辑刻访问世界。出手虚线保存发射方向，目标轨迹保存世界坐标。 */
@@ -17,21 +16,20 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
                        List<Vec3d> releases, List<Vec3d> targetPath) {
     record Prediction(TargetTrack.Forecast target, ArrowBallistics.Solution hit, AimModel model, AimSolution solution) {}
 
-    static Prediction solve(MinecraftClient mc, RangedShot shot, LivingEntity entity,
-                            BiPredicate<Vec3d, Vec3d> clear) {
+    static Prediction solve(MinecraftClient mc, RangedShot shot, LivingEntity entity, ProjectilePath.Scene scene) {
         var target = TargetTrack.get(mc, entity);
         var arrow = shot.projectile();
         var hit = arrow.solve(target::center);
         if (hit == null) return null;
         var model = AimModel.of(arrow, hit, target);
-        var solution = AimSolution.solve(model, arrow, hit, target, clear);
+        var solution = AimSolution.solve(model, hit, target, scene.reaches(arrow, hit.ticks(), entity.getUuid(), 0));
         return solution == null ? null : new Prediction(target, hit, model, solution);
     }
 
     static ArrowAim predict(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity,
                             TargetTrack.Forecast target, double flight, AimSolution solution,
-                            BiPredicate<Vec3d, Vec3d> clear) {
-        List<Vec3d> releases = cfg.aimTrail ? releases(mc, shot, target, clear) : List.of();
+                            ProjectilePath.Scene scene) {
+        List<Vec3d> releases = cfg.aimTrail ? releases(mc, shot, target, scene, entity.getUuid()) : List.of();
         List<Vec3d> movement = cfg.targetTrail ? movement(target, flight,
                 b -> Targeting.open(mc, mc.player.getEyePos(), b)) : List.of();
         return new ArrowAim(entity.getId(), entity.getUuid(), shot.weapon(), shot.charge(), flight, solution,
@@ -65,14 +63,14 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
     }
 
     private static List<Vec3d> releases(MinecraftClient mc, RangedShot shot, TargetTrack.Forecast target,
-                                        BiPredicate<Vec3d, Vec3d> clear) {
+                                        ProjectilePath.Scene scene, UUID id) {
         var shooter = PlayerPath.of(mc);
         List<Vec3d> path = new ArrayList<>();
         for (int wait = 1; wait <= TargetTrack.PREVIEW_TICKS; wait++) {
             var frame = shooter.at(wait);
             if (!frame.reliable()) break;
             if (wait % 2 == 0) {
-                var solution = delayed(shot.after(wait, frame), target, wait, clear);
+                var solution = delayed(shot.after(wait, frame), target, wait, scene, id);
                 if (solution == null) {
                     break;
                 }
@@ -83,10 +81,10 @@ public record ArrowAim(int entityId, UUID target, RangedShot.Weapon weapon, doub
     }
 
     static ArrowBallistics.Solution delayed(RangedShot shot, TargetTrack.Forecast target, int wait,
-                                             BiPredicate<Vec3d, Vec3d> clear) {
+                                             ProjectilePath.Scene scene, UUID id) {
         ArrowBallistics arrow = shot.projectile();
         var result = arrow.solve(tick -> target.center(wait + tick));
-        return result != null && arrow.clear(result, clear) ? result : null;
+        return result != null && scene.reaches(arrow, result.ticks(), id, wait).test(result.direction()) ? result : null;
     }
 
     static List<Vec3d> movement(TargetTrack.Forecast target, double ticks, Predicate<Vec3d> visible) {

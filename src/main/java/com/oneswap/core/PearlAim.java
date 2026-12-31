@@ -52,10 +52,10 @@ final class PearlAim {
         return ProjectilePath.clear(mc, charge.shooter().eye(), end, flight.entity()) ? charge : null;
     }
 
-    static Target targetOf(PlayerEntity player) {
+    static Target targetOf(MinecraftClient mc, PlayerEntity player) {
         if (player == null) {
             return null;
         }
-        return new Target(player.getEntityPos(), Targeting.lead(player), OneSwapConfig.get().diagonalHeight);
+        return new Target(TargetTrack.get(mc, player).feet(), OneSwapConfig.get().diagonalHeight);
     }
 }

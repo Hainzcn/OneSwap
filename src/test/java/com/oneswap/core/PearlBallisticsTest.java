@@ -39,7 +39,7 @@ class PearlBallisticsTest {
     void diagonalLaunchAndObservedFlightAgreeForMovingAndStationaryPlayers() {
         for (int range : new int[] {8, 12, 16, 24, 30, 36, 42, 48}) {
             for (double lateral : new double[] {0, 0.18, -0.22}) {
-                var target = new Target(new Vec3d(1, 64, 1 + range), new Vec3d(lateral, 0, 0), 12);
+                var target = linear(new Vec3d(1, 64, 1 + range), new Vec3d(lateral, 0, 0), 12);
                 verify(shooter, target, false);
             }
         }
@@ -48,15 +48,15 @@ class PearlBallisticsTest {
     @Test
     void inheritedMovementAndElevationAreIncluded() {
         verify(new Shot(shooter.eye(), new Vec3d(0.25, 0, 0.15)),
-                new Target(new Vec3d(-14, 68, -10), Vec3d.ZERO, 10), false);
+                linear(new Vec3d(-14, 68, -10), Vec3d.ZERO, 10), false);
         verify(new Shot(shooter.eye(), new Vec3d(0.12, 0.3, 0.2)),
-                new Target(new Vec3d(24, 68, 16), Vec3d.ZERO, 12), true);
+                linear(new Vec3d(24, 68, 16), Vec3d.ZERO, 12), true);
     }
 
     @Test
     void unreachableOrExpiredPearlsDoNotSuggestAStraightUpThrow() {
-        assertNull(PearlBallistics.plan(t -> shooter, new Target(new Vec3d(0, 64, 170), Vec3d.ZERO, 12)));
-        assertNull(PearlBallistics.plan(t -> shooter, new Target(new Vec3d(0, 164, 16), Vec3d.ZERO, 12)));
+        assertNull(PearlBallistics.plan(t -> shooter, linear(new Vec3d(0, 64, 170), Vec3d.ZERO, 12)));
+        assertNull(PearlBallistics.plan(t -> shooter, linear(new Vec3d(0, 164, 16), Vec3d.ZERO, 12)));
         assertNull(PearlBallistics.intercept(shooter,
                 new Pearl(new Vec3d(0, 40, 0), new Vec3d(0, -1, 0), 12), null, 0));
         assertNull(PearlBallistics.intercept(shooter,
@@ -68,7 +68,7 @@ class PearlBallisticsTest {
         int early = 0;
         int late = 0;
         for (int distance : new int[] {8, 12, 18, 24, 30, 36, 42, 48}) {
-            Target target = new Target(new Vec3d(1, 64, distance + 1), Vec3d.ZERO, 12);
+            Target target = linear(new Vec3d(1, 64, distance + 1), Vec3d.ZERO, 12);
             Launch plan = PearlBallistics.plan(t -> shooter, target);
             assertNotNull(plan);
             int age = Math.max(1, plan.delay() - 2);
@@ -132,6 +132,10 @@ class PearlBallisticsTest {
         assertEquals(3, vertical.waitTicks());
         assertNull(Window.diagonal(-7).find(t -> shooter, rising.advance(2), null, true));
         assertNull(Window.vertical(-7).find(t -> shooter, rising.advance(2), null, false));
+    }
+
+    private static Target linear(Vec3d start, Vec3d velocity, double height) {
+        return new Target(t -> start.add(velocity.multiply(t)), height);
     }
 
     private static void verify(Shot shot, Target target, boolean airborne) {

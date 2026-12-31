@@ -192,14 +192,37 @@ class MotionFilterTest {
     }
 
     @Test
+    void repeatedNetworkEndpointAdvancesTheJumpAndLazyQueriesOnlyVisitNewSegments() {
+        var filter = new MotionFilter(3);
+        filter.observe(0, Vec3d.ZERO, Vec3d.ZERO, true, 0);
+        var first = new Vec3d(0, 0.42, 0);
+        filter.observe(1, first, first, false, 0.08);
+        var repeated = filter.observe(2, first, Vec3d.ZERO, false, 0.08);
+        assertEquals(0.7532, repeated.position().y, 1e-8);
+        assertEquals(0.3332, repeated.velocity().y, 1e-8);
+        int[] visits = {0};
+        var path = TargetTrack.predict(first, first, 0.08, 0, null, (step, offset) -> {
+            visits[0]++;
+            return step;
+        });
+        assertEquals(0, visits[0]);
+        assertEquals(repeated.position(), path.apply(1));
+        path.apply(8);
+        path.apply(3);
+        assertEquals(8, visits[0]);
+        path.apply(9);
+        assertEquals(9, visits[0]);
+    }
+
+    @Test
     void jumpingPlayerLandsAndStopsAtWall() {
         Vec3d start = new Vec3d(0, 0.42, 0);
         var points = TargetTrack.predict(start, new Vec3d(0.25, 0.42, 0), 0.08, 0, null, (v, offset) ->
                 new Vec3d(Math.min(v.x, 1.1 - offset.x), Math.max(v.y, -start.y - offset.y), 0));
-        assertEquals(0.7532, points[1].y, 1e-7);
-        assertTrue(points[4].y > 1.2);
-        assertEquals(0, points[13].y, 1e-7);
-        assertEquals(1.1, points[60].x, 1e-7);
-        assertEquals(0, points[60].y, 1e-7);
+        assertEquals(0.7532, points.apply(1).y, 1e-7);
+        assertTrue(points.apply(4).y > 1.2);
+        assertEquals(0, points.apply(13).y, 1e-7);
+        assertEquals(1.1, points.apply(60).x, 1e-7);
+        assertEquals(0, points.apply(60).y, 1e-7);
     }
 }

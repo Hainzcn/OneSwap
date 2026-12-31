@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import net.minecraft.util.math.Vec3d;
 
-import java.util.function.BiPredicate;
 import java.util.function.IntFunction;
 
 /** 箭矢先移动，再应用阻力与重力。逐刻求可达球面首次经过目标的时刻，最后一段按比例截断。 */
@@ -47,20 +46,6 @@ record ArrowBallistics(Vec3d origin, Vec3d carry, double speed) {
             drift = nextVelocity(drift);
         }
         return null;
-    }
-
-    boolean clear(Solution solution, BiPredicate<Vec3d, Vec3d> segmentClear) {
-        Vec3d velocity = solution.direction().multiply(speed).add(carry);
-        Vec3d from = origin;
-        for (int tick = 0; tick < solution.ticks(); tick++) {
-            Vec3d to = from.add(velocity.multiply(Math.min(1, solution.ticks() - tick)));
-            if (!segmentClear.test(from, to)) {
-                return false;
-            }
-            from = to;
-            velocity = nextVelocity(velocity);
-        }
-        return true;
     }
 
     static double reach(double ticks, double speed) {

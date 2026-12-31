@@ -9,6 +9,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -59,12 +60,25 @@ public final class AimGuide {
     private static long session;
     private static final RangedIntent intent = new RangedIntent();
     private static HudBudget budget = new HudBudget();
+    private static long observationNanos;
     private static PlayerEntity pinned;
     private static int previewTicks;
     private static int delay;
     private static PearlTracker.Flight tracked;
 
     private AimGuide() {
+    }
+
+    public static List<ProjectileForecast.Prediction> observe(MinecraftClient mc) {
+        long start = System.nanoTime();
+        if (mc.player != null) TargetTrack.begin(mc.player.age);
+        var paths = ProjectileForecast.observe(mc, budget.fullPaths());
+        observationNanos = System.nanoTime() - start;
+        return paths;
+    }
+
+    public static void recordFrame(long nanos) {
+        budget.frame(nanos);
     }
 
     static UUID focused() {
@@ -96,7 +110,7 @@ public final class AimGuide {
         previewTicks = 80;
     }
 
-    public static DiveForecast.Window tick(MinecraftClient mc, java.util.List<ProjectileForecast.Prediction> projectiles) {
+    public static DiveForecast.Window tick(MinecraftClient mc, List<ProjectileForecast.Prediction> projectiles) {
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
             if (!OneSwapConfig.get().hudActive()) {
@@ -108,11 +122,11 @@ public final class AimGuide {
         long start = System.nanoTime();
         var cfg = OneSwapConfig.get();
         int tick = mc.player.age;
-        TargetTrack.begin(tick);
         AttackMemory.INSTANCE.prune(tick);
         var locks = TargetLock.current(mc);
-        RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
         var mode = AimAssist.mode(mc, cfg);
+        RangedShot shot = cfg.arrowGuide || cfg.targetHealth && mode == AimAssist.Mode.BOW
+                ? RangedShot.equipped(mc.player) : null;
         var descent = new MaceWindow(mc, cfg, mode == AimAssist.Mode.SMASH
                 && cfg.canAssistDetach(OneSwapClient.assistKeyDown()));
         boolean freeSmash = AimAssist.freeSmash(mode, cfg);
@@ -121,7 +135,6 @@ public final class AimGuide {
         var pick = AimAssist.acquire(mc, mode, candidates, locks, current, cfg);
         var assist = pick == null ? null : new AimAssist.Focus(mode, pick.id(), pick.entity().getId());
         var bowTarget = mode == AimAssist.Mode.BOW && pick != null ? pick.entity() : null;
-        if (bowTarget != null) TargetTrack.motion(mc, bowTarget);
         var mace = descent.evaluate(candidates, current, assist);
         Snapshot pearl = null;
         if (cfg.pearlGuide && !PearlCatch.getInstance().active()) {
@@ -129,13 +142,14 @@ public final class AimGuide {
         } else {
             clearPreview();
         }
-        var ranged = intent.update(mc, cfg, candidates, locks, shot, pearl == null, bowTarget, current, budget);
+        var ranged = intent.update(mc, cfg, candidates, locks, bowTarget != null || cfg.arrowGuide ? shot : null,
+                pearl == null, bowTarget, current, budget);
         Snapshot prompt = pearl != null ? pearl : ranged.prompt();
         if (prompt == null && !mace.ready()) prompt = landing(mc, cfg);
         var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace(), current);
         previous = current;
         current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist, budget.lines(), projectiles, vitals, mace.preview());
-        budget.record(System.nanoTime() - start);
+        budget.record(observationNanos + System.nanoTime() - start);
         return mace.assisted();
     }
 
@@ -180,7 +194,7 @@ public final class AimGuide {
             }
         }
         TargetTrack.Forecast forecast = pinned == null ? null : TargetTrack.get(mc, pinned);
-        var target = forecast == null ? null : new PearlBallistics.Target(t -> forecast.feet()[t], cfg.diagonalHeight);
+        var target = forecast == null ? null : new PearlBallistics.Target(forecast.feet(), cfg.diagonalHeight);
         if (flight == null) {
             if (pinned == null) {
                 return null;

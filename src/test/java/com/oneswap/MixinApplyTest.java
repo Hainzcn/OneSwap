@@ -19,6 +19,7 @@ class MixinApplyTest {
         MixinEnvironment.getCurrentEnvironment().audit();
         assertTrue(com.oneswap.mixin.ProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.ProjectileEntity.class));
         assertTrue(com.oneswap.mixin.PersistentProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.PersistentProjectileEntity.class));
+        assertTrue(com.oneswap.mixin.TridentAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.TridentEntity.class));
         assertTrue(MinecraftClientAccessor.class.isAssignableFrom(MinecraftClient.class));
         assertTrue(InGameHudAccessor.class.isAssignableFrom(InGameHud.class));
         assertTrue(LivingEntityAccessor.class.isAssignableFrom(LivingEntity.class));

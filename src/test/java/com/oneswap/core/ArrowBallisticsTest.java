@@ -3,11 +3,30 @@ package com.oneswap.core;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
+import net.minecraft.util.math.Box;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArrowBallisticsTest {
+    static final UUID TARGET = new UUID(8, 9);
+
+    static ProjectilePath.Scene scene(TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> open) {
+        var bodies = target == null ? List.<ProjectilePath.Body>of() : List.of(ProjectilePath.Body.of(TARGET,
+                Box.of(target.center(0), target.width(), target.height(), target.width()), Vec3d.ZERO, target));
+        return new ProjectilePath.Scene(bodies, (a, b, tick) -> open.test(a, b) ? null
+                : new ProjectilePath.Hit(ProjectilePath.Type.BLOCK, null, b, tick + 1));
+    }
+
+    static Predicate<Vec3d> clear(ArrowBallistics arrow, double ticks, BiPredicate<Vec3d, Vec3d> open) {
+        var scene = scene(null, open);
+        return direction -> scene.hit(arrow, direction, ticks, 0) == null;
+    }
+
     private static final Vec3d EYE = new Vec3d(2, 65.52, -8);
 
     @Test
@@ -44,9 +63,9 @@ class ArrowBallisticsTest {
         var target = new Vec3d(2, 65, 27);
         var solution = arrow.solve(i -> target);
         assertNotNull(solution);
-        assertFalse(arrow.clear(solution, (a, b) -> b.z < 10));
+        assertFalse(clear(arrow, solution.ticks(), (a, b) -> b.z < 10).test(solution.direction()));
         var trace = new ArrayList<Vec3d>();
-        assertTrue(arrow.clear(solution, (a, b) -> trace.add(b)));
+        assertTrue(clear(arrow, solution.ticks(), (a, b) -> trace.add(b)).test(solution.direction()));
         assertEquals((int) Math.ceil(solution.ticks()), trace.size());
         assertEquals(0, target.distanceTo(trace.getLast()), 1e-5);
     }

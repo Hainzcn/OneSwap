@@ -102,6 +102,24 @@ class CombatSceneTest {
     }
 
     @Test
+    void framePressureIsAveragedPerTickAndOnlyTrimsOptionalPaths() {
+        for (int frames : new int[] {1, 3, 8}) {
+            var budget = new HudBudget();
+            for (int tick = 0; tick < 15; tick++) {
+                for (int f = 0; f < frames; f++) budget.frame(2_000_000);
+                budget.record(100_000);
+            }
+            assertEquals(3, budget.fullPaths());
+            assertEquals(0, budget.secondary(7));
+            for (int tick = 0; tick < 180; tick++) {
+                budget.frame(200_000);
+                budget.record(100_000);
+            }
+            assertEquals(Integer.MAX_VALUE, budget.fullPaths());
+        }
+    }
+
+    @Test
     void earlierMovingBodyWinsUnlessBlockIsFirst() {
         Vec3d end = LOOK.multiply(3);
         var rear = ProjectilePath.nearer(null, Vec3d.ZERO, end, 5, SECOND,

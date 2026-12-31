@@ -53,25 +53,30 @@ class AimAssistTest {
         var arrow = new ArrowBallistics(Vec3d.ZERO, Vec3d.ZERO, 3);
         var solution = arrow.solve(track::center);
         var look = new Vec3d(0, 0, 1);
-        var prediction = new ArrowAim.Prediction(track, solution, null, new AimSolution(solution.direction(), 0, 1, 0));
-        var launch = ProjectilePath.Launch.of(look, A, prediction);
-        var body = launch.body(A, Box.of(new Vec3d(-1, 0, 30), 0.6, 1.8, 0.6), Vec3d.ZERO, null);
+        var body = ProjectilePath.Body.of(A, Box.of(new Vec3d(-1, 0, 30), 0.6, 1.8, 0.6), Vec3d.ZERO, track);
         assertEquals(0, body.at(0).getCenter().distanceTo(track.center(0)), 1e-9);
         assertEquals(0, body.at(10).getCenter().distanceTo(track.center(10)), 1e-9);
-        var from = arrow.origin();
-        var step = launch.direction().multiply(arrow.speed());
-        ProjectilePath.Hit hit = null;
-        for (int t = 0; t < 20 && hit == null; t++) {
-            var to = from.add(step);
-            hit = ProjectilePath.nearer(null, from, to, t, A, body.at(t), body.step(t));
-            from = to;
-            step = ArrowBallistics.nextVelocity(step);
+        var scene = new ProjectilePath.Scene(List.of(body), (a, b, tick) -> null);
+        assertTrue(scene.reaches(arrow, solution.ticks(), A, 0).test(solution.direction()));
+        assertNull(scene.hit(arrow, look, solution.ticks(), 0));
+    }
+
+    @Test
+    void hiddenMovingBlockerUsesTheSameTimeForReleasePreviewAndArrival() {
+        var arrow = new ArrowBallistics(Vec3d.ZERO, Vec3d.ZERO, 3);
+        var rear = new Vec3d(0, 0, 30);
+        var hit = arrow.solve(t -> rear);
+        var back = new ProjectilePath.Body(A, Box.of(rear, 0.6, 1.8, 0.6), Vec3d.ZERO, null);
+        for (int start : new int[] {0, -3}) {
+            var front = new ProjectilePath.Body(B, Box.of(new Vec3d(start, 0.6, 9), 0.8, 1.8, 0.8),
+                    new Vec3d(1, 0, 0), null);
+            var scene = new ProjectilePath.Scene(List.of(back, front), (a, b, tick) -> null);
+            var expected = start == 0 ? A : B;
+            var first = scene.hit(arrow, hit.direction(), hit.ticks(), 0);
+            assertEquals(expected, first.entity());
+            assertEquals(expected == A, scene.reaches(arrow, hit.ticks(), A, 0).test(hit.direction()));
+            assertTrue(scene.reaches(arrow, hit.ticks(), A, 4).test(hit.direction()));
         }
-        assertNotNull(hit);
-        assertEquals(A, hit.entity());
-        var fallback = ProjectilePath.Launch.of(look, A, null);
-        assertEquals(look, fallback.direction());
-        assertNull(fallback.target());
     }
 
     @Test

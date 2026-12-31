@@ -3,7 +3,7 @@ package com.oneswap.core;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** 方向、切平面角半径与命中把握只依赖弹道和运动模型。遮挡采样位置改变时禁止跨掩体插值。 */
 public record AimSolution(Vec3d direction, double radius, double confidence, int sample) {
@@ -32,9 +32,9 @@ public record AimSolution(Vec3d direction, double radius, double confidence, int
         return lo;
     }
 
-    static AimSolution solve(AimModel model, ArrowBallistics arrow, ArrowBallistics.Solution hit,
-                             TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> clear) {
-        if (arrow.clear(hit, clear)) return center(model);
+    static AimSolution solve(AimModel model, ArrowBallistics.Solution hit,
+                             TargetTrack.Forecast target, Predicate<Vec3d> reaches) {
+        if (reaches.test(hit.direction())) return center(model);
 
         double t = hit.ticks();
         Box bounds = Box.of(Vec3d.ZERO, target.width(), target.height(), target.width())
@@ -50,10 +50,10 @@ public record AimSolution(Vec3d direction, double radius, double confidence, int
                         .add(model.right().multiply(x)).add(model.up().multiply(y)).normalize();
                 // 固定相遇时刻时，继承速度和重力项相消，方向差决定实际落点偏移。
                 Vec3d delta = direction.subtract(model.axis()).multiply(model.reach());
-                if (!bounds.contains(delta) || !arrow.clear(new ArrowBallistics.Solution(direction, t), clear)) continue;
+                if (!bounds.contains(delta) || !reaches.test(direction)) continue;
                 double limit = Math.min(model.width() - Math.abs(x), model.height() - Math.abs(y));
                 double r = Math.min(radius, Math.min(limit, Math.hypot(x, y) * 0.5) / model.reach());
-                if (!tipsClear(direction, r, model, bounds, arrow, t, clear)) r = 0;
+                if (!tipsClear(direction, r, model, bounds, reaches)) r = 0;
                 return new AimSolution(direction, r, model.chance(x, y), index);
             }
         }
@@ -61,12 +61,12 @@ public record AimSolution(Vec3d direction, double radius, double confidence, int
     }
 
     private static boolean tipsClear(Vec3d direction, double radius, AimModel model, Box bounds,
-                                     ArrowBallistics arrow, double ticks, BiPredicate<Vec3d, Vec3d> clear) {
+                                     Predicate<Vec3d> reaches) {
         for (int i = 0; i < 4; i++) {
             var side = direction.add(model.right().multiply(OFFSETS[i][0] * radius))
                     .add(model.up().multiply(OFFSETS[i][1] * radius)).normalize();
             if (!bounds.contains(side.subtract(model.axis()).multiply(model.reach()))
-                    || !arrow.clear(new ArrowBallistics.Solution(side, ticks), clear)) return false;
+                    || !reaches.test(side)) return false;
         }
         return true;
     }

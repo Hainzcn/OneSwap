@@ -35,7 +35,7 @@ class CombatVitalsTest {
         var feet = new Vec3d[91];
         Arrays.fill(feet, Vec3d.ZERO);
         Box box = new Box(-0.4, 0, -0.4, 0.4, 1.8, 0.4);
-        var target = new TargetTrack.Forecast(null, feet, 0.8, 1.8, false);
+        var target = new TargetTrack.Forecast(null, t -> feet[t], 0.8, 1.8, false);
         var id = new UUID(3, 2);
         var reached = new DiveForecast.Branch(new MaceReach(List.of(new Vec3d(0, 4, 0)), 3, -1), null, null);
         var tooHigh = new DiveForecast.Branch(new MaceReach(List.of(new Vec3d(0, 7, 0)), 3, -1), null, null);

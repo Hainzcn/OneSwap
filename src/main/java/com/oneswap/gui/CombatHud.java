@@ -76,6 +76,7 @@ public final class CombatHud {
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);
         if (frame != null) aim(draw, frame, cfg, now, color, view);
         LAYOUT.render();
+        AimGuide.recordFrame(System.nanoTime() - now);
     }
 
     private static int aimColor(AimMotion.Frame frame, CombatScene old, float progress) {

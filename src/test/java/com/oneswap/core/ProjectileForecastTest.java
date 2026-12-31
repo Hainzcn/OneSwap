@@ -3,10 +3,14 @@ package com.oneswap.core;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ProjectileForecast.*;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,7 +30,7 @@ class ProjectileForecastTest {
     private static Launch shot(int id, Kind kind, Source source, double x) {
         Vec3d origin = new Vec3d(x, 1.5, 9);
         return new Launch(id, new UUID(5, id), kind, source, origin, new Vec3d(0, 0, -3),
-                8, source == Source.SELF ? SELF : OTHER, true, Box.of(origin, 0.25, 0.25, 0.25));
+                8, Set.of(source == Source.SELF ? SELF : OTHER), true, Box.of(origin, 0.25, 0.25, 0.25));
     }
 
     private static Terrain wall(int t, ProjectilePath.Type type) {
@@ -70,13 +74,20 @@ class ProjectileForecastTest {
         assertNull(own.teleport());
         assertEquals(1.5 - 0.03 * 0.99F, own.path().get(1).y, 1e-8);
         var ground = new Terrain() {
-            public ProjectilePath.Hit block(Vec3d from, Vec3d to, int t) { return wall.block(from, to, t); }
-            public boolean landing(Vec3d from, Vec3d to) { return true; }
+            public ProjectilePath.Hit block(Vec3d from, Vec3d to, int t) {
+                var hit = wall.block(from, to, t);
+                return hit == null ? null : new ProjectilePath.Hit(hit.type(), null, hit.position(), hit.time(), Direction.UP);
+            }
+            public boolean landing(Launch launch, Vec3d from) { return launch.id() != 3; }
         };
         var floor = ProjectileForecast.solve(shot(1, Kind.PEARL, Source.SELF, 2), List.of(), SELF, player(0), ground, ALL);
         assertEquals(floor.path().get(3), floor.teleport());
         assertNotEquals(floor.impact(), floor.teleport());
         assertFalse(floor.danger());
+        var obstructed = ProjectileForecast.solve(shot(3, Kind.PEARL, Source.SELF, 3),
+                List.of(), SELF, player(0), ground, ALL);
+        assertNotNull(obstructed.impact());
+        assertNull(obstructed.teleport());
     }
 
     @Test
@@ -91,6 +102,71 @@ class ProjectileForecastTest {
         assertEquals(Source.TEAM, ProjectileForecast.source(false, true, true));
         assertTrue(ProjectileForecast.approaching(wind.origin(), wind.velocity(), Vec3d.ZERO));
         assertFalse(ProjectileForecast.approaching(wind.origin(), wind.velocity().negate(), Vec3d.ZERO));
+    }
+
+    @Test
+    void ownersAndPassengersAreSkippedUntilTheLaunchClearsTheirVehicle() {
+        var arrow = shot(1, Kind.ARROW, Source.HOSTILE, 0);
+        var rider = new UUID(1, 3);
+        var group = Set.of(OTHER, rider);
+        var near = new ProjectilePath.Body(rider, Box.of(arrow.origin(), 0.8, 1.8, 0.8), Vec3d.ZERO, null);
+        var mounted = new Launch(1, arrow.uuid(), Kind.ARROW, Source.HOSTILE, arrow.origin(),
+                arrow.velocity(), 8, group, false, arrow.body());
+        var first = ProjectileForecast.solve(mounted, List.of(near), SELF, player(0), OPEN, ALL);
+        assertEquals(Risk.DIRECT, first.risk());
+        var unmounted = ProjectileForecast.solve(arrow, List.of(near), SELF, player(0), OPEN, ALL);
+        assertFalse(unmounted.danger());
+        assertEquals(0, unmounted.time());
+    }
+
+    @Test
+    void windRadiusAndWarningTailFollowFirstContactWithoutTracingInvisiblePaths() {
+        int[] sight = {0};
+        var terrain = new Terrain() {
+            public ProjectilePath.Hit block(Vec3d from, Vec3d to, int t) {
+                return t == 2 ? new ProjectilePath.Hit(ProjectilePath.Type.BLOCK, null,
+                        new Vec3d(3, 1.5, 0), t + 1, Direction.WEST) : null;
+            }
+            public boolean clear(Vec3d from, Vec3d to) { sight[0]++; return true; }
+        };
+        var warn = new Options(false, false, true, false);
+        var small = shot(1, Kind.WIND, Source.UNKNOWN, 3);
+        assertNull(ProjectileForecast.solve(small, List.of(), SELF, player(0), terrain, warn));
+        assertEquals(0, sight[0]);
+        var breeze = shot(2, Kind.BREEZE, Source.HOSTILE, 3);
+        var result = ProjectileForecast.solve(breeze, List.of(), SELF, player(0), terrain, warn);
+        assertEquals(Risk.BLAST, result.risk());
+        assertEquals(4, result.path().size());
+        assertEquals(result.impact(), result.path().getLast());
+        assertEquals(5, sight[0]);
+    }
+
+    @Test
+    void repeatedDenseVolleyUsesOnePlayerPathAndClipsEveryImpact() {
+        var obstacles = new ArrayList<ProjectilePath.Body>();
+        var launches = new ArrayList<Launch>();
+        for (int i = 0; i < 128; i++) {
+            var box = Box.of(new Vec3d(5 + i % 8, 1, i / 8), 0.7, 1.8, 0.7);
+            obstacles.add(new ProjectilePath.Body(new UUID(5, 30 + i), box, Vec3d.ZERO, null));
+        }
+        for (int i = 0; i < 16; i++) launches.add(shot(i, Kind.ARROW, Source.HOSTILE, i % 2));
+        var times = new long[400];
+        int[] calls = {0};
+        Terrain sky = (a, b, tick) -> { calls[0]++; return null; };
+        for (int i = -200; i < times.length; i++) {
+            var shared = player(0);
+            calls[0] = 0;
+            int direct = 0;
+            long start = System.nanoTime();
+            for (var launch : launches) {
+                var result = ProjectileForecast.solve(launch, obstacles, SELF, shared, sky, ALL);
+                if (result.danger()) direct++;
+            }
+            if (i >= 0) times[i] = System.nanoTime() - start;
+            assertEquals(8, direct);
+        }
+        Arrays.sort(times);
+        System.out.printf("volley 16x128 blockQueries=%d median=%d p95=%d ns%n", calls[0], times[200], times[379]);
     }
 
     @Test

@@ -38,7 +38,7 @@ final class HudLayout {
     private final List<Entry> entries = new ArrayList<>();
     private final Set<Key> shown = new HashSet<>();
     private final Comparator<Entry> priority = Comparator.comparing((Entry e) -> e.key.layer)
-            .thenComparingDouble(e -> e.order - (shown.contains(e.key) ? 0.35 : 0))
+            .thenComparingDouble(e -> e.order - (e.key.layer != Layer.WARNING && shown.contains(e.key) ? 0.35 : 0))
             .thenComparing(e -> e.key.id, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     void add(UUID id, Layer layer, double order, List<Shape> shapes, Runnable draw) {

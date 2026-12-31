@@ -48,7 +48,7 @@ class MarkerPolicyTest {
         var body = new ProjectilePath.Body(pet, box, Vec3d.ZERO, null);
         var from = new Vec3d(0, 0.7, 0);
         assertEquals(pet, ProjectilePath.first(null, List.of(body), from,
-                from.add(0, 0, 3), 0, 0, null).entity());
-        assertNull(ProjectilePath.first(null, List.of(body), from, from.add(0, 1.5, 3), 0, 0, null));
+                from.add(0, 0, 3), 0, 1, 0, java.util.Set.of()).entity());
+        assertNull(ProjectilePath.first(null, List.of(body), from, from.add(0, 1.5, 3), 0, 1, 0, java.util.Set.of()));
     }
 }

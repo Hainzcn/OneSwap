@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.LivingEntity;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,30 +38,30 @@ final class RangedIntent {
 
     Result update(MinecraftClient mc, OneSwapConfig cfg, List<TargetScan.Candidate> candidates, Set<UUID> locks,
                   RangedShot shot, boolean showGuides, LivingEntity bowTarget, CombatScene current, HudBudget budget) {
-        boolean aiming = showGuides && bowTarget == null;
+        boolean aiming = showGuides && cfg.arrowGuide && bowTarget == null;
         if (shot == null || !aiming || shot.weapon() != weapon) reset();
         if (shot == null) return new Result(null, ProjectilePath.Trace.EMPTY, Map.of());
         int tick = mc.player.age;
         var memory = AttackMemory.INSTANCE;
         Set<UUID> displayed = weapon == null || current == null ? Set.of() : current.guides().keySet();
         var pool = aiming ? focus.shortlist(candidates, locks, memory, tick, displayed) : List.<TargetScan.Candidate>of();
-        var ids = pool.stream().map(TargetScan.Candidate::id).collect(Collectors.toSet());
+        var ids = bowTarget != null ? Set.of(bowTarget.getUuid())
+                : pool.stream().map(TargetScan.Candidate::id).collect(Collectors.toSet());
         var projectile = shot.projectile();
-        var prediction = bowTarget == null || projectile.speed() <= 0 ? null : AimAssist.bowPrediction(mc, shot, bowTarget);
-        var launch = ProjectilePath.Launch.of(mc.player.getRotationVector(),
-                bowTarget == null ? null : bowTarget.getUuid(), prediction);
+        boolean charged = projectile.speed() > 0;
         var estimates = aiming ? secondary.solve(mc, shot, pool) : Map.<UUID, SecondaryAim.Solution>of();
-        var bodies = projectile.speed() > 0 ? ProjectilePath.bodies(mc, launch, ids) : List.<ProjectilePath.Body>of();
-        var trace = ProjectilePath.trace(mc, projectile, launch.direction(), bodies, cfg.projectileTrail || bowTarget != null,
-                ids, ArrowBallistics.MAX_TICKS);
+        var scene = charged ? ProjectilePath.scene(mc, ids) : null;
+        var prediction = !charged || bowTarget == null ? null : ArrowAim.solve(mc, shot, bowTarget, scene);
+        var direction = prediction == null ? mc.player.getRotationVector() : prediction.solution().direction();
+        var trace = charged ? scene.trace(projectile, direction, cfg.arrowGuide && (cfg.projectileTrail || bowTarget != null),
+                aiming ? ids : Set.of(), ArrowBallistics.MAX_TICKS, 0) : ProjectilePath.Trace.EMPTY;
         if (!aiming) return new Result(null, trace, Map.of());
         var solutions = new HashMap<UUID, SecondaryAim.Solution>();
-        var eligible = new java.util.ArrayList<TargetScan.Candidate>();
+        var eligible = new ArrayList<TargetScan.Candidate>();
         for (var candidate : pool) {
             var result = estimates.get(candidate.id());
             if (result != null) {
-                var first = ProjectilePath.trace(mc, projectile, result.direction(), bodies, false, Set.of(),
-                        (int) Math.ceil(result.ticks())).hit();
+                var first = scene.hit(projectile, result.direction(), result.ticks(), 0);
                 if (first != null && first.type() != ProjectilePath.Type.BLOCK && !candidate.id().equals(first.entity())) continue;
                 if (first != null && candidate.id().equals(first.entity())) solutions.put(candidate.id(), result);
             }
@@ -71,8 +72,7 @@ final class RangedIntent {
         var input = new AimFocus.Observation(mc.player.getEyePos(), mc.player.getRotationVector(),
                 shot.charge(), solutions, trace, last);
         var selected = focus.select(eligible, locks, input, memory, tick, displayed, budget.secondary(cfg.secondaryCount));
-        var prompt = selected.main() == null || projectile.speed() <= 0 ? null
-                : primary(mc, cfg, shot, selected.main().entity());
+        var prompt = !charged || selected.main() == null ? null : primary(mc, cfg, shot, selected.main().entity(), scene);
         var guides = new HashMap<UUID, CombatScene.Guide>();
         for (var other : selected.others()) {
             var result = solutions.get(other.id());
@@ -87,15 +87,19 @@ final class RangedIntent {
         return new Result(prompt, trace, Map.copyOf(guides));
     }
 
-    private static AimGuide.Snapshot primary(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot, LivingEntity entity) {
-        var clear = ProjectilePath.ranged(mc, entity, true);
-        var result = ArrowAim.solve(mc, shot, entity, clear);
+    private static AimGuide.Snapshot primary(MinecraftClient mc, OneSwapConfig cfg, RangedShot shot,
+                                             LivingEntity entity, ProjectilePath.Scene scene) {
+        var result = ArrowAim.solve(mc, shot, entity, scene);
         if (result == null) return null;
         var hit = result.hit();
-        var aim = ArrowAim.predict(mc, cfg, shot, entity, result.target(), hit.ticks(), result.solution(), clear);
+        var aim = ArrowAim.predict(mc, cfg, shot, entity, result.target(), hit.ticks(), result.solution(), scene);
         return AimGuide.ranged(cfg, aim, () -> {
             boolean blocking = entity.isBlocking() && entity.getRotationVector().dotProduct(hit.direction()) < 0;
-            return AimField.compute(shot, result.model(), hit, blocking, clear);
+            var projectile = shot.projectile();
+            return AimField.compute(shot, result.model(), hit, blocking, direction -> {
+                var first = scene.hit(projectile, direction, hit.ticks(), 0);
+                return first == null || entity.getUuid().equals(first.entity());
+            });
         });
     }
 }

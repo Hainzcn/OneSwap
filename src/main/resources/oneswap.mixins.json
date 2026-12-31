@@ -18,6 +18,7 @@
     "InGameHudAccessor",
     "PersistentProjectileAccessor",
     "ProjectileAccessor",
+    "TridentAccessor",
     "LivingEntityAccessor"
   ],
   "injectors": {

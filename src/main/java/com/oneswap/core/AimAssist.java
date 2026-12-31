@@ -179,10 +179,6 @@ public final class AimAssist {
         return target;
     }
 
-    static ArrowAim.Prediction bowPrediction(MinecraftClient mc, RangedShot shot, LivingEntity target) {
-        return ArrowAim.solve(mc, shot, target, ProjectilePath.ranged(mc, target, false));
-    }
-
     public static void release(PlayerEntity player, Runnable original) {
         var mc = MinecraftClient.getInstance();
         var shot = player == mc.player && player.isUsingItem() && OneSwapConfig.get().hudActive()
@@ -193,7 +189,8 @@ public final class AimAssist {
         }
         var target = shot.weapon() == RangedShot.Weapon.BOW && !mc.options.useKey.isPressed()
                 ? resolve(mc, Mode.BOW) : null;
-        var aim = target == null ? null : bowPrediction(mc, shot, target);
+        var aim = target == null ? null : ArrowAim.solve(mc, shot, target,
+                ProjectilePath.scene(mc, Set.of(target.getUuid())));
         if (aim == null) {
             AttackMemory.rememberShot(mc);
             original.run();

@@ -6,6 +6,7 @@ import com.oneswap.core.CombatScene;
 import com.oneswap.core.CombatVitals;
 import com.oneswap.core.CombatScene.Mark;
 import com.oneswap.core.MaceWindow;
+import com.oneswap.core.TargetLock;
 import com.oneswap.gui.HudLayout.Layer;
 import com.oneswap.gui.HudLayout.Shape;
 import java.util.List;
@@ -71,7 +72,7 @@ final class TargetFrames {
             if (mark.primary() && !hud.blendsPrimary()) prior = null;
             boolean assisted = assist != null && assist.matches(mark.id(), mark.uuid());
             Vec3d point = !assisted && cfg.targetTrail && cfg.arrowGuide ? prediction(mark, prior, progress) : null;
-            boolean locked = cfg.targetLock && mark.visible() && scene.locks().contains(mark.uuid());
+            boolean locked = mark.visible() && scene.locks().contains(mark.uuid()) && TargetLock.contains(mark.uuid());
             int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
             var current = hud.world(center);
             if (locked && !inside(current, width, height, 100)) {

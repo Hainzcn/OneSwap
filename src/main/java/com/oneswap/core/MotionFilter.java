@@ -21,6 +21,7 @@ final class MotionFilter {
     private double yawRate;
     private int turning;
     private int lastInterval;
+    private double gravity;
 
     double turn() {
         return turning >= 2 ? yawRate : 0;
@@ -89,6 +90,7 @@ final class MotionFilter {
     }
 
     Estimate observe(int tick, Vec3d observed, Vec3d movement, boolean grounded, double gravity) {
+        this.gravity = gravity;
         boolean transition = sample != null && grounded != onGround;
         onGround = grounded;
         int gap = tick - received;
@@ -179,7 +181,17 @@ final class MotionFilter {
 
     private Estimate project(int tick) {
         int dt = tick - sampleTick;
-        return new Estimate(position.add(velocity.multiply(dt)), velocity, xx + dt * (2 * xv + dt * vv),
+        Vec3d speed = velocity;
+        Vec3d point = position.add(velocity.multiply(dt));
+        if (gravity > 0 && dt > 0) {
+            double vertical = 0;
+            for (int i = 0; i < dt; i++) {
+                speed = new Vec3d(speed.x, (speed.y - gravity) * 0.98, speed.z);
+                vertical += speed.y;
+            }
+            point = new Vec3d(point.x, position.y + vertical, point.z);
+        }
+        return new Estimate(point, speed, xx + dt * (2 * xv + dt * vv),
                 xv + dt * vv, vv + Math.abs(dt) * 0.000025, maneuver, false);
     }
 

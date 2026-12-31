@@ -131,7 +131,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, List.of(), Map.of(), null);
+        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), null);
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {
@@ -189,6 +189,27 @@ class TargetFramesTest {
         assertEquals(HudLayout.Layer.ASSIST, TargetFrames.priority(imminent, true, true));
         assertTrue(HudLayout.Layer.IMMINENT.compareTo(HudLayout.Layer.LOCK) < 0);
         assertTrue(HudLayout.Layer.LOCK.compareTo(HudLayout.Layer.RED) < 0);
+    }
+
+    @Test
+    void imminentWarningsWinEvenWhenThePreviousArrivalWasAlmostAsEarly() {
+        var layout = new HudLayout();
+        var a = new UUID(1, 1);
+        var b = new UUID(1, 2);
+        var square = List.of(HudLayout.Shape.square(30, 45, 20));
+        var seen = new java.util.ArrayList<UUID>();
+        layout.add(a, HudLayout.Layer.WARNING, 4.25, square, () -> seen.add(a));
+        layout.render();
+        layout.add(a, HudLayout.Layer.WARNING, 3.25, square, () -> fail());
+        layout.add(b, HudLayout.Layer.WARNING, 3.15, square, () -> seen.add(b));
+        layout.render();
+        assertEquals(List.of(a, b), seen);
+        layout.add(a, HudLayout.Layer.LOCK, 0.1, square, () -> seen.add(a));
+        layout.render();
+        layout.add(a, HudLayout.Layer.LOCK, 0.1, square, () -> seen.add(a));
+        layout.add(b, HudLayout.Layer.LOCK, 0, square, () -> fail());
+        layout.render();
+        assertEquals(List.of(a, b, a, a), seen);
     }
 
     @Test

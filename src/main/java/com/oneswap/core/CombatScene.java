@@ -7,6 +7,8 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,8 @@ import java.util.UUID;
 public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
-                          List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals, DiveForecast.Preview dive) {
+                          Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
+                          DiveForecast.Preview dive) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
@@ -36,7 +39,8 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
                                List<TargetScan.Candidate> candidates, Map<UUID, MaceWindow.Timing> windows,
                                RangedIntent.Result ranged, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
-                          List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals, DiveForecast.Preview dive) {
+                               List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
+                               DiveForecast.Preview dive) {
         var shot = prompt == null ? null : prompt.shot();
         var trace = ranged.trace();
         var leads = ranged.guides();
@@ -68,8 +72,11 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
             list.add(mark);
             byId.put(e.getId(), mark);
         }
+        var paths = new LinkedHashMap<UUID, ProjectileForecast.Prediction>();
+        for (var projectile : projectiles) paths.put(projectile.uuid(), projectile);
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
-                Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines, projectiles, vitals, dive);
+                Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
+                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), vitals, dive);
     }
 
     public List<Vec3d> path() {

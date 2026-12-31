@@ -98,7 +98,7 @@ public final class TargetLock {
         if (INSTANCE.finish()) EnemyMarks.reset();
     }
 
-    static boolean contains(UUID id) {
+    public static boolean contains(UUID id) {
         return OneSwapConfig.get().targetLock && INSTANCE.selected.contains(id);
     }
 

@@ -14,13 +14,16 @@ import net.minecraft.util.math.Vec3d;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 
 /** 同一实体每逻辑刻只有一份预测，渲染帧不参与观测。失去目标后不在后台继续跟踪。 */
 final class TargetTrack {
     static final int PREVIEW_TICKS = 10;
     private static final Map<LivingEntity, TargetTrack> ACTIVE = new IdentityHashMap<>();
-    private final MotionFilter filter;
+    private MotionFilter filter;
+    private boolean flying;
+    private boolean gliding;
     private int tick = Integer.MIN_VALUE;
     private MotionFilter.Estimate estimate;
     private double gravity;
@@ -30,14 +33,14 @@ final class TargetTrack {
         filter = new MotionFilter(target.getType().getTrackTickInterval());
     }
 
-    record Forecast(MotionFilter.Estimate estimate, Vec3d[] feet, double width, double height, boolean airborne) {
+    record Forecast(MotionFilter.Estimate estimate, IntFunction<Vec3d> feet, double width, double height, boolean airborne) {
         Vec3d center(int time) {
-            return feet[time].add(0, height / 2, 0);
+            return feet.apply(time).add(0, height / 2, 0);
         }
 
         Vec3d centerAt(double time) {
             int t = (int) time;
-            return center(t).lerp(center(t + 1), time - t);
+            return t == time ? center(t) : center(t).lerp(center(t + 1), time - t);
         }
     }
 
@@ -62,7 +65,12 @@ final class TargetTrack {
             var interpolation = target.getInterpolator();
             Vec3d sample = interpolation == null ? target.getEntityPos() : interpolation.getLerpedPos();
             boolean grounded = target.isOnGround();
-            boolean flying = !grounded && autonomous(target);
+            boolean flying = !grounded && !target.isGliding() && autonomous(target);
+            if (track.flying != flying || track.gliding != target.isGliding()) {
+                track.filter = new MotionFilter(target.getType().getTrackTickInterval());
+                track.flying = flying;
+                track.gliding = target.isGliding();
+            }
             boolean freeFall = !grounded && !flying && !target.isGliding() && !target.isTouchingWater()
                     && !target.hasVehicle() && !target.isClimbing() && !target.isInLava()
                     && !target.hasStatusEffect(StatusEffects.LEVITATION);
@@ -97,7 +105,7 @@ final class TargetTrack {
             Box box = target.getBoundingBox().offset(estimate.position().subtract(target.getEntityPos()));
             UnaryOperator<Vec3d> glide = target.isGliding()
                     ? ((LivingEntityAccessor) target)::oneswap$calcGlidingVelocity : null;
-            Vec3d[] points = predict(estimate.position(), estimate.velocity(), track.gravity, track.filter.turn(),
+            var points = predict(estimate.position(), estimate.velocity(), track.gravity, track.filter.turn(),
                     glide, (v, offset) -> adjust(mc, target, box.offset(offset), v));
             track.forecast = new Forecast(estimate, points, box.getLengthX(), box.getLengthY(), !target.isOnGround());
         }
@@ -122,30 +130,41 @@ final class TargetTrack {
         Vec3d adjust(Vec3d velocity, Vec3d offset);
     }
 
-    static Vec3d[] predict(Vec3d start, Vec3d velocity, double gravity, double turn,
-                            UnaryOperator<Vec3d> glide, Collision collision) {
-        Vec3d[] path = new Vec3d[ArrowBallistics.MAX_TICKS + PREVIEW_TICKS + 1];
-        path[0] = start;
-        for (int i = 1; i < path.length; i++) {
-            if (glide != null) velocity = glide.apply(velocity);
-            if (turn != 0 && i <= 20) {
-                double sin = Math.sin(turn), cos = Math.cos(turn);
-                velocity = new Vec3d(velocity.x * cos - velocity.z * sin, velocity.y, velocity.x * sin + velocity.z * cos);
+    /** 同一条轨迹仅推进到消费者要求的最远刻，重复查询不重复访问世界。 */
+    static IntFunction<Vec3d> predict(Vec3d start, Vec3d velocity, double gravity, double turn,
+                                      UnaryOperator<Vec3d> glide, Collision collision) {
+        return new IntFunction<>() {
+            private final Vec3d[] points = new Vec3d[ArrowBallistics.MAX_TICKS + PREVIEW_TICKS + 1];
+            private final double sin = Math.sin(turn), cos = Math.cos(turn);
+            private Vec3d speed = velocity;
+            private boolean turning = turn != 0;
+            private boolean landed;
+            private int computed;
+
+            @Override
+            public Vec3d apply(int tick) {
+                if (computed == 0) points[0] = start;
+                while (computed < tick) {
+                    var previous = points[computed];
+                    if (!landed && glide != null) speed = glide.apply(speed);
+                    if (turning && computed < 20) {
+                        speed = new Vec3d(speed.x * cos - speed.z * sin, speed.y, speed.x * sin + speed.z * cos);
+                    }
+                    if (!landed && gravity > 0) {
+                        speed = new Vec3d(speed.x, (speed.y - gravity) * 0.98, speed.z);
+                    }
+                    Vec3d moved = speed.lengthSquared() > 1e-9
+                            ? collision.adjust(speed, previous.subtract(start)) : speed;
+                    if (moved.x != speed.x || moved.z != speed.z) turning = false;
+                    if (moved.y > speed.y + 1e-6) landed = true;
+                    points[++computed] = previous.add(moved);
+                    if (!moved.equals(speed)) {
+                        speed = new Vec3d(moved.x == speed.x ? speed.x : 0,
+                                moved.y == speed.y ? speed.y : 0, moved.z == speed.z ? speed.z : 0);
+                    }
+                }
+                return points[tick];
             }
-            if (gravity > 0) {
-                velocity = new Vec3d(velocity.x, (velocity.y - gravity) * 0.98, velocity.z);
-            }
-            Vec3d moved = velocity.lengthSquared() > 1e-9
-                    ? collision.adjust(velocity, path[i - 1].subtract(start)) : velocity;
-            if (moved.x != velocity.x || moved.z != velocity.z) turn = 0;
-            if (moved.y > velocity.y + 1e-6) {
-                gravity = 0;
-                glide = null;
-            }
-            path[i] = path[i - 1].add(moved);
-            velocity = new Vec3d(moved.x == velocity.x ? velocity.x : 0,
-                    moved.y == velocity.y ? velocity.y : 0, moved.z == velocity.z ? velocity.z : 0);
-        }
-        return path;
+        };
     }
 }

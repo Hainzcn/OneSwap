@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 
+import static com.oneswap.core.ArrowBallisticsTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AimFieldTest {
@@ -32,13 +33,14 @@ class AimFieldTest {
     private AimField field(TargetTrack.Forecast target, boolean shield, BiPredicate<Vec3d, Vec3d> clear) {
         var shot = BOW.projectile().solve(target::center);
         assertNotNull(shot);
-        return AimField.compute(BOW, AimModel.of(BOW.projectile(), shot, target), shot, shield, clear);
+        return AimField.compute(BOW, AimModel.of(BOW.projectile(), shot, target), shot, shield,
+                clear(BOW.projectile(), shot.ticks(), clear));
     }
 
     private AimSolution solve(TargetTrack.Forecast target, BiPredicate<Vec3d, Vec3d> clear) {
         var arrow = BOW.projectile();
         var hit = arrow.solve(target::center);
-        return AimSolution.solve(AimModel.of(arrow, hit, target), arrow, hit, target, clear);
+        return AimSolution.solve(AimModel.of(arrow, hit, target), hit, target, clear(arrow, hit.ticks(), clear));
     }
 
     private float peak(AimField field) {
@@ -95,7 +97,7 @@ class AimFieldTest {
             return null;
         }
         var model = AimModel.of(bow.projectile(), solution, enemy);
-        var aim = AimSolution.solve(model, bow.projectile(), solution, enemy, clear);
+        var aim = AimSolution.solve(model, solution, enemy, clear(bow.projectile(), solution.ticks(), clear));
         if (aim == null) return null;
         return new ArrowAim(3, new java.util.UUID(0, 3), bow.weapon(), bow.charge(), solution.ticks(), aim, false,
                 ArrowAim.nextDrawAxis(bow, enemy), enemy.centerAt(solution.ticks()), List.of(), List.of());
@@ -232,19 +234,19 @@ class AimFieldTest {
     void futureAimIncludesIncreasingChargeTargetAndShooterMovement() {
         var target = target(18, 0.18, 0);
         var bow = new RangedShot(RangedShot.Weapon.BOW, 12, 0, Vec3d.ZERO, Vec3d.ZERO);
-        var now = ArrowAim.delayed(bow, target, 0, CLEAR);
+        var now = ArrowAim.delayed(bow, target, 0, scene(target, CLEAR), TARGET);
         assertNotNull(now);
         for (int i = 0; i < 10; i++) {
             bow = bow.after(1, moved(Vec3d.ZERO));
         }
-        var later = ArrowAim.delayed(bow, target, 10, CLEAR);
+        var later = ArrowAim.delayed(bow, target, 10, scene(target, CLEAR), TARGET);
         assertNotNull(later);
         assertTrue(later.direction().y < now.direction().y);
         assertTrue(later.direction().x > now.direction().x);
-        var moving = ArrowAim.delayed(bow.after(1, moved(new Vec3d(0.12, 0, 0))), target, 10, CLEAR);
+        var moving = ArrowAim.delayed(bow.after(1, moved(new Vec3d(0.12, 0, 0))), target, 10, scene(target, CLEAR), TARGET);
         assertNotNull(moving);
         assertTrue(moving.direction().x < later.direction().x);
-        assertNull(ArrowAim.delayed(bow, target, 10, (a, b) -> b.z < 8));
+        assertNull(ArrowAim.delayed(bow, target, 10, scene(target, (a, b) -> b.z < 8), TARGET));
     }
 
     @Test
@@ -272,7 +274,7 @@ class AimFieldTest {
         assertTrue(ArrowAim.movement(enemy, time, p -> p.x < 1).isEmpty());
         var secondary = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity());
         assertEquals(0, secondary.point().distanceTo(path.getLast()), 1e-6);
-        assertFalse(secondary.clear(BOW.projectile(), (a, b) -> false));
+        assertFalse(clear(BOW.projectile(), secondary.ticks(), (a, b) -> false).test(secondary.direction()));
     }
 
     @Test
@@ -312,7 +314,7 @@ class AimFieldTest {
             var calls = new AtomicInteger();
             for (int i = 0; i < count; i++) {
                 var result = SecondaryAim.predict(BOW.projectile(), enemy.center(0), enemy.estimate().velocity());
-                assertTrue(result.clear(BOW.projectile(), (a, b) -> { calls.incrementAndGet(); return true; }));
+                assertTrue(clear(BOW.projectile(), result.ticks(), (a, b) -> { calls.incrementAndGet(); return true; }).test(result.direction()));
             }
             assertEquals(count * Math.ceil(shot.ticks()), calls.get());
             System.out.printf("targets=%d primarySegments=%d secondarySegments=%d optionalHeatSegments=%d%n",
@@ -328,7 +330,7 @@ class AimFieldTest {
         var reused = saved.reuse(5, 0, center.add(0.1, 0, 0), Vec3d.ZERO, BOW);
         assertNotNull(reused);
         assertTrue(reused.direction().x > 0);
-        assertFalse(reused.clear(BOW.projectile(), (from, to) -> false));
+        assertFalse(clear(BOW.projectile(), reused.ticks(), (from, to) -> false).test(reused.direction()));
         assertNull(saved.reuse(5, 1, center, Vec3d.ZERO, BOW));
         assertNull(saved.reuse(7, 0, center, Vec3d.ZERO, BOW));
         assertNull(saved.reuse(5, 0, center.add(5, 0, 0), Vec3d.ZERO, BOW));

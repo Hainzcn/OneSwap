@@ -52,16 +52,16 @@ class PredictionReplayTest {
             double gravity = !flying && p.y > 0 ? 0.08 : 0;
             var m = flying ? filter.flight(tick, p, p.subtract(truth.apply(tick - 1)))
                     : filter.observe(tick, p, p.subtract(truth.apply(tick - 1)), p.y == 0, gravity);
-            Vec3d[] path = TargetTrack.predict(m.position(), m.velocity(), gravity, filter.turn(), null,
+            var path = TargetTrack.predict(m.position(), m.velocity(), gravity, filter.turn(), null,
                     (v, off) -> new Vec3d(v.x, Math.max(v.y, -off.y - p.y), v.z));
             if (tick <= 8) continue;
             for (int i = 0; i < HORIZONS.length; i++) {
                 int t = HORIZONS[i];
-                errors[i] += path[t].distanceTo(truth.apply(tick + t)) / 40;
+                errors[i] += path.apply(t).distanceTo(truth.apply(tick + t)) / 40;
             }
             int now = tick;
             var expected = arrow.solve(t -> truth.apply(now + t).add(0, 0.5, 0));
-            var hit = arrow.solve(t -> path[t].add(0, 0.5, 0));
+            var hit = arrow.solve(t -> path.apply(t).add(0, 0.5, 0));
             if (hit != null && expected != null) {
                 valid++;
                 angle += Math.toDegrees(Math.acos(Math.clamp(expected.direction().dotProduct(hit.direction()), -1, 1)));
@@ -85,9 +85,9 @@ class PredictionReplayTest {
         assertTrue(jump.snap());
         var path = TargetTrack.predict(jump.position(), jump.velocity(), 0.08, 0, null,
                 (v, p) -> new Vec3d(0, Math.clamp(v.y, -p.y - 0.42, 0.18 - p.y), 0));
-        assertEquals(0.60, path[1].y, 1e-8);
-        assertEquals(0, path[10].y, 1e-8);
-        assertEquals(0, path[60].y, 1e-8);
+        assertEquals(0.60, path.apply(1).y, 1e-8);
+        assertEquals(0, path.apply(10).y, 1e-8);
+        assertEquals(0, path.apply(60).y, 1e-8);
         assertEquals(0, filter.observe(2, Vec3d.ZERO, pulse.negate(), true, 0).velocity().y, 1e-10);
         assertTrue(filter.observe(3, pulse, pulse, false, 0.08).snap());
     }
@@ -100,14 +100,15 @@ class PredictionReplayTest {
         var shot = new RangedShot(RangedShot.Weapon.BOW, 14, 0, ORIGIN.add(0, -0.1, 0), v);
         Vec3d[] feet = new Vec3d[91];
         Arrays.setAll(feet, t -> new Vec3d(0.14 * t, 0, 26));
-        var target = new TargetTrack.Forecast(null, feet, 0.6, 1.8, false);
+        var target = new TargetTrack.Forecast(null, t -> feet[t], 0.6, 1.8, false);
         Vec3d eye = ORIGIN;
         for (int tick = 1; tick <= 10; tick++) {
             if (tick > 1 && tick <= 5) v = v.multiply(0.5).add(0, 0, 0.85);
             v = v.multiply(0.99, 0.98, 0.99);
             eye = eye.add(v);
             int w = tick;
-            var actual = ArrowAim.delayed(shot.after(w, path.at(w)), target, w, (a, b) -> true);
+            var actual = ArrowAim.delayed(shot.after(w, path.at(w)), target, w,
+                    ArrowBallisticsTest.scene(target, (a, b) -> true), ArrowBallisticsTest.TARGET);
             var fresh = new RangedShot(shot.weapon(), 14 + w, 0, eye.add(0, -0.1, 0), v);
             var expected = fresh.projectile().solve(t -> new Vec3d((w + t) * 0.14, 0.9, 26));
             assertNotNull(actual);

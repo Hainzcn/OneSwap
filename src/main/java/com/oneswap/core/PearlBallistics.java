@@ -34,10 +34,6 @@ final class PearlBallistics {
     }
 
     record Target(IntFunction<Vec3d> path, double height) {
-        Target(Vec3d feet, Vec3d velocity, double height) {
-            this(t -> feet.add(velocity.x * t, velocity.y * Math.min(t, 4), velocity.z * t), height);
-        }
-
         Vec3d after(int ticks) {
             return path.apply(ticks);
         }
@@ -261,7 +257,8 @@ final class PearlBallistics {
     }
 
     private static Box collisionBox(int age) {
-        return WIND_BOX.expand(Math.clamp((age - 2) / 20.0, 0, 0.3));
+        // 世界在实体 tick 之前递增年龄，输入值是本段起点上已走完的刻数。
+        return WIND_BOX.expand(ArrowBallistics.margin(age + 1));
     }
 
     static int samples(Pearl state, Shot shooter, int flight, Vec3d direction) {

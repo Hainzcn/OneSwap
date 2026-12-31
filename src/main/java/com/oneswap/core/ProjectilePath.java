@@ -3,9 +3,11 @@ package com.oneswap.core;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 
@@ -15,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** 空气模型不适用于液体、未加载区块和已被其他碰撞箱截断的线段。 */
 final class ProjectilePath {
@@ -23,33 +25,34 @@ final class ProjectilePath {
     }
 
     enum Type { BLOCK, ENTITY, UNKNOWN }
-    record Hit(Type type, UUID entity, Vec3d position, double time) {}
+    record Hit(Type type, UUID entity, Vec3d position, double time, Direction side) {
+        Hit(Type type, UUID entity, Vec3d position, double time) {
+            this(type, entity, position, time, null);
+        }
+    }
     record Approach(double distance, double time) {}
     record Trace(Hit hit, List<Vec3d> path, Map<UUID, Approach> approaches, double impactSpeed) {
         static final Trace EMPTY = new Trace(null, List.of(), Map.of(), 0);
     }
 
-    record Launch(Vec3d direction, UUID target, TargetTrack.Forecast forecast) {
-        static Launch of(Vec3d look, UUID target, ArrowAim.Prediction prediction) {
-            return prediction == null ? new Launch(look, null, null)
-                    : new Launch(prediction.solution().direction(), target, prediction.target());
-        }
-
-        Body body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast current) {
-            var path = id.equals(target) ? forecast : current;
-            var aligned = path == null ? box : box.offset(path.center(0).subtract(box.getCenter()));
-            return new Body(id, aligned, velocity, path);
-        }
+    interface Terrain {
+        Hit block(Vec3d from, Vec3d to, int tick);
     }
 
     record Body(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast track) {
+        static Body of(UUID id, Box box, Vec3d velocity, TargetTrack.Forecast track) {
+            var aligned = track == null ? box : box.offset(track.center(0).subtract(box.getCenter()));
+            return new Body(id, aligned, velocity, track);
+        }
+
         Box at(int tick) {
+            if (tick == 0) return box;
             return track == null ? box.offset(velocity.multiply(tick))
-                    : box.offset(track.center(tick).subtract(track.center(0)));
+                    : box.offset(track.feet().apply(tick).subtract(track.feet().apply(0)));
         }
 
         Vec3d step(int tick) {
-            return track == null ? velocity : track.center(tick + 1).subtract(track.center(tick));
+            return track == null ? velocity : track.feet().apply(tick + 1).subtract(track.feet().apply(tick));
         }
     }
 
@@ -84,7 +87,7 @@ final class ProjectilePath {
         var hit = mc.world.raycast(ray);
         if (hit.getType() == HitResult.Type.MISS) return null;
         var type = mc.world.getFluidState(hit.getBlockPos()).isEmpty() ? Type.BLOCK : Type.UNKNOWN;
-        return new Hit(type, null, hit.getPos(), tick + fraction(from, to, hit.getPos()));
+        return new Hit(type, null, hit.getPos(), tick + fraction(from, to, hit.getPos()), hit.getSide());
     }
 
     private static double fraction(Vec3d from, Vec3d to, Vec3d point) {
@@ -123,67 +126,90 @@ final class ProjectilePath {
         }
     }
 
-    static List<Body> bodies(MinecraftClient mc, Launch launch, Set<UUID> targets) {
+    static List<Body> bodies(MinecraftClient mc, Set<UUID> targets, Predicate<Entity> accepts) {
         var bodies = new ArrayList<Body>();
         for (Entity e : mc.world.getEntities()) {
-            if (e == mc.player || !e.canBeHitByProjectile() || e.isRemoved() || e.isSpectator()) continue;
-            Box box = e.getBoundingBox();
-            Vec3d velocity = Targeting.movement(e);
-            if (targets.contains(e.getUuid()) && e instanceof LivingEntity living) {
-                var motion = TargetTrack.motion(mc, living);
-                box = box.offset(motion.position().subtract(e.getEntityPos()));
-                velocity = motion.velocity();
-            }
-            bodies.add(launch.body(e.getUuid(), box, velocity, TargetTrack.current(e, mc.player.age)));
+            if (e == mc.player || !e.canBeHitByProjectile() || e.isRemoved() || e.isSpectator() || !accepts.test(e)) continue;
+            var track = targets.contains(e.getUuid()) && e instanceof LivingEntity living
+                    ? TargetTrack.get(mc, living) : TargetTrack.current(e, mc.player.age);
+            bodies.add(Body.of(e.getUuid(), e.getBoundingBox(),
+                    track == null ? Targeting.movement(e) : track.estimate().velocity(), track));
         }
         return bodies;
     }
 
-    static Hit first(Hit first, List<Body> bodies, Vec3d from, Vec3d to, int tick, double margin, UUID exempt) {
+    static Hit first(Hit first, List<Body> bodies, Vec3d from, Vec3d to, int tick, double duration,
+                     double margin, Set<UUID> exempt) {
         Box segment = new Box(from, to).expand(margin + 1e-6);
         for (Body body : bodies) {
-            if (body.id.equals(exempt) || body.track == null && !overlaps(segment, body.box, body.velocity, tick)) continue;
-            first = nearer(first, from, to, tick, body.id, body.at(tick).expand(margin), body.step(tick));
+            if (exempt.contains(body.id) || body.track == null && !overlaps(segment, body.box, body.velocity, tick)) continue;
+            Vec3d movement = body.step(tick);
+            first = nearer(first, from, to, tick, body.id, body.at(tick).expand(margin),
+                    duration == 1 ? movement : movement.multiply(duration));
         }
         return first;
     }
 
-    static Trace trace(MinecraftClient mc, ArrowBallistics arrow, Vec3d direction, List<Body> scene,
-                       boolean draw, Set<UUID> targets, int limit) {
-        if (arrow.speed() <= 0) return Trace.EMPTY;
-        Vec3d velocity = arrow.carry().add(direction.multiply(arrow.speed()));
-        var corridor = Corridor.of(arrow.origin(), velocity);
-        var bodies = new ArrayList<Body>();
-        var watched = new ArrayList<Body>();
-        var approaches = new HashMap<UUID, Approach>();
-        for (Body body : scene) {
-            if (targets.contains(body.id)) watched.add(body);
-            if (body.track != null || corridor.intersects(body.box, body.velocity)) bodies.add(body);
+    static Scene scene(MinecraftClient mc, Set<UUID> targets) {
+        var obstacles = bodies(mc, targets, e -> !(e instanceof PlayerEntity other)
+                || mc.player.shouldDamagePlayer(other));
+        return new Scene(obstacles, (from, to, tick) -> obstruction(mc, from, to, tick));
+    }
+
+    /** 同一份移动碰撞箱同时约束准星、推荐方向和松弦。延后出手只平移实体时钟。 */
+    record Scene(List<Body> bodies, Terrain terrain) {
+        Hit hit(ArrowBallistics arrow, Vec3d direction, double ticks, int delay) {
+            return trace(arrow, direction, false, Set.of(), ticks, delay).hit;
         }
-        List<Vec3d> path = draw ? new ArrayList<>() : List.of();
-        Vec3d from = arrow.origin();
-        Hit first = null;
-        if (draw) path.add(from);
-        for (int tick = 0; tick < Math.min(ArrowBallistics.MAX_TICKS, limit); tick++) {
-            Vec3d to = from.add(velocity);
-            first = obstruction(mc, from, to, tick);
-            double margin = ArrowBallistics.margin(tick + 1);
-            first = first(first, bodies, from, to, tick, margin, null);
-            for (Body body : watched) {
-                Approach best = approaches.get(body.id);
-                if (first != null && body.id.equals(first.entity)) {
-                    approaches.put(body.id, new Approach(0, first.time));
-                } else {
-                    approaches.put(body.id, closest(best, body.at(tick).expand(margin), from,
-                            velocity.subtract(body.step(tick)), tick, first == null ? 1 : first.time - tick));
-                }
+
+        Predicate<Vec3d> reaches(ArrowBallistics arrow, double ticks, UUID target, int delay) {
+            return direction -> {
+                var first = hit(arrow, direction, ticks, delay);
+                return first != null && target.equals(first.entity);
+            };
+        }
+
+        Trace trace(ArrowBallistics arrow, Vec3d direction, boolean draw, Set<UUID> targets,
+                    double limit, int delay) {
+            if (arrow.speed() <= 0) return Trace.EMPTY;
+            Vec3d velocity = arrow.carry().add(direction.multiply(arrow.speed()));
+            var corridor = Corridor.of(arrow.origin(), velocity);
+            var nearby = new ArrayList<Body>();
+            var watched = new ArrayList<Body>(targets.size());
+            Map<UUID, Approach> approaches = targets.isEmpty() ? Map.of() : new HashMap<>();
+            for (Body body : bodies) {
+                if (targets.contains(body.id)) watched.add(body);
+                if (body.track != null || corridor.intersects(body.at(delay), body.velocity)) nearby.add(body);
             }
-            if (draw) path.add(first == null ? to : first.position);
-            if (first != null) break;
-            from = to;
-            velocity = ArrowBallistics.nextVelocity(velocity);
+            List<Vec3d> path = draw ? new ArrayList<>() : List.of();
+            Vec3d from = arrow.origin();
+            Hit first = null;
+            if (draw) path.add(from);
+            for (int t = 0; t < Math.min(ArrowBallistics.MAX_TICKS, limit); t++) {
+                int tick = delay + t;
+                double duration = Math.min(1, limit - t);
+                Vec3d to = from.add(duration == 1 ? velocity : velocity.multiply(duration));
+                first = terrain.block(from, to, tick);
+                double margin = ArrowBallistics.margin(t + 1);
+                first = first(first, nearby, from, to, tick, duration, margin, Set.of());
+                if (first != null && duration < 1) {
+                    first = new Hit(first.type, first.entity, first.position, tick + (first.time - tick) * duration, first.side);
+                }
+                for (Body body : watched) {
+                    if (first != null && body.id.equals(first.entity)) {
+                        approaches.put(body.id, new Approach(0, first.time));
+                    } else {
+                        approaches.put(body.id, closest(approaches.get(body.id), body.at(tick).expand(margin), from,
+                                velocity.subtract(body.step(tick)), tick, first == null ? duration : first.time - tick));
+                    }
+                }
+                if (draw) path.add(first == null ? to : first.position);
+                if (first != null) break;
+                from = to;
+                velocity = ArrowBallistics.nextVelocity(velocity);
+            }
+            return new Trace(first, List.copyOf(path), Map.copyOf(approaches), velocity.length());
         }
-        return new Trace(first, List.copyOf(path), Map.copyOf(approaches), velocity.length());
     }
 
     private static boolean overlaps(Box path, Box box, Vec3d v, int t) {
@@ -207,31 +233,6 @@ final class ProjectilePath {
 
     private static List<Entity> obstacles(MinecraftClient mc, Box bounds, Entity ignored) {
         return mc.world.getOtherEntities(mc.player, bounds, e -> e != ignored && e.canBeHitByProjectile());
-    }
-
-    /** 主瞄点允许持续跟踪被生物挡住的目标。实体是否挡箭由准星弹道单独判定。 */
-    static BiPredicate<Vec3d, Vec3d> ranged(MinecraftClient mc, Entity ignored, boolean trackThroughCrowd) {
-        Map<BlockPos, List<Entity>> cache = new HashMap<>();
-        return (from, to) -> {
-            if (from.squaredDistanceTo(to) > 36) {
-                return clear(mc, from, to, ignored);
-            }
-            if (obstruction(mc, from, to, 0) != null) {
-                return false;
-            }
-            BlockPos cell = BlockPos.ofFloored(from.multiply(0.125));
-            var nearby = cache.computeIfAbsent(cell, key -> {
-                Vec3d center = Vec3d.ofCenter(key).multiply(8);
-                return obstacles(mc, Box.of(center, 21, 21, 21), ignored);
-            });
-            for (Entity entity : nearby) {
-                if (trackThroughCrowd && entity instanceof LivingEntity) continue;
-                if (intersects(entity, from, to)) {
-                    return false;
-                }
-            }
-            return true;
-        };
     }
 
     static boolean pearlClear(MinecraftClient mc, PearlBallistics.Pearl pearl, int ticks, Entity ignored) {

@@ -46,8 +46,7 @@ public final class AimField {
     }
 
     static AimField compute(RangedShot shot, AimModel model, ArrowBallistics.Solution hit,
-                            boolean blocking, BiPredicate<Vec3d, Vec3d> clear) {
-        var arrow = shot.projectile();
+                            boolean blocking, Predicate<Vec3d> clear) {
         double width = model.width(), height = model.height(), sx = model.sx(), sy = model.sy();
         var modes = model.modes();
         double rx = width + 2.6 * sx, ry = height + 2.6 * sy;
@@ -60,7 +59,7 @@ public final class AimField {
         var field = new AimField(model.axis(), rx / model.reach(), ry / model.reach());
         field.accumulate(modes, width, height, sx, sy, rx, ry);
         field.weight(shot, hit, blocking);
-        field.mask(direction -> arrow.clear(new ArrowBallistics.Solution(direction, hit.ticks()), clear));
+        field.mask(clear);
         return field;
     }
 

@@ -6,6 +6,7 @@ import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.HudView;
+import com.oneswap.core.DiveForecast;
 import com.oneswap.core.ProjectileForecast;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
@@ -129,7 +130,7 @@ final class ForecastHud {
         matrix.popMatrix();
     }
 
-    void dive(com.oneswap.core.DiveForecast.Preview preview) {
+    void dive(DiveForecast.Preview preview) {
         if (preview.gliding() != null) landingCross(preview.gliding(), 0xD95DE4C7);
         if (preview.folded() != null) landingCross(preview.folded(), 0xEA85D5FF);
         for (var edge : preview.coverage()) segment(world(edge.from()), world(edge.to()), 0xDA85D5FF, false);
@@ -141,7 +142,7 @@ final class ForecastHud {
     }
 
     void projectiles(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
-        for (var p : scene.projectiles()) {
+        for (var p : scene.projectiles().values()) {
             if (p.id() >= 0) {
                 var e = mc.world.getEntityById(p.id());
                 if (e == null || e.isRemoved() || !p.uuid().equals(e.getUuid())) continue;
@@ -150,8 +151,9 @@ final class ForecastHud {
             boolean warn = p.danger() && cfg.dangerWarning;
             boolean whole = pearl ? cfg.pearlLanding : cfg.incomingPaths;
             if (!whole && !warn) continue;
-            var previous = old == null ? null : old.projectiles().stream()
-                    .filter(a -> p.id() == a.id() && p.uuid().equals(a.uuid())).findFirst().orElse(null);
+            var previous = old == null ? null : old.projectiles().get(p.uuid());
+            if (previous != null && (previous.id() != p.id() || previous.kind() != p.kind()
+                    || previous.direction().dotProduct(p.direction()) < 0.9)) previous = null;
             int color = pearl ? p.source() == ProjectileForecast.Source.SELF ? 0xCE94FF : 0xF781B7
                     : p.source() == ProjectileForecast.Source.HOSTILE ? 0xFFA568 : 0xB6B9C2;
             var nodes = p.path();
@@ -162,12 +164,10 @@ final class ForecastHud {
             }
             if (!warn) continue;
             int danger = p.risk() == ProjectileForecast.Risk.BLAST ? 0xFFBE48 : 0xFF594E;
-            var source = AimProjection.project(view, p.origin().subtract(view.origin()), width, height);
-            if (source != null && source.edge()) {
-                warning(p, source, danger);
-            } else {
-                path(nodes.subList(Math.max(0, nodes.size() - 4), nodes.size()), List.of(), danger, progress);
-            }
+            Vec3d origin = previous == null || previous.origin().squaredDistanceTo(p.origin()) > 16
+                    ? p.origin() : previous.origin().lerp(p.origin(), progress);
+            var source = AimProjection.project(view, origin.subtract(view.origin()), width, height);
+            if (source != null) warning(p, source, danger, progress);
         }
     }
 
@@ -190,12 +190,27 @@ final class ForecastHud {
                 });
     }
 
-    private void warning(ProjectileForecast.Prediction p, AimProjection source, int tint) {
+    private void warning(ProjectileForecast.Prediction p, AimProjection source, int tint, float progress) {
+        int length = (int) Math.clamp(11 - p.time() / 2, 4, 11);
+        if (!source.edge()) {
+            int radius = 2 + length / 3;
+            layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
+                    List.of(HudLayout.Shape.square(source.x(), source.y(), 2 * radius + 2)), () -> {
+                        var nodes = p.path();
+                        path(nodes.subList(Math.max(0, nodes.size() - 4), nodes.size()), List.of(), tint, progress);
+                        var matrix = draw.getMatrices();
+                        matrix.pushMatrix();
+                        matrix.translate(source.x(), source.y());
+                        draw.fill(-radius, -2, 1 - radius, 3, 0xEF000000 | tint);
+                        draw.fill(radius - 1, -2, radius, 3, 0xEF000000 | tint);
+                        matrix.popMatrix();
+                    });
+            return;
+        }
         double angle = Math.atan2(source.y() - height / 2, source.x() - width / 2);
         float radius = Math.min(width, height) * 0.32f;
         float x = width / 2f + radius * (float) Math.cos(angle);
         float y = height / 2f + radius * (float) Math.sin(angle);
-        int length = (int) Math.clamp(11 - p.time() / 2, 4, 11);
         layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
                 List.of(HudLayout.Shape.square(x, y, 22)), () -> {
                     var matrix = draw.getMatrices();
