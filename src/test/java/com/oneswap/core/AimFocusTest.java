@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.core.TargetScan.Candidate;
+import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,7 @@ class AimFocusTest {
     private double charge = 1;
 
     private Candidate mob(UUID id, double angle, boolean hover) {
-        return new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, id.equals(B),
+        return new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, id.equals(B) ? Tint.RED : Tint.NONE,
                 id.equals(A) ? 12 : 40, angle, true, hover, false, false);
     }
 
@@ -51,7 +52,7 @@ class AimFocusTest {
         List<Candidate> crowd = new ArrayList<>();
         for (int i = 1; i < 24; i++) {
             var id = new UUID(0, i);
-            crowd.add(new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, false,
+            crowd.add(new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, Tint.NONE,
                     i == 23 ? 60 : i == 22 ? 30 : 8, 0, true, i == 1, false, false));
             solutions.put(id, aim(0));
         }
@@ -179,7 +180,7 @@ class AimFocusTest {
 
     @Test
     void attackMemoryDecaysIndependentlyAndAllowsRecentPassiveTargets() {
-        var a = new Candidate(A, null, TargetScan.Kind.FRIEND, true, false, false, 12, 4, true, false, false, false);
+        var a = new Candidate(A, null, TargetScan.Kind.FRIEND, true, false, Tint.NONE, 12, 4, true, false, false, false);
         assertTrue(focus.shortlist(List.of(a), Set.of(), memory, 0, Set.of()).isEmpty());
         memory.intent(A, 0);
         assertEquals(List.of(a), focus.shortlist(List.of(a), Set.of(), memory, 1, Set.of()));
@@ -273,7 +274,7 @@ class AimFocusTest {
         assertSame(a, step(0, A, a));
         assertSame(away, step(10, B, away, b));
         locks = Set.of(B);
-        var hidden = new Candidate(B, null, TargetScan.Kind.MONSTER, true, false, true, 15, 0, false, false, false, false);
+        var hidden = new Candidate(B, null, TargetScan.Kind.MONSTER, true, false, Tint.RED, 15, 0, false, false, false, false);
         assertSame(a, step(0, A, a, hidden));
         assertSame(b, step(0, A, a, b));
         assertEquals(LOCKED, focus.state());

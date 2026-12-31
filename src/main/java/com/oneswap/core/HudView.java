@@ -31,6 +31,12 @@ public final class HudView {
     public Vec3d origin() { return origin; }
     public Vec3d up() { return up; }
 
+    /** 右方为零，正前方在屏幕上方。俯仰不改变地平方位。 */
+    public double bearing(Vec3d delta) {
+        if (delta.horizontalLengthSquared() < 1e-10) return delta.y >= 0 ? -Math.PI / 2 : Math.PI / 2;
+        return Math.atan2(delta.z * right.x - delta.x * right.z, delta.x * right.x + delta.z * right.z);
+    }
+
     public record Point(double x, double y, boolean behind) {}
 
     public Point project(Vec3d direction) {

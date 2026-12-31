@@ -158,7 +158,7 @@ class CombatSceneTest {
     }
 
     private CombatScene.Mark player(boolean visible, boolean full) {
-        return new CombatScene.Mark(1, FIRST, 0xFF425A, true, true, visible, full,
+        return new CombatScene.Mark(1, FIRST, 0xFF425A, true, false, true, visible, full,
                 false, false, false, null, null);
     }
 

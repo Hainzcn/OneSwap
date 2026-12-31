@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TargetFramesTest {
     private CombatScene.Mark mark(int uuid, double x) {
-        return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, false, false, true, false,
+        return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, false, false, false, true, false,
                 false, false, false, new Vec3d(x, 0, 3), null);
     }
 
@@ -78,7 +78,7 @@ class TargetFramesTest {
 
     @Test
     void meleeStaysOnTheBodyEvenWhenARangedPredictionExists() {
-        var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, false, false, true, false,
+        var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, false, false, false, true, false,
                 false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 6, 4, false, false, false, 0));
         assertNull(CombatFrame.prediction(target, mark(1, 4), 0.5f));
     }
@@ -134,7 +134,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), Map.of(), null);
+        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), Map.of(), null, List.of());
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {
@@ -196,8 +196,31 @@ class TargetFramesTest {
     }
 
     @Test
+    void redMarkersDisplaceWarningsWhichDisplaceOrdinaryMarkers() {
+        var layout = new HudLayout();
+        var yellow = new CombatScene.Mark(2, new UUID(0, 2), 0xFFD65A, false, true, true, true, false,
+                false, false, false, null, null);
+        var red = new CombatScene.Mark(3, new UUID(0, 3), 0xFF425A, true, false, false, true, false,
+                false, false, false, null, null);
+        assertEquals(HudLayout.Layer.YELLOW, TargetFrames.priority(yellow, false, false));
+        var drawn = new java.util.ArrayList<Integer>();
+        var box = List.of(HudLayout.Shape.square(40, 40, 5));
+        var ordinary = mark(1, 0);
+        for (var current : List.of(ordinary, yellow, red)) {
+            drawn.clear();
+            for (var candidate : List.of(ordinary, yellow, red)) {
+                layout.add(candidate.uuid(), TargetFrames.priority(candidate, false, false), 0, box,
+                        () -> drawn.add(candidate.id()));
+                if (candidate == current) break;
+            }
+            layout.render();
+            assertEquals(List.of(current.id()), drawn);
+        }
+    }
+
+    @Test
     void actualAndImminentWindowsPrecedeLocksAndOrdinaryEnemyMarks() {
-        var imminent = new CombatScene.Mark(1, new UUID(2, 1), 1, false, false, true, false, false, false,
+        var imminent = new CombatScene.Mark(1, new UUID(2, 1), 1, false, false, false, true, false, false, false,
                 false, null, new MaceWindow.Timing(4, 6, 4, false, false, true, 0));
         assertEquals(HudLayout.Layer.IMMINENT, TargetFrames.priority(imminent, false, false));
         assertEquals(HudLayout.Layer.ASSIST, TargetFrames.priority(imminent, true, true));

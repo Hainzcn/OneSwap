@@ -126,7 +126,7 @@ final class TargetFrames {
         if (locked) return Layer.LOCK;
         if (mark.primary() || timing != null) return Layer.PRIMARY;
         if (mark.hover() || mark.recent()) return Layer.HOVER;
-        return mark.red() ? Layer.RED : Layer.NORMAL;
+        return mark.red() ? Layer.RED : mark.warned() ? Layer.YELLOW : Layer.NORMAL;
     }
 
     static List<Shape> bounds(AimProjection.Pixel p, float size, boolean tip, boolean melee,
@@ -158,7 +158,7 @@ final class TargetFrames {
 
     private static void paint(DrawContext draw, Mark mark, AimProjection.Pixel pixel, float size, boolean assisted,
                               boolean locked, boolean melee, MaceWindow.Timing timing, float progress) {
-        int alpha = opacity(size, mark.red() || locked);
+        int alpha = opacity(size, mark.red() || mark.warned() || locked);
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(pixel.x(), pixel.y());

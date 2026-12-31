@@ -159,7 +159,9 @@ public final class OffhandCoordinator {
             case TRIDENT -> 8;
             case ARROW -> (float) Math.ceil(hit.speed() * 2);
             case WIND, BREEZE -> 1;
-            case PEARL -> 0;
+            case SMALL_FIREBALL -> 5;
+            case FIREBALL -> 6;
+            case PEARL, POTION -> 0;
         };
         var target = MaceEvaluator.Target.of(player, MaceEvaluator.Damage.PROJECTILE);
         return MaceEvaluator.afterArmor(raw, target, 0) * target.reduction();

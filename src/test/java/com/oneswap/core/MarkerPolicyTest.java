@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
@@ -14,10 +15,10 @@ class MarkerPolicyTest {
     @Test
     void explicitTypeRulesOutrankMarksAndRelations() {
         var cfg = OneSwapConfig.defaults();
-        var pet = new MarkerPolicy.Relation(false, true, true, false, false);
-        var other = new MarkerPolicy.Relation(false, false, true, false, false);
-        var attacker = new MarkerPolicy.Relation(false, true, true, true, false);
-        var teammate = new MarkerPolicy.Relation(true, false, false, false, false);
+        var pet = new MarkerPolicy.Relation(false, true, true, Tint.NONE, false);
+        var other = new MarkerPolicy.Relation(false, false, true, Tint.NONE, false);
+        var attacker = new MarkerPolicy.Relation(false, true, true, Tint.RED, false);
+        var teammate = new MarkerPolicy.Relation(true, false, false, Tint.NONE, false);
         String wolf = "minecraft:wolf";
         assertTrue(pet.shown(cfg, wolf, false));
         cfg.ignorePets = true;

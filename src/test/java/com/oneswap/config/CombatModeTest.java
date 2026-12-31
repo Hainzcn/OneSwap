@@ -125,6 +125,12 @@ class CombatModeTest {
                 {"cheatsEnabled":true,"aimAssist":true,"smartLowHealth":80,"smartRecoverHealth":-3,
                  "markerWhitelist":null,"markerBlacklist":["  ",null," minecraft:phantom ","mod:unknown"]}
                 """)).config();
+        assertTrue(profile.threatAwareness);
+        var disabled = OneSwapConfig.decode(JsonParser.parseString("""
+                {"threatAwareness":false,"incomingAim":true,"incomingPaths":true}
+                """)).config();
+        assertFalse(disabled.threatAwareness);
+        assertTrue(disabled.incomingAim && disabled.incomingPaths);
         assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
                 || profile.hideTeammates || profile.ignorePassive || profile.targetHealth
                 || profile.pearlLanding || profile.incomingAim || profile.incomingPaths || profile.dangerWarning || profile.airLanding);

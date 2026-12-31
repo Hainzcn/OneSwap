@@ -8,8 +8,10 @@ import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ChargedProjectilesComponent;
+import net.minecraft.component.type.PotionContentsComponent;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.potion.Potions;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -34,6 +36,17 @@ class IncomingAimTest {
     static void registries() {
         SharedConstants.createGameVersion();
         Bootstrap.initialize();
+    }
+
+    @Test
+    void onlyHarmfulSplashContentsAreThreats() {
+        for (var potion : List.of(Potions.POISON, Potions.HARMING, Potions.SLOWNESS, Potions.WEAKNESS)) {
+            assertTrue(ProjectileForecast.harmful(new PotionContentsComponent(potion)));
+        }
+        for (var potion : List.of(Potions.WATER, Potions.HEALING, Potions.REGENERATION)) {
+            assertFalse(ProjectileForecast.harmful(new PotionContentsComponent(potion)));
+        }
+        assertFalse(ProjectileForecast.harmful(PotionContentsComponent.DEFAULT));
     }
 
     @Test
@@ -70,11 +83,11 @@ class IncomingAimTest {
         var player = new PlayerPath(frame, (v, t) -> v, (body, step) -> step);
         var arrow = new RangedShot(held.weapon(), held.ticks(), 0, EYE, Vec3d.ZERO).projectile();
         var launch = new ProjectileForecast.Launch(15, SHOOTER, IncomingAim.kind(held), ProjectileForecast.Source.UNKNOWN,
-                EYE, arrow.initialVelocity(LOOK), 0, Set.of(SHOOTER), false, Box.of(EYE, 0.5, 0.5, 0.5));
+                EYE, arrow.initialVelocity(LOOK), 0, Set.of(SHOOTER), false, Box.of(EYE, 0.5, 0.5, 0.5), 0);
         var result = ProjectileForecast.solve(launch, bodies, SELF, player, terrain,
-                new ProjectileForecast.Options(false, false, true, false, false));
+                new ProjectileForecast.Options(false, false, true, false, false, false));
         assertFalse(result.credible());
-        return IncomingAim.from(held, LOOK, result);
+        return IncomingAim.from(held, result);
     }
 
     @Test
@@ -97,6 +110,7 @@ class IncomingAimTest {
                     new ProjectilePath.Hit(ProjectilePath.Type.UNKNOWN, null, from, tick)));
         }
         var cfg = OneSwapConfig.defaults();
+        cfg.threatAwareness = false;
         cfg.incomingAim = true;
         assertFalse(ProjectileForecast.options(cfg, true).active());
     }
@@ -121,11 +135,45 @@ class IncomingAimTest {
 
     @Test
     void releaseHandoffIsSpecificToShooterAndAmmunition() {
-        var released = Set.of(new IncomingAim.Release(SHOOTER, Kind.ARROW));
-        assertTrue(released.contains(IncomingAim.Release.of(SHOOTER, BOW)));
-        assertTrue(released.contains(IncomingAim.Release.of(SHOOTER, new Held(Weapon.CROSSBOW, Hand.MAIN_HAND, 0))));
-        assertFalse(released.contains(IncomingAim.Release.of(SELF, BOW)));
-        assertFalse(released.contains(IncomingAim.Release.of(SHOOTER, new Held(Weapon.TRIDENT, Hand.MAIN_HAND, 10))));
+        var history = new ShotHistory();
+        var bow = new ShotHistory.Key(SHOOTER, 1, IncomingAim.kind(BOW), true);
+        assertTrue(history.ready(bow, 30));
+        assertFalse(history.release(bow, EYE, LOOK, 30));
+        assertFalse(history.ready(bow, 32));
+        assertTrue(history.ready(bow, 33));
+        assertTrue(history.ready(new ShotHistory.Key(SHOOTER, 1, Kind.TRIDENT, true), 30));
+        assertTrue(history.ready(new ShotHistory.Key(SELF, 1, Kind.ARROW, true), 30));
+        assertTrue(history.ready(new ShotHistory.Key(SHOOTER, 2, Kind.ARROW, true), 30));
+        var witch = new ShotHistory.Key(SHOOTER, 3, Kind.POTION, false);
+        assertFalse(history.ready(witch, 29));
+        assertFalse(history.release(witch, EYE, LOOK, 30));
+        assertFalse(history.ready(witch, 74));
+        assertTrue(history.ready(witch, 75));
+        history.prune(93);
+        assertFalse(history.ready(witch, 93));
+        history.clear();
+        assertTrue(history.ready(bow, 30));
+    }
+
+    @Test
+    void spreadCanMissAfterAConfirmedAimButOnlyAnActualMatchingReleaseCounts() {
+        var book = new ShotHistory();
+        var mob = new ShotHistory.Key(SHOOTER, 1, Kind.ARROW, false);
+        var player = new ShotHistory.Key(SELF, 2, Kind.ARROW, true);
+        var drift = LOOK.rotateY((float) Math.toRadians(7));
+        book.prepare(mob, EYE, LOOK, 5);
+        book.prepare(player, EYE, LOOK, 5);
+        assertTrue(book.release(mob, EYE, drift, 7));
+        assertFalse(book.release(mob, EYE, drift, 7));
+        assertFalse(book.release(player, EYE, drift, 7));
+        book.prepare(mob, EYE, LOOK, 10);
+        assertFalse(book.release(mob, EYE.add(0, 0, 3), LOOK, 11));
+        book.prepare(mob, EYE, LOOK, 14);
+        assertFalse(book.release(mob, EYE, LOOK.negate(), 14));
+        book.prepare(mob, EYE, LOOK, 20);
+        assertFalse(book.release(mob, EYE, LOOK, 23));
+        book.prepare(player, EYE, LOOK, 30);
+        assertTrue(book.release(player, EYE, LOOK, 31));
     }
 
     @Test
@@ -136,12 +184,12 @@ class IncomingAimTest {
         assertFalse(BOW.continues(new Held(Weapon.TRIDENT, Hand.MAIN_HAND, 19)));
         assertFalse(new Held(Weapon.BOW, Hand.MAIN_HAND, 3).continues(BOW));
         var path = List.of(EYE, EYE.add(LOOK));
-        var aim = new IncomingAim(1, SHOOTER, BOW, LOOK, path, false);
+        var aim = new IncomingAim(1, SHOOTER, Kind.ARROW, BOW, LOOK, path, false);
         assertTrue(aim.continues(aim));
-        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, BOW, LOOK, path, true)));
-        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, BOW, LOOK.negate(), path, false)));
-        assertFalse(aim.continues(new IncomingAim(1, SELF, BOW, LOOK, path, false)));
-        assertFalse(aim.continues(new IncomingAim(2, SHOOTER, BOW, LOOK, path, false)));
-        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, BOW, LOOK, List.of(Vec3d.ZERO), false)));
+        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, Kind.ARROW, BOW, LOOK, path, true)));
+        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, Kind.ARROW, BOW, LOOK.negate(), path, false)));
+        assertFalse(aim.continues(new IncomingAim(1, SELF, Kind.ARROW, BOW, LOOK, path, false)));
+        assertFalse(aim.continues(new IncomingAim(2, SHOOTER, Kind.ARROW, BOW, LOOK, path, false)));
+        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, Kind.ARROW, BOW, LOOK, List.of(Vec3d.ZERO), false)));
     }
 }

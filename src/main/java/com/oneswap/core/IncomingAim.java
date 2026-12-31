@@ -1,81 +1,93 @@
 package com.oneswap.core;
 
+import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.ProjectileForecast.Launch;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
-/** 仅供显示的出手假设。主键是射手，既不占用真实弹体身份，也不携带防御依据。 */
-public record IncomingAim(int id, UUID uuid, RangedShot.Held held, Vec3d direction,
+/** 出手假设只用于标记与虚线。以射手为主键，不占用真实弹体身份。 */
+public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Vec3d direction,
                           List<Vec3d> path, boolean intersects) {
-    record Release(UUID shooter, ProjectileForecast.Kind kind) {
-        static Release of(UUID shooter, RangedShot.Held held) {
-            return new Release(shooter, IncomingAim.kind(held));
-        }
+    record Draw(LivingEntity shooter, RangedShot.Held held, Launch launch) {}
+
+    static Kind kind(RangedShot.Held held) {
+        return held.weapon() == RangedShot.Weapon.TRIDENT ? Kind.TRIDENT : Kind.ARROW;
     }
 
-    record Draw(PlayerEntity shooter, RangedShot.Held held, Vec3d direction, ArrowBallistics arrow) {
-        ProjectileForecast.Launch launch() {
-            var kind = kind(held);
-            var type = kind == ProjectileForecast.Kind.TRIDENT ? EntityType.TRIDENT : EntityType.ARROW;
-            return new ProjectileForecast.Launch(shooter.getId(), shooter.getUuid(), kind, ProjectileForecast.Source.UNKNOWN,
-                    arrow.origin(), arrow.initialVelocity(direction), 0, ProjectileForecast.owners(shooter), false,
-                    type.getDimensions().getBoxAt(arrow.origin()));
-        }
+    private static Launch launch(LivingEntity shooter, Kind kind, Vec3d origin, Vec3d velocity) {
+        var type = switch (kind) {
+            case ARROW -> EntityType.ARROW;
+            case TRIDENT -> EntityType.TRIDENT;
+            case SMALL_FIREBALL -> EntityType.SMALL_FIREBALL;
+            case FIREBALL -> EntityType.FIREBALL;
+            case POTION -> EntityType.SPLASH_POTION;
+            case BREEZE -> EntityType.BREEZE_WIND_CHARGE;
+            default -> throw new IllegalArgumentException(kind.name());
+        };
+        var body = type.getDimensions().getBoxAt(kind.wind() ? origin.add(0, -0.15F, 0) : origin);
+        return new Launch(shooter.getId(), shooter.getUuid(), kind, ProjectileForecast.Source.UNKNOWN,
+                origin, velocity, 0, ProjectileForecast.owners(shooter), false, body,
+                kind.fireball() ? 0.1 : 0);
     }
 
-    static ProjectileForecast.Kind kind(RangedShot.Held held) {
-        return held.weapon() == RangedShot.Weapon.TRIDENT ? ProjectileForecast.Kind.TRIDENT : ProjectileForecast.Kind.ARROW;
-    }
-
-    static List<Draw> collect(MinecraftClient mc) {
+    static List<Draw> collect(MinecraftClient mc, List<LivingEntity> actors, boolean sense) {
         var draws = new ArrayList<Draw>();
-        var eye = mc.player.getEyePos();
-        for (var other : mc.world.getPlayers()) {
-            if (other == mc.player || mc.player.isTeammate(other)) continue;
-            var held = RangedShot.held(other);
-            if (held == null || !TargetScan.renderable(mc, other)
-                    || !MarkerPolicy.allowed(mc, other, false)) continue;
-            var arrow = held.shot(other).projectile();
-            if (arrow.speed() <= 0 || !Targeting.open(mc, eye, arrow.origin())) continue;
-            var direction = Vec3d.fromPolar(other.getPitch(), other.getHeadYaw());
-            draws.add(new Draw(other, held, direction, arrow));
+        for (var actor : actors) {
+            if (actor == mc.player || mc.player.isTeammate(actor)) continue;
+            if (sense) ThreatAwareness.watch(mc, actor);
+            if (actor instanceof PlayerEntity player) {
+                var held = RangedShot.held(player);
+                if (held == null || !ShotHistory.INSTANCE.ready(ShotHistory.Key.of(player, kind(held)),
+                        mc.player.age)) continue;
+                var arrow = held.shot(player).projectile();
+                if (arrow.speed() <= 0) continue;
+                var velocity = arrow.initialVelocity(ThreatAwareness.look(player));
+                draws.add(new Draw(actor, held, launch(actor, kind(held), arrow.origin(), velocity)));
+            } else if (actor instanceof MobEntity mob) {
+                var kind = MobShot.preparing(mob, mc.player.age);
+                if (kind == null) continue;
+                var shot = MobShot.predict(mob, kind, actors);
+                if (shot == null || shot.velocity().lengthSquared() < 1e-8) continue;
+                draws.add(new Draw(actor, null, launch(actor, kind, shot.origin(), shot.velocity())));
+            }
         }
+        var eye = mc.player.getEyePos();
+        draws.sort(Comparator.comparing((Draw d) -> !ProjectileForecast.approaching(d.launch.origin().subtract(eye),
+                        d.launch.velocity(), mc.player.getVelocity()))
+                .thenComparingDouble(d -> d.launch.origin().squaredDistanceTo(eye))
+                .thenComparingInt(d -> d.shooter.getId()));
         return draws;
     }
 
-    static List<Draw> select(MinecraftClient mc, List<Draw> draws, Set<Release> released, int limit) {
-        if (!released.isEmpty()) draws.removeIf(d -> released.contains(Release.of(d.shooter.getUuid(), d.held)));
-        if (draws.size() <= limit) return draws;
-        var eye = mc.player.getEyePos();
-        draws.sort(Comparator.comparing((Draw d) -> !ProjectileForecast.approaching(d.arrow.origin().subtract(eye),
-                        d.arrow.initialVelocity(d.direction), mc.player.getVelocity()))
-                .thenComparingDouble(d -> d.arrow.origin().squaredDistanceTo(eye))
-                .thenComparingInt(d -> d.shooter.getId()));
-        return draws.subList(0, limit);
-    }
-
-    static IncomingAim from(RangedShot.Held held, Vec3d direction, ProjectileForecast.Prediction preview) {
+    static IncomingAim from(RangedShot.Held held, ProjectileForecast.Prediction preview) {
         if (preview.path().size() < 2) return null;
-        return new IncomingAim(preview.id(), preview.uuid(), held, direction, preview.path(),
+        var direction = preview.path().get(1).subtract(preview.origin()).normalize();
+        return new IncomingAim(preview.id(), preview.uuid(), preview.kind(), held, direction, preview.path(),
                 preview.risk() == ProjectileForecast.Risk.DIRECT);
     }
 
     public boolean matches(MinecraftClient mc) {
-        if (!(mc.world.getEntityById(id) instanceof PlayerEntity player) || !uuid.equals(player.getUuid())
-                || !TargetScan.renderable(mc, player) || mc.player.isTeammate(player)) return false;
+        if (!(mc.world.getEntityById(id) instanceof LivingEntity actor) || !uuid.equals(actor.getUuid())
+                || !TargetScan.eligible(mc, actor) || mc.player.isTeammate(actor)) return false;
+        if (actor instanceof MobEntity mob) return MobShot.preparing(mob, mc.player.age) == kind;
+        if (!(actor instanceof PlayerEntity player)) return false;
         var now = RangedShot.held(player);
-        return now != null && now.continues(held);
+        return now != null && now.continues(held)
+                && ShotHistory.INSTANCE.ready(ShotHistory.Key.of(player, kind), mc.player.age);
     }
 
     public boolean continues(IncomingAim old) {
-        return old != null && old.id == id && old.uuid.equals(uuid) && held.continues(old.held)
+        return old != null && old.id == id && old.uuid.equals(uuid) && kind == old.kind
+                && (held == null ? old.held == null : held.continues(old.held))
                 && old.intersects == intersects && old.direction.dotProduct(direction) > 0.98
                 && old.path.getFirst().squaredDistanceTo(path.getFirst()) < 4;
     }

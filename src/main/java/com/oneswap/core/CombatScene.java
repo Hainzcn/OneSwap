@@ -20,10 +20,10 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
                           Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, IncomingAim> aims,
-                          Map<UUID, CombatVitals> vitals, AirLanding landing) {
+                          Map<UUID, CombatVitals> vitals, AirLanding landing, List<ThreatAwareness.Cue> threats) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
-    public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
+    public record Mark(int id, UUID uuid, int rgb, boolean red, boolean warned, boolean player, boolean visible,
                        boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
                        MaceWindow.Timing timing) {
         public boolean shown(OneSwapConfig cfg) {
@@ -31,7 +31,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         }
 
         public boolean matches(MinecraftClient mc, Entity e) {
-            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!red || !mc.player.isTeammate(e));
+            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!(red || warned) || !mc.player.isTeammate(e));
         }
 
     }
@@ -60,13 +60,8 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
             Guide guide = leads.get(a.id());
             Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : guide == null ? null : guide.point();
             boolean locked = a.visible() && locks.contains(a.id());
-            int rgb = a.red() || locked && a.kind() == TargetScan.Kind.MONSTER ? 0xFF425A
-                    : locked ? 0xFFD65A : switch (a.kind()) {
-                case NEUTRAL -> 0xFFD65A;
-                case MONSTER -> 0xBB83FF;
-                case FRIEND -> 0xFFFFFF;
-            };
-            var mark = new Mark(e.getId(), a.id(), rgb, a.red(), player, a.visible(), full, a.hovered(),
+            int rgb = identity(a.kind(), a.red(), a.warned(), locked);
+            var mark = new Mark(e.getId(), a.id(), rgb, a.red(), a.warned(), player, a.visible(), full, a.hovered(),
                     a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
                     primary, point, windows.get(a.id()));
             list.add(mark);
@@ -76,7 +71,19 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         for (var projectile : observation.projectiles()) paths.put(projectile.uuid(), projectile);
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
-                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), vitals, landing);
+                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), vitals, landing,
+                ThreatAwareness.INSTANCE.snapshot(mc.player.age));
+    }
+
+    static int identity(TargetScan.Kind kind, boolean red, boolean warned, boolean locked) {
+        if (red) return 0xFF425A;
+        if (warned) return 0xFFD65A;
+        if (locked) return kind == TargetScan.Kind.MONSTER ? 0xFF425A : 0xFFD65A;
+        return switch (kind) {
+            case NEUTRAL -> 0xFFD65A;
+            case MONSTER -> 0xBB83FF;
+            case FRIEND -> 0xFFFFFF;
+        };
     }
 
     public List<Vec3d> path() {

@@ -2,9 +2,9 @@ package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -71,16 +71,11 @@ public final class DamageLedger {
         ThreatTracker.reset();
     }
 
-    public static void onDamagePacket(MinecraftClient mc, int victimId, int causeId) {
+    static void damage(MinecraftClient mc, int victimId, Entity source) {
         var self = mc.player;
         var cfg = OneSwapConfig.get();
         if (self == null || !self.isAlive() || mc.world == null || !cfg.enabled) {
             return;
-        }
-        // 原版箭矢的 cause 是射手，direct 是箭。仅在 cause 本身为投掷物时再查询所有者。
-        var source = causeId < 0 ? null : mc.world.getEntityById(causeId);
-        if (source instanceof ProjectileEntity projectile) {
-            source = projectile.getOwner();
         }
         if (victimId == self.getId()) {
             Source attacker = source instanceof LivingEntity && Targeting.opponent(self, source)

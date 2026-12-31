@@ -7,6 +7,7 @@ import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,11 @@ class MixinApplyTest {
     @Test
     void clientTargetsApplyToTheMappedGameClasses() {
         MixinEnvironment.getCurrentEnvironment().audit();
+        for (var handler : new String[]{"oneswap$onSwing", "oneswap$onCombatSound", "oneswap$onEntityStatus",
+                "oneswap$captureEntityDamage"}) {
+            assertTrue(Arrays.stream(ClientPlayNetworkHandler.class.getDeclaredMethods())
+                    .anyMatch(m -> m.getName().contains(handler)), handler);
+        }
         assertTrue(Arrays.stream(WorldRenderer.class.getDeclaredMethods())
                 .anyMatch(m -> m.getName().contains("oneswap$extractMarkers")));
         assertTrue(com.oneswap.mixin.ProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.ProjectileEntity.class));

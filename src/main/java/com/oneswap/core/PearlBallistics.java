@@ -39,9 +39,13 @@ final class PearlBallistics {
         }
     }
 
+    static Vec3d nextVelocity(Vec3d velocity) {
+        return velocity.add(0, -GRAVITY, 0).multiply(DRAG);
+    }
+
     record Pearl(Vec3d position, Vec3d velocity, int age) {
         Pearl next() {
-            Vec3d next = velocity.add(0, -GRAVITY, 0).multiply(DRAG);
+            Vec3d next = nextVelocity(velocity);
             return new Pearl(position.add(next), next, age + 1);
         }
 

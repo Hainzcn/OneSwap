@@ -19,7 +19,7 @@ class ProjectileForecastTest {
     private static final UUID SELF = new UUID(1, 2);
     private static final UUID OTHER = new UUID(2, 3);
     private static final Terrain OPEN = (from, to, tick) -> null;
-    private static final Options ALL = new Options(true, true, true, true, true);
+    private static final Options ALL = new Options(true, true, true, true, true, false);
 
     private static PlayerPath player(double speed) {
         var v = new Vec3d(speed, 0, 0);
@@ -30,7 +30,7 @@ class ProjectileForecastTest {
     private static Launch shot(int id, Kind kind, Source source, double x) {
         Vec3d origin = new Vec3d(x, 1.5, 9);
         return new Launch(id, new UUID(5, id), kind, source, origin, new Vec3d(0, 0, -3),
-                8, Set.of(source == Source.SELF ? SELF : OTHER), true, Box.of(origin, 0.25, 0.25, 0.25));
+                8, Set.of(source == Source.SELF ? SELF : OTHER), true, Box.of(origin, 0.25, 0.25, 0.25), 0);
     }
 
     private static Terrain wall(int t, ProjectilePath.Type type) {
@@ -161,7 +161,7 @@ class ProjectileForecastTest {
         var group = Set.of(OTHER, rider);
         var near = new ProjectilePath.Body(rider, Box.of(arrow.origin(), 0.8, 1.8, 0.8), Vec3d.ZERO, null);
         var mounted = new Launch(1, arrow.uuid(), Kind.ARROW, Source.HOSTILE, arrow.origin(),
-                arrow.velocity(), 8, group, false, arrow.body());
+                arrow.velocity(), 8, group, false, arrow.body(), 0);
         var first = ProjectileForecast.solve(mounted, List.of(near), SELF, player(0), OPEN, ALL);
         assertEquals(Risk.DIRECT, first.risk());
         var unmounted = ProjectileForecast.solve(arrow, List.of(near), SELF, player(0), OPEN, ALL);
@@ -179,7 +179,7 @@ class ProjectileForecastTest {
             }
             public boolean clear(Vec3d from, Vec3d to) { sight[0]++; return true; }
         };
-        var warn = new Options(false, false, false, true, false);
+        var warn = new Options(false, false, false, true, false, false);
         var small = shot(1, Kind.WIND, Source.UNKNOWN, 3);
         assertNull(ProjectileForecast.solve(small, List.of(), SELF, player(0), terrain, warn));
         assertEquals(0, sight[0]);
@@ -198,7 +198,7 @@ class ProjectileForecastTest {
             public boolean known(Box body) { return false; }
         });
         assertFalse(uncertain.at(1).reliable());
-        var guard = new Options(false, false, false, false, true);
+        var guard = new Options(false, false, false, false, true, false);
         for (var kind : List.of(Kind.ARROW, Kind.TRIDENT, Kind.WIND, Kind.BREEZE)) {
             var launch = shot(9, kind, Source.HOSTILE, 0);
             var ground = wall(3, ProjectilePath.Type.BLOCK);
@@ -243,6 +243,7 @@ class ProjectileForecastTest {
     @Test
     void releasedShotsUseTheLocalTrailSettingAndNeverAuthorizeDefense() {
         var cfg = OneSwapConfig.defaults();
+        cfg.threatAwareness = false;
         cfg.incomingPaths = cfg.dangerWarning = true;
         cfg.arrowGuide = true;
         cfg.projectileTrail = false;
@@ -275,6 +276,8 @@ class ProjectileForecastTest {
     @Test
     void guardAloneUsesTheSameFirstContactWithoutRenderNodes() {
         var cfg = OneSwapConfig.defaults();
+        assertTrue(ProjectileForecast.options(cfg, true).sense());
+        cfg.threatAwareness = false;
         assertFalse(ProjectileForecast.options(cfg, true).active());
         cfg.smartOffhand = cfg.cheatsEnabled = true;
         var guard = ProjectileForecast.options(cfg, false);

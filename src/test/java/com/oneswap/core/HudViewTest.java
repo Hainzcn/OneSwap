@@ -25,6 +25,22 @@ class HudViewTest {
     }
 
     @Test
+    void centeredAndOffscreenThreatsKeepWorldAzimuthAsPitchChanges() {
+        for (float pitch : new float[]{0, 0.8f, -1.57f}) {
+            var view = new HudView(Vec3d.ZERO, new Quaternionf().rotationX(pitch), 1.2, 1.8);
+            assertEquals(-Math.PI / 2, view.bearing(new Vec3d(0, -3, -6)), 1e-5);
+            assertEquals(Math.PI / 2, view.bearing(new Vec3d(0, 20, 12)), 1e-5);
+            assertEquals(0, view.bearing(new Vec3d(4, 0, 0)), 1e-5);
+            assertEquals(Math.PI, Math.abs(view.bearing(new Vec3d(-4, 0, 0))), 1e-5);
+        }
+        var rotated = new HudView(Vec3d.ZERO, new Quaternionf().rotationY((float) Math.PI / 2), 1, 1);
+        assertEquals(-Math.PI / 2, rotated.bearing(new Vec3d(-4, 2, 0)), 1e-5);
+        assertEquals(0, rotated.bearing(new Vec3d(0, 2, -4)), 1e-5);
+        assertEquals(-Math.PI / 2, rotated.bearing(new Vec3d(0, 3, 0)), 1e-5);
+        assertEquals(Math.PI / 2, rotated.bearing(new Vec3d(0, -3, 0)), 1e-5);
+    }
+
+    @Test
     void rendererExposesDynamicFov() {
         assertTrue(GameRendererAccessor.class.isAssignableFrom(GameRenderer.class));
     }

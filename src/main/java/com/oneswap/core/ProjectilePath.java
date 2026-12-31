@@ -218,7 +218,7 @@ final class ProjectilePath {
                 box.maxY + v.y * t + Math.max(0, v.y), box.maxZ + v.z * t + Math.max(0, v.z));
     }
 
-    private static Vec3d entry(Box box, Vec3d from, Vec3d to) {
+    static Vec3d entry(Box box, Vec3d from, Vec3d to) {
         return box.contains(from) ? from : box.raycast(from, to).orElse(null);
     }
 

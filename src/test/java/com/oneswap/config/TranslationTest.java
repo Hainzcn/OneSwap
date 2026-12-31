@@ -27,7 +27,7 @@ class TranslationTest {
             assertEquals(placeholders(zh, key), placeholders(en, key), key);
         }
         for (String setting : List.of("markerOnly", "hideTeammates", "ignorePets", "ignorePassive", "targetHealth",
-                "airLanding", "maceLeadMs", "pearlLanding", "incomingAim", "incomingPaths", "dangerWarning", "smartOffhand",
+                "airLanding", "maceLeadMs", "pearlLanding", "threatAwareness", "incomingAim", "incomingPaths", "dangerWarning", "smartOffhand",
                 "smartTotem", "smartLowHealth", "smartRecoverHealth", "smartShield", "smartFirework", "assistDetach")) {
             assertTrue(zh.has("oneswap.gui." + setting), setting);
             assertTrue(zh.has("oneswap.gui." + setting + ".tip"), setting);

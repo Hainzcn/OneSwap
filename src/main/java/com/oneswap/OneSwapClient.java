@@ -4,19 +4,21 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimAssist;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.AttackMemory;
-import com.oneswap.core.TargetLock;
 import com.oneswap.core.DamageLedger;
 import com.oneswap.core.ElytraSwapper;
 import com.oneswap.core.EnemyMarks;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.JumpInjection;
+import com.oneswap.core.OffhandCoordinator;
 import com.oneswap.core.Overlay;
 import com.oneswap.core.PearlTracker;
+import com.oneswap.core.ProjectileForecast;
 import com.oneswap.core.ReturnScheduler;
 import com.oneswap.core.SwapController;
 import com.oneswap.core.TakeoffSequence;
+import com.oneswap.core.TargetLock;
+import com.oneswap.core.ThreatAwareness;
 import com.oneswap.core.ThrowController;
-import com.oneswap.core.OffhandCoordinator;
 import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
 import com.oneswap.gui.WorldOverlay;
@@ -165,6 +167,7 @@ public final class OneSwapClient implements ClientModInitializer {
         diagonalPress = new Press(register("key.oneswap.diagonal", GLFW.GLFW_KEY_V, category));
         totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
+        ClientEntityEvents.ENTITY_LOAD.register(ProjectileForecast::onLoad);
 
         WorldRenderEvents.END_MAIN.register(WorldOverlay::render);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
@@ -204,6 +207,7 @@ public final class OneSwapClient implements ClientModInitializer {
         TakeoffSequence.getInstance().reset();
         JumpInjection.clear();
         DamageLedger.reset();
+        ThreatAwareness.reset();
     }
 
     private void syncSession(MinecraftClient mc) {

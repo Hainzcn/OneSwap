@@ -71,6 +71,7 @@ public final class AimGuide {
     public static ProjectileForecast.Observation observe(MinecraftClient mc) {
         long start = System.nanoTime();
         if (mc.player != null) TargetTrack.begin(mc.player.age);
+        ThreatAwareness.begin(mc);
         var paths = ProjectileForecast.observe(mc, budget.fullPaths());
         observationNanos = System.nanoTime() - start;
         return paths;
@@ -255,6 +256,7 @@ public final class AimGuide {
         clearPreview();
         session++;
         intent.reset();
+        ShotHistory.INSTANCE.clear();
         budget = new HudBudget();
         MaceWindow.reset();
         PlayerPath.clear();

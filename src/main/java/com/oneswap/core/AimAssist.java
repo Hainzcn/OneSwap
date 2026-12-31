@@ -169,9 +169,9 @@ public final class AimAssist {
         if (!(mc.world.getEntityById(focus.entityId) instanceof LivingEntity target)
                 || !focus.matches(target.getId(), target.getUuid()) || !TargetScan.renderable(mc, target)
                 || !Targeting.opponent(self, target) || !target.canHit()) return null;
-        boolean manual = target instanceof PlayerEntity player && EnemyMarks.preferred(player);
         boolean locked = TargetLock.current(mc).contains(focus.target);
-        if (!MarkerPolicy.allowed(mc, target, locked) || !locked && !TargetScan.red(target, manual, cfg)) return null;
+        var relation = MarkerPolicy.relation(mc, target, cfg);
+        if (!relation.shown(cfg, target, locked) || !locked && !relation.red()) return null;
         var box = target.getBoundingBox();
         var eye = self.getEyePos();
         if (!freeSmash(requested, cfg) && Targeting.angle(eye, self.getRotationVector(), box) > cfg.assistAngle) return null;
