@@ -588,6 +588,8 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.lungePreview, defaults.lungePreview, v -> cfg.lungePreview = v);
                 toggleRow("oneswap.gui.pearlLanding", "oneswap.gui.pearlLanding.tip",
                         cfg.pearlLanding, defaults.pearlLanding, v -> cfg.pearlLanding = v);
+                toggleRow("oneswap.gui.incomingAim", "oneswap.gui.incomingAim.tip",
+                        cfg.incomingAim, defaults.incomingAim, v -> cfg.incomingAim = v);
                 toggleRow("oneswap.gui.incomingPaths", "oneswap.gui.incomingPaths.tip",
                         cfg.incomingPaths, defaults.incomingPaths, v -> cfg.incomingPaths = v);
                 toggleRow("oneswap.gui.dangerWarning", "oneswap.gui.dangerWarning.tip",

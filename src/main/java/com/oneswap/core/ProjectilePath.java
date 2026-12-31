@@ -172,7 +172,7 @@ final class ProjectilePath {
         Trace trace(ArrowBallistics arrow, Vec3d direction, boolean draw, Set<UUID> targets,
                     double limit, int delay) {
             if (arrow.speed() <= 0) return Trace.EMPTY;
-            Vec3d velocity = arrow.carry().add(direction.multiply(arrow.speed()));
+            Vec3d velocity = arrow.initialVelocity(direction);
             var corridor = Corridor.of(arrow.origin(), velocity);
             var nearby = new ArrayList<Body>();
             var watched = new ArrayList<Body>(targets.size());

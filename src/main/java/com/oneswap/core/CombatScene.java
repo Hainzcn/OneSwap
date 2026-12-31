@@ -19,8 +19,8 @@ import java.util.UUID;
 public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
-                          Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
-                          AirLanding landing) {
+                          Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, IncomingAim> aims,
+                          Map<UUID, CombatVitals> vitals, AirLanding landing) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
@@ -39,7 +39,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
                                List<TargetScan.Candidate> candidates, Map<UUID, MaceWindow.Timing> windows,
                                RangedIntent.Result ranged, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
-                               List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
+                               ProjectileForecast.Observation observation, Map<UUID, CombatVitals> vitals,
                                AirLanding landing) {
         var shot = prompt == null ? null : prompt.shot();
         var trace = ranged.trace();
@@ -73,10 +73,10 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
             byId.put(e.getId(), mark);
         }
         var paths = new LinkedHashMap<UUID, ProjectileForecast.Prediction>();
-        for (var projectile : projectiles) paths.put(projectile.uuid(), projectile);
+        for (var projectile : observation.projectiles()) paths.put(projectile.uuid(), projectile);
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
-                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), vitals, landing);
+                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), vitals, landing);
     }
 
     public List<Vec3d> path() {

@@ -62,8 +62,12 @@ record ArrowBallistics(Vec3d origin, Vec3d carry, double speed) {
         return speed * Math.pow(DRAG, Math.ceil(ticks) - 1);
     }
 
+    Vec3d initialVelocity(Vec3d direction) {
+        return direction.multiply(speed).add(carry);
+    }
+
     Vec3d impactVelocity(Solution solution) {
-        Vec3d velocity = solution.direction().multiply(speed).add(carry);
+        Vec3d velocity = initialVelocity(solution.direction());
         for (int i = 1; i < solution.ticks(); i++) {
             velocity = nextVelocity(velocity);
         }

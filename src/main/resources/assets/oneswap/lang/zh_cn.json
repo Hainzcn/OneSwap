@@ -265,5 +265,7 @@
   "oneswap.gui.assistDetach": "砸击辅助自动收翼",
   "oneswap.gui.assistDetach.tip": "仅在作弊模式、辅助瞄准和鞘翅切换均生效且已锁定砸击目标时尝试一次。取消辅助不会重新穿回鞘翅。",
   "oneswap.gui.lungePreview": "长矛突进落点",
-  "oneswap.gui.lungePreview.tip": "空中可秒切突进时，橙色方框标出此刻突进一次的预计落点。采用当前朝向、方向键和附魔等级。"
+  "oneswap.gui.lungePreview.tip": "空中可秒切突进时，橙色方框标出此刻突进一次的预计落点。采用当前朝向、方向键和附魔等级。",
+  "oneswap.gui.incomingAim": "其他玩家出手预览",
+  "oneswap.gui.incomingAim.tip": "橙色虚线估算可见非队友此刻松弓、投出三叉戟或发射已装箭弩的路径。预计命中本人时加亮。预览不触发预警或智能副手。"
 }

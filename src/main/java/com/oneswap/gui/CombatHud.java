@@ -68,7 +68,7 @@ public final class CombatHud {
         }
         if (cfg.arrowGuide && !scene.path().isEmpty()) {
             boolean continuous = old != null && Objects.equals(scene.assist(), old.assist());
-            forecast.path(scene.path(), continuous ? old.path() : List.of(), 0xFFE9B4, t);
+            forecast.path(scene.path(), continuous ? old.path() : List.of(), 0xFFE9B4, t, ForecastHud.Trail.NORMAL);
         }
         if (scene.landing() != null) forecast.landing(scene.landing(), t);
         forecast.projectiles(scene, old, t, cfg);

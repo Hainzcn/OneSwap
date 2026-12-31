@@ -9,7 +9,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -69,7 +68,7 @@ public final class AimGuide {
     private AimGuide() {
     }
 
-    public static List<ProjectileForecast.Prediction> observe(MinecraftClient mc) {
+    public static ProjectileForecast.Observation observe(MinecraftClient mc) {
         long start = System.nanoTime();
         if (mc.player != null) TargetTrack.begin(mc.player.age);
         var paths = ProjectileForecast.observe(mc, budget.fullPaths());
@@ -110,7 +109,7 @@ public final class AimGuide {
         previewTicks = 80;
     }
 
-    public static DiveForecast.Window tick(MinecraftClient mc, List<ProjectileForecast.Prediction> projectiles) {
+    public static DiveForecast.Window tick(MinecraftClient mc, ProjectileForecast.Observation observation) {
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
             TargetLock.suspend();
@@ -146,8 +145,8 @@ public final class AimGuide {
         if (prompt == null && !mace.ready()) prompt = landing(mc, cfg);
         var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace(), current);
         previous = current;
-        current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist, budget.lines(), projectiles, vitals,
-                AirLanding.predict(mc, cfg, current));
+        current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist,
+                budget.lines(), observation, vitals, AirLanding.predict(mc, cfg, current));
         budget.record(observationNanos + System.nanoTime() - start);
         return mace.assisted();
     }

@@ -1,7 +1,6 @@
 package com.oneswap.core;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -97,7 +96,7 @@ final class Targeting {
         return delta.lengthSquared() > 16 ? Vec3d.ZERO : delta;
     }
 
-    static Vec3d carry(ClientPlayerEntity player) {
+    static Vec3d carry(PlayerEntity player) {
         Vec3d delta = movement(player);
         return player.isOnGround() ? new Vec3d(delta.x, 0, delta.z) : delta;
     }

@@ -265,5 +265,7 @@
   "oneswap.gui.assistDetach": "Fold wings for smash assist",
   "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra.",
   "oneswap.gui.lungePreview": "Lunge landing",
-  "oneswap.gui.lungePreview.tip": "While airborne, an orange square marks the predicted landing after one eligible spear swap and lunge with the current view, movement keys and enchantment level."
+  "oneswap.gui.lungePreview.tip": "While airborne, an orange square marks the predicted landing after one eligible spear swap and lunge with the current view, movement keys and enchantment level.",
+  "oneswap.gui.incomingAim": "Other players’ shot previews",
+  "oneswap.gui.incomingAim.tip": "Orange dashes preview a visible non-teammate’s drawn bow, throwable trident or arrow-loaded crossbow. Brighter lines may hit you. Previews never trigger warnings or offhand actions."
 }

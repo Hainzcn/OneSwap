@@ -98,7 +98,7 @@ final class ForecastHud {
         }
         ArrowAim old = previous == null ? null : previous.shot();
         if (cfg.targetTrail) {
-            path(shot.targetPath(), priorTarget == null ? List.of() : priorTarget.targetPath(), 0x72DDFF, progress);
+            path(shot.targetPath(), priorTarget == null ? List.of() : priorTarget.targetPath(), 0x72DDFF, progress, Trail.NORMAL);
         }
         Pixel from = pixel(frame.marker().direction());
         for (int i = 0; i < shot.releases().size(); i++) {
@@ -137,6 +137,14 @@ final class ForecastHud {
     }
 
     void projectiles(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
+        if (cfg.incomingAim) {
+            for (var aim : scene.aims().values()) {
+                if (!aim.matches(mc)) continue;
+                var previous = old == null ? null : old.aims().get(aim.uuid());
+                path(aim.path(), aim.continues(previous) ? previous.path() : List.of(), 0xFFB766, progress,
+                        aim.intersects() ? Trail.AIMED : Trail.POSSIBLE);
+            }
+        }
         for (var p : scene.projectiles().values()) {
             if (p.id() >= 0) {
                 var e = mc.world.getEntityById(p.id());
@@ -155,7 +163,7 @@ final class ForecastHud {
             }
             int color = p.source() == ProjectileForecast.Source.HOSTILE ? 0xFFA568 : 0xB6B9C2;
             if (whole) {
-                path(p.path(), previous == null ? List.of() : previous.path(), color, progress);
+                path(p.path(), previous == null ? List.of() : previous.path(), color, progress, Trail.NORMAL);
                 if (p.showsImpact()) collision(p, color);
             }
             if (!warn) continue;
@@ -189,7 +197,7 @@ final class ForecastHud {
             layout.add(p.uuid(), HudLayout.Layer.WARNING, p.time(),
                     List.of(HudLayout.Shape.square(source.x(), source.y(), 2 * radius + 2)), () -> {
                         var nodes = p.path();
-                        path(nodes.subList(Math.max(0, nodes.size() - 4), nodes.size()), List.of(), tint, progress);
+                        path(nodes.subList(Math.max(0, nodes.size() - 4), nodes.size()), List.of(), tint, progress, Trail.NORMAL);
                         var matrix = draw.getMatrices();
                         matrix.pushMatrix();
                         matrix.translate(source.x(), source.y());
@@ -235,7 +243,21 @@ final class ForecastHud {
         }
     }
 
-    void path(List<Vec3d> path, List<Vec3d> old, int rgb, float progress) {
+    enum Trail {
+        NORMAL(205, 70, true), POSSIBLE(105, 42, false), AIMED(195, 125, false);
+
+        final int start;
+        final int end;
+        final boolean node;
+
+        Trail(int start, int end, boolean node) {
+            this.start = start;
+            this.end = end;
+            this.node = node;
+        }
+    }
+
+    void path(List<Vec3d> path, List<Vec3d> old, int rgb, float progress, Trail style) {
         Pixel previous = null;
         int shared = Math.min(old.size(), path.size());
         boolean continuous = shared > 0 && old.get(shared - 1).squaredDistanceTo(path.get(shared - 1)) < 4;
@@ -247,8 +269,8 @@ final class ForecastHud {
                 next = old.get(i).lerp(next, progress);
             }
             Pixel point = world(next);
-            int alpha = 205 - 135 * i / path.size();
-            segment(previous, point, alpha << 24 | rgb, i == path.size() - 1);
+            int alpha = style.start + (style.end - style.start) * i / path.size();
+            segment(previous, point, alpha << 24 | rgb, style.node && i == path.size() - 1);
             previous = point;
         }
     }

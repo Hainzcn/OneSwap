@@ -112,7 +112,7 @@ class CombatModeTest {
                 """)).config();
         assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
                 || profile.hideTeammates || profile.ignorePassive || profile.targetHealth
-                || profile.pearlLanding || profile.incomingPaths || profile.dangerWarning || profile.airLanding || profile.lungePreview);
+                || profile.pearlLanding || profile.incomingAim || profile.incomingPaths || profile.dangerWarning || profile.airLanding || profile.lungePreview);
         assertEquals(39, profile.smartLowHealth);
         assertEquals(40, profile.smartRecoverHealth);
         assertEquals(List.of(), profile.markerWhitelist);

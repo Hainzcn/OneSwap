@@ -22,12 +22,15 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** 按本刻实际弹体重建。风险消费者共享首碰和到达时间，关闭绘制时不分配轨迹节点。 */
+/** 实体轨迹和出手假设共用首碰求解。只有实际来袭弹体向防御逻辑提供风险。 */
 public final class ProjectileForecast {
     public enum Kind {
         PEARL, ARROW, TRIDENT, WIND, BREEZE;
@@ -64,6 +67,10 @@ public final class ProjectileForecast {
         }
         public boolean danger() { return risk != Risk.NONE; }
         boolean credible() { return danger() && time <= 10 && source == Source.HOSTILE; }
+    }
+
+    public record Observation(List<Prediction> projectiles, Map<UUID, IncomingAim> aims) {
+        static final Observation EMPTY = new Observation(List.of(), Map.of());
     }
 
     record Options(boolean pearls, boolean paths, boolean warnings, boolean guard) {
@@ -104,7 +111,7 @@ public final class ProjectileForecast {
         return e.getType() == EntityType.ARROW || e.getType() == EntityType.SPECTRAL_ARROW ? Kind.ARROW : null;
     }
 
-    private static Set<UUID> owners(Entity owner) {
+    static Set<UUID> owners(Entity owner) {
         if (owner == null) return Set.of();
         var root = owner.getRootVehicle();
         if (root == owner && !root.hasPassengers()) return Set.of(owner.getUuid());
@@ -112,12 +119,15 @@ public final class ProjectileForecast {
                 .map(Entity::getUuid).collect(Collectors.toUnmodifiableSet());
     }
 
-    static List<Prediction> observe(MinecraftClient mc, int fullPaths) {
+    static Observation observe(MinecraftClient mc, int fullPaths) {
         if (mc.player == null || mc.world == null || !mc.player.isAlive() || mc.player.isSpectator()
-                || mc.isPaused() || mc.currentScreen != null) return List.of();
+                || mc.isPaused() || mc.currentScreen != null) return Observation.EMPTY;
         var cfg = OneSwapConfig.get();
-        var options = options(cfg, CombatScene.active(mc));
-        if (!options.active()) return List.of();
+        boolean hud = CombatScene.active(mc);
+        var options = options(cfg, hud);
+        var observed = hud && cfg.incomingAim ? IncomingAim.collect(mc) : List.<IncomingAim.Draw>of();
+        if (!options.active() && observed.isEmpty()) return Observation.EMPTY;
+        Set<IncomingAim.Release> released = observed.isEmpty() ? Set.of() : new HashSet<>();
         var player = mc.player;
         Vec3d eye = player.getEyePos();
         var launches = new ArrayList<Launch>();
@@ -127,8 +137,13 @@ public final class ProjectileForecast {
                     pearl.velocity(), 0, owners(player), false, EntityType.ENDER_PEARL.getDimensions().getBoxAt(pearl.position())));
         }
         for (var entity : mc.world.getEntities()) {
-            if (!(entity instanceof ProjectileEntity e) || e.isRemoved() || e.isTouchingWater() || e.isInLava()
-                    || e.getVelocity().lengthSquared() < 1e-8 || e.squaredDistanceTo(player) > 96 * 96) continue;
+            if (!(entity instanceof ProjectileEntity e) || e.isRemoved()) continue;
+            if (!observed.isEmpty() && e.age <= 2 && e instanceof PersistentProjectileEntity
+                    && e.getOwner() instanceof PlayerEntity archer) {
+                released.add(new IncomingAim.Release(archer.getUuid(), e instanceof TridentEntity ? Kind.TRIDENT : Kind.ARROW));
+            }
+            if (!options.active() || e.isTouchingWater() || e.isInLava() || e.getVelocity().lengthSquared() < 1e-8
+                    || e.squaredDistanceTo(player) > TargetScan.RANGE * TargetScan.RANGE) continue;
             Kind kind = type(e);
             if (kind == null || (kind == Kind.PEARL ? !options.pearls : !options.paths && !options.warnings && !options.guard)) continue;
             if (kind != Kind.PEARL && !approaching(e.getEntityPos().subtract(eye), e.getVelocity(), player.getVelocity())) continue;
@@ -143,9 +158,57 @@ public final class ProjectileForecast {
             launches.add(new Launch(e.getId(), e.getUuid(), kind, source, e.getEntityPos(), e.getVelocity(), e.age,
                     owners(owner), ((ProjectileAccessor) e).oneswap$leftOwner(), e.getBoundingBox()));
         }
-        if (launches.isEmpty()) return List.of();
+        var draws = IncomingAim.select(mc, observed, released, Math.min(8, fullPaths));
+        if (launches.isEmpty() && draws.isEmpty()) return Observation.EMPTY;
         var scene = ProjectilePath.bodies(mc, Set.of(), e -> true);
-        var terrain = new Terrain() {
+        var terrain = terrain(mc);
+        var path = PlayerPath.of(mc);
+        var results = new ArrayList<Prediction>();
+        if (options.paths && launches.size() > fullPaths) {
+            launches.sort(Comparator.comparingDouble(a -> a.origin.squaredDistanceTo(eye)));
+        }
+        var shortPaths = new Options(false, false, true, options.guard);
+        for (var launch : launches) {
+            Entity projectile = launch.id < 0 ? null : mc.world.getEntityById(launch.id);
+            Entity owner = projectile instanceof ProjectileEntity e ? e.getOwner() : player;
+            var bodies = obstacles(mc, scene, launch, owner);
+            var detail = options.paths && launch.kind != Kind.PEARL && --fullPaths < 0 ? shortPaths : options;
+            var result = solve(launch, bodies, player.getUuid(), path, terrain, detail);
+            if (result != null) results.add(result);
+        }
+        results.sort(Comparator.comparing((Prediction p) -> !p.danger()).thenComparingDouble(Prediction::time)
+                .thenComparing(Prediction::uuid));
+        if (draws.isEmpty()) return new Observation(List.copyOf(results), Map.of());
+        var aims = new HashMap<UUID, IncomingAim>();
+        var previewOnly = new Options(false, true, false, false);
+        for (var draw : draws) {
+            var launch = draw.launch();
+            var bodies = obstacles(mc, scene, launch, draw.shooter());
+            var result = solve(launch, bodies, player.getUuid(), path, terrain, previewOnly);
+            var aim = IncomingAim.from(draw.held(), draw.direction(), result);
+            if (aim != null) aims.put(aim.uuid(), aim);
+        }
+        return new Observation(List.copyOf(results), Map.copyOf(aims));
+    }
+
+    private static List<ProjectilePath.Body> obstacles(MinecraftClient mc, List<ProjectilePath.Body> scene,
+                                                        Launch launch, Entity owner) {
+        var bodies = new ArrayList<ProjectilePath.Body>();
+        for (var body : scene) {
+            var e = mc.world.getEntity(body.id());
+            if (e == null || e instanceof ProjectileEntity && body.id().equals(launch.uuid)) continue;
+            if (launch.kind.blastRadius() > 0 && (e.noClip || e instanceof AbstractWindChargeEntity
+                    || e.getType() == EntityType.END_CRYSTAL)) continue;
+            if (launch.kind.persistent() && owner instanceof PlayerEntity archer
+                    && e instanceof PlayerEntity other && !archer.shouldDamagePlayer(other)) continue;
+            bodies.add(body);
+        }
+        return bodies;
+    }
+
+    private static Terrain terrain(MinecraftClient mc) {
+        var player = mc.player;
+        return new Terrain() {
             public ProjectilePath.Hit block(Vec3d from, Vec3d to, int tick) {
                 return ProjectilePath.obstruction(mc, from, to, tick);
             }
@@ -164,32 +227,6 @@ public final class ProjectileForecast {
                 return body;
             }
         };
-        var results = new ArrayList<Prediction>();
-        if (options.paths && launches.size() > fullPaths) {
-            launches.sort(Comparator.comparingDouble(a -> a.origin.squaredDistanceTo(eye)));
-        }
-        var shortPaths = new Options(false, false, true, options.guard);
-        for (var launch : launches) {
-            Entity projectile = launch.id < 0 ? null : mc.world.getEntityById(launch.id);
-            Entity owner = projectile instanceof ProjectileEntity e ? e.getOwner() : player;
-            var bodies = new ArrayList<ProjectilePath.Body>();
-            for (var body : scene) {
-                if (body.id().equals(launch.uuid)) continue;
-                var e = mc.world.getEntity(body.id());
-                if (e == null) continue;
-                if (launch.kind.blastRadius() > 0 && (e.noClip || e instanceof AbstractWindChargeEntity
-                        || e.getType() == EntityType.END_CRYSTAL)) continue;
-                if (launch.kind.persistent() && owner instanceof PlayerEntity archer
-                        && e instanceof PlayerEntity other && !archer.shouldDamagePlayer(other)) continue;
-                bodies.add(body);
-            }
-            var detail = options.paths && launch.kind != Kind.PEARL && --fullPaths < 0 ? shortPaths : options;
-            var result = solve(launch, bodies, player.getUuid(), PlayerPath.of(mc), terrain, detail);
-            if (result != null) results.add(result);
-        }
-        results.sort(Comparator.comparing((Prediction p) -> !p.danger()).thenComparingDouble(Prediction::time)
-                .thenComparing(Prediction::uuid));
-        return List.copyOf(results);
     }
 
     static boolean approaching(Vec3d delta, Vec3d v, Vec3d player) {

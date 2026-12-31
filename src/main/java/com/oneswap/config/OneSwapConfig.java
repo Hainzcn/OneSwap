@@ -56,6 +56,7 @@ public final class OneSwapConfig {
     public boolean airLanding = false;
     public boolean lungePreview = false;
     public boolean pearlLanding = false;
+    public boolean incomingAim = false;
     public boolean incomingPaths = false;
     public boolean dangerWarning = false;
     public boolean combatForecast = false;

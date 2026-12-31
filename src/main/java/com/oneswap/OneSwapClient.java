@@ -230,15 +230,15 @@ public final class OneSwapClient implements ClientModInitializer {
     private void onEndTick(MinecraftClient mc) {
         syncSession(mc);
         SwapController.getInstance().onClientTick(mc);
-        var projectiles = AimGuide.observe(mc);
+        var observation = AimGuide.observe(mc);
         pollTakeoffKey(mc);
         pollDetachKey(mc);
         ThrowController.tick(mc, windChargePress.pressed(), pearlPress.pressed(),
                 diagonalPress.pressed(), pearlCatchPress.pressed());
         ReturnScheduler.poll(mc);
         DamageLedger.onClientTick(mc);
-        var offhandUse = OffhandCoordinator.tick(mc, totemPress.pressed(), projectiles);
-        var window = AimGuide.tick(mc, projectiles);
+        var offhandUse = OffhandCoordinator.tick(mc, totemPress.pressed(), observation.projectiles());
+        var window = AimGuide.tick(mc, observation);
         AimAssist.tick(mc, window, detachPress.pressed() || takeoffPress.pressed() || takeoffPress.released());
         if (offhandUse != null) offhandUse.run();
     }
