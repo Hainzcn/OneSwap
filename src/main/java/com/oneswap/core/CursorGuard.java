@@ -143,7 +143,7 @@ public final class CursorGuard {
         Choice best = null;
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
-            if (!SlotLookup.isMainSlot(slot, inventory)) {
+            if (!SlotLookup.isMainSlot(slot, inventory) || OffhandCoordinator.reserved(slot.getIndex())) {
                 continue;
             }
             int priority = priorityOf(slot, moving);

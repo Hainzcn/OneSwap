@@ -172,7 +172,8 @@ public final class InventorySwapper {
     private static int findEmptyStorageSlot(ScreenHandler handler, PlayerInventory inventory, ItemStack moving) {
         for (int i = 0; i < handler.slots.size(); i++) {
             Slot slot = handler.slots.get(i);
-            if (SlotLookup.isStorageSlot(slot, inventory) && slot.getStack().isEmpty() && slot.canInsert(moving)) {
+            if (SlotLookup.isStorageSlot(slot, inventory) && !OffhandCoordinator.reserved(slot.getIndex())
+                    && slot.getStack().isEmpty() && slot.canInsert(moving)) {
                 return i;
             }
         }

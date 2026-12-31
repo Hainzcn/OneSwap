@@ -78,7 +78,7 @@ final class MaceEvaluator {
         if (state == State.GLIDING || (cfg.onlySwapWhenFalling && !state.smash())) {
             return null;
         }
-        return new Context(state, player.fallDistance, baseAttackDamage(player), Target.of(target),
+        return new Context(state, player.fallDistance, baseAttackDamage(player), Target.of(target, Damage.MELEE),
                 state.smash() && ThreatTracker.isCrowded(player, cfg));
     }
 
@@ -112,7 +112,7 @@ final class MaceEvaluator {
         Candidate best = null;
         for (int slot = from; slot < to; slot++) {
             ItemStack stack = inventory.getStack(slot);
-            if (!stack.isOf(Items.MACE)) {
+            if (OffhandCoordinator.reserved(slot) || !stack.isOf(Items.MACE)) {
                 continue;
             }
             float damage = expectedDamage(stack, ctx);
@@ -178,6 +178,8 @@ final class MaceEvaluator {
         return value > 1.0 ? (float) value : 1.0F;
     }
 
+    enum Damage { MELEE, PROJECTILE, FALL }
+
     /** 供伤害估算使用的目标护甲、韧性、等效生命与减伤系数。 */
     record Target(float armor, float toughness, float health, float reduction) {
         /** 目标不是生物：无护甲、不减伤、打不死。 */
@@ -188,18 +190,18 @@ final class MaceEvaluator {
                 EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.BODY
         };
 
-        static Target of(Entity entity) {
+        static Target of(Entity entity, Damage type) {
             if (!(entity instanceof LivingEntity living)) {
                 return NONE;
             }
             return new Target(living.getArmor(),
                     (float) living.getAttributeValue(EntityAttributes.ARMOR_TOUGHNESS),
                     living.getHealth() + living.getAbsorptionAmount(),
-                    reductionOf(living, false));
+                    reductionOf(living, type));
         }
 
         /** 合并抗性提升与保护附魔的减伤；保护附魔的等级客户端可读。 */
-        static float reductionOf(LivingEntity living, boolean projectile) {
+        static float reductionOf(LivingEntity living, Damage type) {
             float factor = 1.0F;
             StatusEffectInstance resistance = living.getStatusEffect(StatusEffects.RESISTANCE);
             if (resistance != null) {
@@ -213,7 +215,11 @@ final class MaceEvaluator {
             for (EquipmentSlot slot : ARMOR_SLOTS) {
                 var stack = living.getEquippedStack(slot);
                 points += WeaponScanner.level(stack, Enchantments.PROTECTION);
-                if (projectile) points += 2 * WeaponScanner.level(stack, Enchantments.PROJECTILE_PROTECTION);
+                points += switch (type) {
+                    case MELEE -> 0;
+                    case PROJECTILE -> 2 * WeaponScanner.level(stack, Enchantments.PROJECTILE_PROTECTION);
+                    case FALL -> 3 * WeaponScanner.level(stack, Enchantments.FEATHER_FALLING);
+                };
             }
             factor *= 1.0F - MathHelper.clamp((float) points, 0.0F, 20.0F) / 25.0F;
             return Math.max(factor, 0.0F);

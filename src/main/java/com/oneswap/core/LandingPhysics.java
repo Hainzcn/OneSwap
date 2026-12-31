@@ -10,6 +10,11 @@ final class LandingPhysics {
     private LandingPhysics() {
     }
 
+    // 1.21.11 LivingEntity.computeFallDamage 先乘方块和属性倍率，最后向下取整。
+    static int damage(double distance, double safe, double multiplier) {
+        return Math.max(0, (int) Math.floor((distance + 1e-6 - safe) * multiplier));
+    }
+
     static Vec3d nextVelocity(Vec3d velocity, double gravity) {
         return new Vec3d(velocity.x * 0.91, (velocity.y - gravity) * 0.98, velocity.z * 0.91);
     }

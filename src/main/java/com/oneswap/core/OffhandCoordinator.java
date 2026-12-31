@@ -3,10 +3,13 @@ package com.oneswap.core;
 import com.oneswap.config.ActionTiming;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.OffhandState.Need;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.Items;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.util.math.BlockPos;
 
 import java.util.List;
 
@@ -17,17 +20,16 @@ public final class OffhandCoordinator {
         private int shieldUntil;
 
         Need choose(OneSwapConfig cfg, int tick, double health, boolean lethal, boolean threat,
-                    boolean refill, boolean awaitingRefill, boolean fireworks, boolean hasTotem, Need owner) {
+                    Need request, boolean hasTotem, boolean holdingShield) {
             if (!cfg.smartActive() || !cfg.smartTotem) urgent = false;
             else if (lethal || health <= cfg.smartLowHealth) urgent = true;
             else if (health >= Math.max(cfg.smartRecoverHealth, cfg.smartLowHealth + 1)) urgent = false;
             if (!cfg.smartActive() || !cfg.smartShield) shieldUntil = 0;
             else if (threat) shieldUntil = tick + 4;
-            if (refill) return Need.REFILL;
-            if (awaitingRefill) return Need.NONE;
+            if (request == Need.REFILL) return request;
             if (urgent && hasTotem) return Need.TOTEM;
-            if (urgent && owner == Need.SHIELD) return Need.SHIELD;
-            if (fireworks) return Need.FIREWORK;
+            if (urgent && holdingShield) return Need.SHIELD;
+            if (request == Need.FIREWORK) return request;
             return tick < shieldUntil ? Need.SHIELD : Need.NONE;
         }
     }
@@ -63,8 +65,13 @@ public final class OffhandCoordinator {
         TotemRefill.reset();
     }
 
+    static boolean allowsFirework(ClientPlayerEntity player, OneSwapConfig cfg) {
+        return !cfg.smartActive() || cfg.smartFirework
+                || state.owner() != Need.FIREWORK && Need.FIREWORK.matches(player.getOffHandStack());
+    }
+
     static boolean reserved(int index) {
-        return state.reserved() == index;
+        return state.protects(index);
     }
 
     static boolean busy(MinecraftClient mc) {
@@ -84,6 +91,7 @@ public final class OffhandCoordinator {
     static boolean beforeDetach(MinecraftClient mc) {
         GlideFirework.getInstance().stop();
         detached = mc.player.age;
+        if (state.owner() == Need.FIREWORK && busy(mc)) return false;
         return state.releaseFirework(mc.player.getInventory(), index -> exchange(mc, index));
     }
 
@@ -92,26 +100,22 @@ public final class OffhandCoordinator {
     }
 
     static boolean allowsFollowUp(MinecraftClient mc) {
-        return !pendingEmergency && !state.paused() && detached != mc.player.age && !busy(mc);
+        return !pendingEmergency && !state.activating() && !state.paused() && detached != mc.player.age && !busy(mc);
     }
 
-    public static void tick(MinecraftClient mc, boolean manual, List<ProjectileForecast.Prediction> paths) {
+    /** 先结算副手，待本刻收翼决策完成后才允许仍然有效的护航会话点火。 */
+    public static Runnable tick(MinecraftClient mc, boolean manual, List<ProjectileForecast.Prediction> paths) {
         var p = mc.player;
         if (p == null || mc.world == null || !p.isAlive() || p.isSpectator()) {
             reset();
-            return;
+            return null;
         }
-        if (mc.isPaused()) return;
+        if (mc.isPaused()) return null;
         var cfg = OneSwapConfig.get();
         var inventory = p.getInventory();
         var escort = GlideFirework.getInstance();
         boolean blocked = busy(mc);
         boolean rocket = detached != p.age && escort.requested(mc, p, cfg);
-        if (rocket && cfg.smartActive() && !cfg.smartFirework
-                && (state.owner() == Need.FIREWORK || !p.getOffHandStack().isOf(Items.FIREWORK_ROCKET))) {
-            escort.stop();
-            rocket = false;
-        }
         boolean refill = TotemRefill.requested(mc, manual, blocked || state.paused() || state.settling()
                 || state.owner() == Need.FIREWORK || rocket && !p.getOffHandStack().isEmpty());
         double hp = p.getHealth() + p.getAbsorptionAmount();
@@ -121,21 +125,22 @@ public final class OffhandCoordinator {
         boolean threat = smart && cfg.smartShield && (paths.stream().anyMatch(hit -> hit.credible()
                 && hit.risk() == ProjectileForecast.Risk.DIRECT) || meleeThreat(mc, cfg));
         boolean hasTotem = cfg.smartActive() && cfg.smartTotem && state.available(inventory, Need.TOTEM);
-        var need = danger.choose(cfg, p.age, hp, lethal, threat, refill,
-                TotemRefill.pending() && p.getOffHandStack().isEmpty(), rocket, hasTotem, state.owner());
+        var request = refill ? Need.REFILL : rocket ? Need.FIREWORK : Need.NONE;
+        boolean holdingShield = Need.SHIELD.matches(p.getOffHandStack()) && (cfg.smartShield || state.owner() != Need.SHIELD);
+        var need = danger.choose(cfg, p.age, hp, lethal, threat, request, hasTotem, holdingShield);
         if (rocket && need != Need.FIREWORK) escort.stop();
-        boolean wait = blocked || cfg.smartActive() && !mc.isWindowFocused() || detached == p.age;
+        boolean awaitingRefill = TotemRefill.pending() && state.owner() != Need.FIREWORK
+                && (p.getOffHandStack().isEmpty() || Need.TOTEM.matches(p.getOffHandStack()));
+        boolean wait = blocked || awaitingRefill || cfg.smartActive() && !mc.isWindowFocused() || detached == p.age;
         var result = state.tick(inventory, need, wait, System.nanoTime(), () -> ActionTiming.UTILITY.sampleMs(cfg),
                 index -> exchange(mc, index));
-        pendingEmergency = (need == Need.TOTEM || need == Need.REFILL) && result != OffhandState.Result.READY;
+        pendingEmergency = awaitingRefill || (need == Need.TOTEM || need == Need.REFILL) && result != OffhandState.Result.READY;
         if (refill) TotemRefill.complete(mc, result);
         if (need == Need.FIREWORK) {
-            if (result == OffhandState.Result.READY) {
-                escort.fire(mc, p);
-            } else if (result != OffhandState.Result.WAIT) {
-                escort.stop();
-            }
+            if (result == OffhandState.Result.READY) return () -> escort.fire(mc, p);
+            if (result != OffhandState.Result.WAIT) escort.stop();
         }
+        return null;
     }
 
     private static boolean meleeThreat(MinecraftClient mc, OneSwapConfig cfg) {
@@ -156,22 +161,23 @@ public final class OffhandCoordinator {
             case WIND, BREEZE -> 1;
             case PEARL -> 0;
         };
-        return MaceEvaluator.afterArmor(raw, MaceEvaluator.Target.of(player), 0)
-                * MaceEvaluator.Target.reductionOf(player, true);
+        var target = MaceEvaluator.Target.of(player, MaceEvaluator.Damage.PROJECTILE);
+        return MaceEvaluator.afterArmor(raw, target, 0) * target.reduction();
     }
 
     private static boolean fallRisk(MinecraftClient mc, OneSwapConfig cfg, double health) {
         var p = mc.player;
         if (p.isGliding() || !MaceWindow.descending(p) || !MaceWindow.canFall(p) || p.isInCreativeMode()) return false;
-        var path = PlayerPath.of(mc);
-        for (int t = 1; t <= 10; t++) {
-            var f = path.at(t);
-            if (!f.reliable()) return false;
-            if (!f.grounded()) continue;
-            double drop = p.fallDistance + p.getY() - f.feet().y;
-            return Math.ceil(drop - p.getSafeFallDistance()) >= health
-                    && (!cfg.autoLanding() || LandingAssist.predict(mc, cfg.landingMode) == null);
-        }
-        return false;
+        var landing = PlayerPath.of(mc).landing(10);
+        if (landing == null) return false;
+        var ground = mc.world.getBlockState(BlockPos.ofFloored(landing.feet().add(0, -0.01, 0)));
+        if (ground.isOf(Blocks.POWDER_SNOW) || ground.isOf(Blocks.SLIME_BLOCK)) return false;
+        double distance = p.fallDistance + landing.drop();
+        if (ground.getBlock() instanceof BedBlock) distance *= 0.5;
+        double multiplier = p.getAttributeValue(EntityAttributes.FALL_DAMAGE_MULTIPLIER);
+        if (ground.isOf(Blocks.HAY_BLOCK) || ground.isOf(Blocks.HONEY_BLOCK)) multiplier *= 0.2F;
+        int raw = LandingPhysics.damage(distance, p.getAttributeValue(EntityAttributes.SAFE_FALL_DISTANCE), multiplier);
+        return raw >= health && raw * MaceEvaluator.Target.reductionOf(p, MaceEvaluator.Damage.FALL) >= health
+                && (!cfg.autoLanding() || LandingAssist.predict(mc, cfg.landingMode) == null);
     }
 }

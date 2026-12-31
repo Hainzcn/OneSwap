@@ -53,6 +53,7 @@ public final class WeaponScanner {
         int bestSlot = -1;
         int bestLevel = -1;
         for (int slot = from; slot < to; slot++) {
+            if (OffhandCoordinator.reserved(slot)) continue;
             ItemStack stack = inventory.getStack(slot);
             if (stack.isIn(ItemTags.SPEARS)) {
                 int lungeLevel = level(stack, Enchantments.LUNGE);
@@ -95,7 +96,7 @@ public final class WeaponScanner {
     private static int nearest(PlayerInventory inventory, int selected, Predicate<ItemStack> wanted) {
         int best = -1;
         for (int slot = 0; slot < PlayerInventory.HOTBAR_SIZE; slot++) {
-            if (slot == selected || !wanted.test(inventory.getStack(slot))) {
+            if (slot == selected || OffhandCoordinator.reserved(slot) || !wanted.test(inventory.getStack(slot))) {
                 continue;
             }
             if (best < 0 || Math.abs(slot - selected) < Math.abs(best - selected)) {
@@ -109,6 +110,7 @@ public final class WeaponScanner {
     static int findSpearPrepStorageSlot(PlayerInventory inventory) {
         int neutral = -1;
         for (int slot = PlayerInventory.HOTBAR_SIZE; slot < PlayerInventory.MAIN_SIZE; slot++) {
+            if (OffhandCoordinator.reserved(slot)) continue;
             ItemStack stack = inventory.getStack(slot);
             if (stack.isEmpty()) {
                 return slot;

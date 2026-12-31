@@ -26,7 +26,7 @@ final class SlotLookup {
         return -1;
     }
 
-    /** 玩家自己的物品栏槽位，含快捷栏、主背包与副手。 */
+    /** 玩家自己的快捷栏和主背包槽位。 */
     static boolean isMainSlot(Slot slot, PlayerInventory inventory) {
         return slot.inventory == inventory && slot.getIndex() >= 0
                 && slot.getIndex() < PlayerInventory.MAIN_SIZE;

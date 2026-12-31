@@ -8,11 +8,11 @@ import com.oneswap.core.CursorGuard;
 import com.oneswap.core.HotbarUse;
 import com.oneswap.core.MaceWindow;
 import com.oneswap.core.OffhandCoordinator;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
 import net.minecraft.screen.slot.SlotActionType;
@@ -59,10 +59,13 @@ public abstract class ClientPlayerInteractionManagerMixin {
     @Inject(method = "clickSlot", at = @At("HEAD"))
     private void oneswap$beforeClickSlot(int syncId, int slotId, int button, SlotActionType actionType,
                                          PlayerEntity player, CallbackInfo ci) {
-        if (player != null && MinecraftClient.getInstance().currentScreen != null
-                && (actionType == SlotActionType.SWAP && button == PlayerInventory.OFF_HAND_SLOT
-                || player.currentScreenHandler == player.playerScreenHandler && slotId == 45)) {
-            OffhandCoordinator.manualChange();
+        if (player != null && MinecraftClient.getInstance().currentScreen != null) {
+            var slots = player.currentScreenHandler.slots;
+            var slot = slotId >= 0 && slotId < slots.size() ? slots.get(slotId) : null;
+            if (actionType == SlotActionType.SWAP && button == PlayerInventory.OFF_HAND_SLOT
+                    || slot != null && slot.inventory == player.getInventory() && slot.getIndex() == PlayerInventory.OFF_HAND_SLOT) {
+                OffhandCoordinator.manualChange();
+            }
         }
         CursorGuard.beforeClick(player == null ? null : player.currentScreenHandler, slotId);
     }

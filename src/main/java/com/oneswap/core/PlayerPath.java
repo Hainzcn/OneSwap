@@ -22,6 +22,8 @@ final class PlayerPath {
         }
     }
 
+    record Landing(Vec3d feet, int tick, double drop) {}
+
     @FunctionalInterface
     interface Motion {
         Vec3d step(Vec3d velocity, int tick);
@@ -150,6 +152,15 @@ final class PlayerPath {
                     grounded ? move.multiply(1, 0, 1) : move, next, grounded, known));
         }
         return frames.get(tick);
+    }
+
+    Landing landing(int horizon) {
+        for (int t = 1; t <= horizon; t++) {
+            var f = at(t);
+            if (!f.reliable) return null;
+            if (f.grounded) return new Landing(f.feet(), t, at(0).feet().y - f.feet().y);
+        }
+        return null;
     }
 
     PearlBallistics.Shot shot(int tick) {

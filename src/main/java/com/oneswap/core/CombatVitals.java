@@ -51,8 +51,8 @@ public record CombatVitals(float health, float maximum, float absorption, float 
             boolean possible = !e.isBlocking() && !e.isInvulnerable() && candidate.enemy()
                     && e.hurtTime == 0 && !e.isDead();
             if (possible && shot != null && hit != null && id.equals(hit.entity())) {
-                var target = MaceEvaluator.Target.of(e);
-                float reduction = MaceEvaluator.Target.reductionOf(e, true);
+                var target = MaceEvaluator.Target.of(e, MaceEvaluator.Damage.PROJECTILE);
+                float reduction = target.reduction();
                 double speed = trace.impactSpeed();
                 expected = MaceEvaluator.afterArmor((float) shot.damage(speed), target, 0) * reduction;
                 lower = MaceEvaluator.afterArmor(shot.minimumDamage(speed), target, 0) * reduction;
@@ -62,7 +62,7 @@ public record CombatVitals(float health, float maximum, float absorption, float 
                 var weapon = plan != null && plan.action() == MeleePlan.Action.MACE
                         ? player.getInventory().getStack(plan.slot()) : player.getMainHandStack();
                 if (weapon.isOf(Items.MACE)) {
-                    var target = MaceEvaluator.Target.of(e);
+                    var target = MaceEvaluator.Target.of(e, MaceEvaluator.Damage.MELEE);
                     var context = new MaceEvaluator.Context(MaceEvaluator.stateOf(player, cfg), player.fallDistance,
                             MaceEvaluator.baseAttackDamage(player) * (0.2f + 0.8f * cooldown * cooldown), target, false);
                     expected = MaceEvaluator.expectedDamage(weapon, context) * target.reduction();

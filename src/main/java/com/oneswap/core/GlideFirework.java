@@ -87,7 +87,7 @@ public final class GlideFirework {
     static boolean reservesUseKey(ClientPlayerEntity player) {
         OneSwapConfig cfg = OneSwapConfig.get();
         return cfg.enabled && cfg.glideFirework && ElytraSwapper.wears(player)
-                && (!cfg.smartActive() || cfg.smartFirework || isFirework(player.getOffHandStack()));
+                && OffhandCoordinator.allowsFirework(player, cfg);
     }
 
     boolean isFiring() {
@@ -103,6 +103,10 @@ public final class GlideFirework {
     }
 
     boolean requested(MinecraftClient mc, ClientPlayerEntity player, OneSwapConfig cfg) {
+        if (!OffhandCoordinator.allowsFirework(player, cfg)) {
+            stop();
+            return false;
+        }
         if (session != null && session.trigger == Trigger.TAKEOFF && !takeoffHeld && minEscortTicks > 0) {
             minEscortTicks--;
         }
@@ -211,7 +215,7 @@ public final class GlideFirework {
         return result.isAccepted();
     }
 
-    /** 副手或主背包里还有没有烟花。只用来决定要不要提示，不参与能否起飞。 */
+    /** 护航只借用副手或未选中的物品栏，不改动当前主手。 */
     static boolean hasFirework(ClientPlayerEntity player) {
         if (isFirework(player.getOffHandStack())) {
             return true;

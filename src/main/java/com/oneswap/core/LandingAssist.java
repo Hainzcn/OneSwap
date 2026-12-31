@@ -8,29 +8,22 @@ import net.minecraft.block.CraftingTableBlock;
 import net.minecraft.block.FluidFillable;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.RaycastContext;
 import net.minecraft.world.attribute.EnvironmentAttributes;
-
-import java.util.List;
 
 /** 只对已预测到的着陆面出手。连续下落中最多使用一次，原版手动输入和未完成的连招优先。 */
 final class LandingAssist {
     private static final int HORIZON = 5;
     private static boolean used;
 
-    record Landing(Vec3d feet, int tick, double drop) {
-    }
-
-    record Rescue(Tool tool, Vec3d direction, BlockHitResult surface, Landing landing) {
+    record Rescue(Tool tool, Vec3d direction, BlockHitResult surface, PlayerPath.Landing landing) {
     }
 
     private LandingAssist() {
@@ -73,7 +66,7 @@ final class LandingAssist {
                 || player.getVelocity().y >= -0.2 || player.fallDistance <= 0 || used) {
             return null;
         }
-        Landing landing = landing(mc, player);
+        var landing = PlayerPath.of(mc).landing(HORIZON);
         if (landing == null || player.fallDistance + landing.drop() < OneSwapConfig.get().landingMinFall
                 || player.fallDistance + landing.drop() <= player.getSafeFallDistance()) {
             return null;
@@ -116,20 +109,5 @@ final class LandingAssist {
             return null;
         }
         return new Rescue(tool, tool == Tool.WIND ? wind.direction() : delta.normalize(), hit, landing);
-    }
-
-    private static Landing landing(MinecraftClient mc, ClientPlayerEntity player) {
-        Box box = player.getBoundingBox();
-        Vec3d velocity = player.getVelocity();
-        for (int tick = 1; tick <= HORIZON; tick++) {
-            Vec3d moved = Entity.adjustMovementForCollisions(player, velocity, box, mc.world, List.of());
-            box = box.offset(moved);
-            if (moved.y > velocity.y + 1e-6) {
-                Vec3d center = box.getCenter();
-                return new Landing(new Vec3d(center.x, box.minY, center.z), tick, player.getY() - box.minY);
-            }
-            velocity = LandingPhysics.nextVelocity(moved, player.getFinalGravity());
-        }
-        return null;
     }
 }

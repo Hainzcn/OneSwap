@@ -213,7 +213,7 @@ public final class HotbarUse {
             return current;
         }
         for (int slot = 0; slot < PlayerInventory.HOTBAR_SIZE; slot++) {
-            if (inventory.getStack(slot).isOf(target)) {
+            if (!OffhandCoordinator.reserved(slot) && inventory.getStack(slot).isOf(target)) {
                 return slot;
             }
         }

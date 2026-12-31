@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.config.LandingMode;
 import com.oneswap.config.OneSwapConfig;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -47,5 +48,27 @@ class LandingTest {
         assertFalse(LandingPhysics.inWindow(2, velocity, 0.08, 3, Double.NaN));
         assertNull(LandingPhysics.wind(new Vec3d(0, -3, 0), new Vec3d(2, -1, 0)));
         assertNull(LandingPhysics.wind(new Vec3d(0, 1, 0), Vec3d.ZERO));
+    }
+
+    @Test
+    void predictedLandingUsesSharedTicksAndVanillaFallRounding() {
+        var body = new Box(-0.3, 3, -0.3, 0.3, 4.8, 0.3);
+        var motion = new Vec3d(0, -1.5, 0);
+        var start = new PlayerPath.Frame(body, new Vec3d(0, 4.62, 0), motion, motion, false, true);
+        int[] checked = {0};
+        var path = new PlayerPath(start, PlayerPath.falling(0.08), (box, move) -> {
+            checked[0]++;
+            return new Vec3d(0, Math.max(-box.minY, move.y), 0);
+        });
+        assertNull(path.landing(1));
+        var landing = path.landing(5);
+        assertEquals(2, landing.tick());
+        assertEquals(3, landing.drop(), 1e-6);
+        assertEquals(landing, path.landing(10));
+        assertEquals(2, checked[0]);
+        assertEquals(0, LandingPhysics.damage(3.99, 3, 1));
+        assertEquals(1, LandingPhysics.damage(3.9999999, 3, 1));
+        assertEquals(3, LandingPhysics.damage(18.5, 3, 0.2F));
+        assertEquals(0, LandingPhysics.damage(18.5, 3, 0));
     }
 }

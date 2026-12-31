@@ -237,9 +237,10 @@ public final class OneSwapClient implements ClientModInitializer {
                 diagonalPress.pressed(), pearlCatchPress.pressed());
         ReturnScheduler.poll(mc);
         DamageLedger.onClientTick(mc);
-        OffhandCoordinator.tick(mc, totemPress.pressed(), projectiles);
+        var offhandUse = OffhandCoordinator.tick(mc, totemPress.pressed(), projectiles);
         var window = AimGuide.tick(mc, projectiles);
         AimAssist.tick(mc, window, detachPress.pressed() || takeoffPress.pressed() || takeoffPress.released());
+        if (offhandUse != null) offhandUse.run();
     }
 
     private void pollToggleKeys(MinecraftClient mc) {

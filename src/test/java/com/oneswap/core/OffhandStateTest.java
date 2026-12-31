@@ -184,18 +184,67 @@ class OffhandStateTest {
     void dangerUsesHysteresisAndExplicitRequestsKeepTheirOriginalModes() {
         var d = new OffhandCoordinator.Danger();
         var c = OneSwapConfig.defaults();
-        assertEquals(NONE, d.choose(c, 1, 1, true, true, false, false, false, true, NONE));
-        assertEquals(FIREWORK, d.choose(c, 2, 1, true, true, false, false, true, true, NONE));
-        assertEquals(REFILL, d.choose(c, 3, 1, true, true, true, false, true, true, NONE));
+        assertEquals(NONE, d.choose(c, 1, 1, true, true, NONE, true, false));
+        assertEquals(FIREWORK, d.choose(c, 2, 1, true, true, FIREWORK, true, false));
+        assertEquals(REFILL, d.choose(c, 3, 1, true, true, REFILL, true, false));
         c.smartOffhand = c.cheatsEnabled = true;
-        assertEquals(SHIELD, d.choose(c, 4, 2, false, false, false, false, true, false, SHIELD));
-        assertEquals(NONE, d.choose(c, 4, 2, false, false, false, true, true, true, NONE));
+        assertEquals(SHIELD, d.choose(c, 4, 2, false, false, FIREWORK, false, true));
+        assertEquals(REFILL, d.choose(c, 4, 2, false, true, REFILL, true, false));
         for (double hp : new double[]{8, 9, 8, 13}) {
-            assertEquals(TOTEM, d.choose(c, 5, hp, false, false, false, false, true, true, NONE));
+            assertEquals(TOTEM, d.choose(c, 5, hp, false, false, FIREWORK, true, false));
         }
-        assertEquals(SHIELD, d.choose(c, 6, 14, false, true, false, false, false, true, NONE));
-        assertEquals(FIREWORK, d.choose(c, 7, 16, false, true, false, false, true, true, NONE));
-        assertEquals(TOTEM, d.choose(c, 8, 20, true, true, false, false, true, true, NONE));
-        assertEquals(NONE, d.choose(c, 15, 20, false, false, false, false, false, true, NONE));
+        assertEquals(SHIELD, d.choose(c, 6, 14, false, true, NONE, true, false));
+        assertEquals(FIREWORK, d.choose(c, 7, 16, false, true, FIREWORK, true, false));
+        assertEquals(TOTEM, d.choose(c, 8, 20, true, true, FIREWORK, true, false));
+        assertEquals(NONE, d.choose(c, 15, 20, false, false, NONE, true, false));
+    }
+
+    @Test
+    void unconfirmedTotemConsumptionSuspendsReturnEvenWhenAutoRefillIsOff() {
+        inv.setStack(HAND, new ItemStack(Items.SHIELD));
+        inv.setStack(11, new ItemStack(Items.TOTEM_OF_UNDYING));
+        step(TOTEM, false);
+        step(TOTEM, false);
+        state.consumed(TOTEM);
+        for (int i = 0; i < 5; i++) assertEquals(WAIT, step(NONE, false));
+        assertTrue(state.activating());
+        assertTrue(state.protects(11));
+        inv.setStack(HAND, ItemStack.EMPTY);
+        assertEquals(READY, step(NONE, false));
+        assertFalse(state.activating());
+        assertFalse(state.protects(11));
+        assertTrue(inv.getStack(11).isOf(Items.SHIELD));
+        assertEquals(1, clicks);
+    }
+
+    @Test
+    void wornShieldStaysInItsLoanAndBothRocketSourcesAreProtectedWhileSettling() {
+        inv.setStack(HAND, new ItemStack(Items.APPLE));
+        inv.setStack(12, new ItemStack(Items.SHIELD));
+        inv.setStack(13, new ItemStack(Items.SHIELD));
+        for (int i = 0; i < 3; i++) step(SHIELD, false);
+        inv.getStack(HAND).setDamage(inv.getStack(HAND).getMaxDamage() - 1);
+        for (int i = 0; i < 4; i++) assertEquals(READY, step(SHIELD, false));
+        assertEquals(1, clicks);
+        step(NONE, false);
+        assertTrue(inv.getStack(HAND).isOf(Items.APPLE));
+        step(NONE, false);
+        step(NONE, false);
+        assertFalse(state.protects(-1));
+        assertFalse(state.protects(12));
+        inv.setStack(12, new ItemStack(Items.FIREWORK_ROCKET));
+        inv.setStack(13, new ItemStack(Items.FIREWORK_ROCKET, 2));
+        assertEquals(READY, step(FIREWORK, false));
+        state.consumed(FIREWORK);
+        inv.setStack(HAND, ItemStack.EMPTY);
+        step(FIREWORK, false);
+        assertEquals(READY, step(FIREWORK, false));
+        assertTrue(state.protects(12));
+        assertTrue(state.protects(13));
+        step(FIREWORK, false);
+        step(FIREWORK, false);
+        assertTrue(state.protects(12));
+        assertFalse(state.protects(13));
+        assertEquals(4, clicks);
     }
 }

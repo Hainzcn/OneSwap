@@ -16,7 +16,7 @@ final class OffhandState {
             return switch (this) {
                 case NONE -> false;
                 case FIREWORK -> stack.isOf(Items.FIREWORK_ROCKET);
-                case SHIELD -> stack.isOf(Items.SHIELD) && stack.getDamage() < stack.getMaxDamage() - 1;
+                case SHIELD -> stack.isOf(Items.SHIELD) && stack.getDamage() < stack.getMaxDamage();
                 case TOTEM, REFILL -> stack.isOf(Items.TOTEM_OF_UNDYING);
             };
         }
@@ -52,6 +52,11 @@ final class OffhandState {
 
     Need owner() { return loan == null ? Need.NONE : loan.owner; }
     int reserved() { return loan == null ? -1 : loan.source; }
+    boolean protects(int index) {
+        return index >= 0 && (index == reserved() || settlement != null && index == settlement.source);
+    }
+
+    boolean activating() { return owner() == Need.TOTEM && consumeTicks > 0; }
     boolean paused() { return manualPause > 0; }
     boolean settling() { return settlement != null; }
 
@@ -91,7 +96,7 @@ final class OffhandState {
             remaining = 0;
         } else {
             loan = new Loan(loan.owner, loan.source, loan.original, held.copy());
-            if (settlement != null) settlement = new Loan(Need.NONE, settlement.source, settlement.original, held.copy());
+            if (settlement != null) settlement = new Loan(loan.owner, settlement.source, settlement.original, held.copy());
         }
     }
 
@@ -125,7 +130,7 @@ final class OffhandState {
             stable = 0;
             if (waiting == Need.SHIELD || waiting == Need.TOTEM) deadline = now + delayMs.getAsInt() * 1_000_000L;
         }
-        if (busy || paused() || request != Need.NONE && rejected == request) return Result.WAIT;
+        if (busy || paused() || activating() || request != Need.NONE && rejected == request) return Result.WAIT;
         if (request == Need.REFILL && !hand(inventory).isEmpty()) return Result.CHANGED;
         if (request != Need.NONE && request.matches(hand(inventory))) {
             stable = 0;
@@ -141,17 +146,11 @@ final class OffhandState {
         if (request == Need.NONE) return Result.READY;
         int source = spare(inventory, request, reserved());
         if (source < 0) return Result.MISSING;
-        var original = hand(inventory).copy();
-        var incoming = inventory.getStack(source).copy();
-        if (!swap(inventory, source, original, incoming, exchange)) return abandon(request);
-        if (request == Need.SHIELD) settlement = new Loan(request, source, original, incoming);
+        var transfer = new Loan(request, source, hand(inventory).copy(), inventory.getStack(source).copy());
+        if (!swap(inventory, transfer, exchange)) return abandon(request);
         if (request != Need.REFILL) {
-            if (loan != null) {
-                // 上一组烟花用尽后换入下一组，原副手仍在最初的借位槽。
-                loan = new Loan(request, loan.source, loan.original, incoming);
-            } else {
-                loan = new Loan(request, source, original, incoming);
-            }
+            // 续发换组后，原副手仍在最初的借位槽。
+            loan = loan == null ? transfer : new Loan(request, loan.source, loan.original, transfer.expected);
         }
         return Result.READY;
     }
@@ -170,7 +169,7 @@ final class OffhandState {
         }
         var current = hand(inventory).copy();
         if (!ItemStack.areEqual(current, loan.original)
-                && !swap(inventory, loan.source, current, loan.original, exchange)) {
+                && !swap(inventory, new Loan(Need.NONE, loan.source, current, loan.original), exchange)) {
             abandon(loan.owner);
             return false;
         }
@@ -179,9 +178,9 @@ final class OffhandState {
         return true;
     }
 
-    private boolean swap(PlayerInventory inventory, int source, ItemStack stored, ItemStack held, IntPredicate exchange) {
-        if (!exchange.test(source)) return false;
-        settlement = new Loan(Need.NONE, source, stored, held);
+    private boolean swap(PlayerInventory inventory, Loan transfer, IntPredicate exchange) {
+        if (!exchange.test(transfer.source)) return false;
+        settlement = transfer;
         remaining = 2;
         return settlement.matches(inventory);
     }
