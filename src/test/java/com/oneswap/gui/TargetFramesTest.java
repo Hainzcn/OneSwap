@@ -197,50 +197,48 @@ class TargetFramesTest {
         assertEquals(List.of(HudLayout.Shape.square(50, 50, 5)), absent);
     }
 
-    private CombatScene.Mark archer(int ticks, MaceWindow.Timing timing) {
-        return new CombatScene.Mark(17, new UUID(2, 1), 0xFFFFFF, new BowWarning(ticks), true, true,
-                false, false, false, false, null, timing);
+    private CombatScene.Mark archer(int ticks) {
+        return new CombatScene.Mark(17, new UUID(2, 1), 0xFFD65A, new BowWarning(ticks), true, true,
+                false, false, false, false, null, null);
     }
 
     @Test
-    void bowWarningIsAnIndependentYellowGlyphAndYieldsToRed() {
-        var warning = archer(200, null);
+    void exclamationReplacesTheInnerSquareAndNeverRevealsItWhileFading() {
+        var warning = archer(200);
         assertEquals(HudLayout.Layer.YELLOW, TargetFrames.priority(warning, false, false));
         assertEquals(HudLayout.Layer.LOCK, TargetFrames.priority(warning, false, true));
-        var glyph = TargetFrames.bowGlyph(warning, 5, false, false, 0);
-        assertEquals(0, glyph.x());
-        assertEquals(-9, glyph.top());
-        assertEquals(-9.25f, TargetFrames.bowGlyph(warning, 5.5f, false, false, 0).top());
-        assertEquals(0xFFFFD65A, glyph.color());
-        assertEquals(0x80FFD65A, TargetFrames.bowGlyph(archer(5, null), 5, false, false, 0).color());
-        assertNull(TargetFrames.bowGlyph(archer(1, null), 5, false, false, 1));
-        assertNull(TargetFrames.bowGlyph(mark(1, 0), 5, false, false, 0));
+        for (float size : new float[]{5, 5.5f, 7, 9}) {
+            for (boolean locked : List.of(false, true)) {
+                var symbol = TargetFrames.symbol(warning, size, locked, 0);
+                assertTrue(symbol.exclamation());
+                assertEquals(size, symbol.size());
+                assertEquals(0xFFFFD65A, symbol.color());
+                assertEquals(0x80FFD65A, TargetFrames.symbol(archer(5), size, locked, 0).color());
+                var faded = TargetFrames.symbol(archer(1), size, locked, 1);
+                assertTrue(faded.exclamation());
+                assertEquals(0, faded.color() >>> 24);
+            }
+        }
+        assertFalse(TargetFrames.symbol(mark(1, 0), 5, false, 0).exclamation());
         for (var tint : List.of(Tint.RED, Tint.YELLOW)) {
             var existing = new CombatScene.Mark(3, new UUID(0, 3), 0xFF425A, tint, tint == Tint.RED, true,
                     false, false, false, false, null, null);
-            assertNull(TargetFrames.bowGlyph(existing, 7, true, false, 0));
+            assertFalse(TargetFrames.symbol(existing, 7, true, 0).exclamation());
         }
     }
 
     @Test
-    void exclamationClearsTrianglesHealthFlashAndSmashFrames() {
+    void warningReservesTheSameHitAreaAsASquareAndLeavesRoomForTheLockTip() {
         var point = new AimProjection.Pixel(100, 50);
-        var timing = new MaceWindow.Timing(4, 6, 4, false, false, true, 0);
-        for (boolean melee : List.of(false, true)) {
-            for (boolean locked : List.of(false, true)) {
-                var warning = archer(200, melee ? timing : null);
-                float size = melee ? 9 : locked ? 7 : 5;
-                for (float progress : new float[]{0, 0.5f, 1}) {
-                    var glyph = TargetFrames.bowGlyph(warning, size, locked, true, progress);
-                    assertEquals(locked ? 4 : 0, glyph.x());
-                    var occupied = TargetFrames.bounds(point, size, locked, melee, warning.timing(), progress);
-                    TargetFrames.cornerBounds(occupied, point, size + 4, false);
-                    var bounds = glyph.bounds(point);
-                    assertEquals(0.5f, bounds.dx());
-                    assertEquals(2.5f, bounds.dy());
-                    assertTrue(occupied.stream().noneMatch(bounds::intersects));
-                }
-            }
+        for (float size : new float[]{5, 7, 9}) {
+            var symbol = TargetFrames.symbol(archer(200), size, true, 0);
+            var occupied = TargetFrames.bounds(point, symbol.size(), true, size == 9, null, 0);
+            assertEquals(2, occupied.size());
+            assertEquals(HudLayout.Shape.square(100, 50, size), occupied.getFirst());
+            assertFalse(occupied.getFirst().intersects(occupied.getLast()));
+            assertTrue(TargetFrames.intersectsCursor(new AimProjection.Pixel(100 + size / 2, 50), symbol.size(), 200, 100));
+            assertFalse(TargetFrames.intersectsCursor(new AimProjection.Pixel(100 + size / 2 + 0.1f, 50),
+                    symbol.size(), 200, 100));
         }
     }
 

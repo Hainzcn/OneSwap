@@ -95,6 +95,7 @@ public final class ProjectileForecast {
         }
 
         public boolean danger() { return source != Source.SELF && risk != Risk.NONE; }
+        boolean threatensSelf() { return danger() || aimedAtSelf; }
         boolean credible() { return danger() && kind != Kind.POTION && time <= 10 && source == Source.HOSTILE; }
     }
 
@@ -222,10 +223,7 @@ public final class ProjectileForecast {
         boolean observeAim = previews || options.sense;
         if (!options.active() && !observeAim) return Observation.EMPTY;
         List<LivingEntity> actors = observeAim ? new ArrayList<>() : List.of();
-        if (observeAim) {
-            actors.add(mc.player);
-            ShotHistory.INSTANCE.prune(mc.player.age);
-        }
+        if (observeAim) ShotHistory.INSTANCE.prune(mc.player.age);
         var player = mc.player;
         Vec3d eye = player.getEyePos();
         var launches = new ArrayList<Launch>();
@@ -236,7 +234,8 @@ public final class ProjectileForecast {
         }
         for (var entity : mc.world.getEntities()) {
             if (observeAim && entity instanceof LivingEntity actor) {
-                if (TargetScan.eligible(mc, actor)) actors.add(actor);
+                if (options.sense && actor instanceof MobEntity mob) ThreatAwareness.watchMob(mc, mob);
+                if (IncomingAim.sample(mc, actor)) actors.add(actor);
                 continue;
             }
             if (!(entity instanceof ProjectileEntity e) || e.isRemoved()
@@ -285,7 +284,7 @@ public final class ProjectileForecast {
             var bodies = obstacles(mc, scene, launch, owner);
             var result = solve(launch, bodies, player.getUuid(), path, terrain, detail);
             if (result == null) continue;
-            if (options.sense && launch.source != Source.SELF && (result.danger() || result.aimedAtSelf())) {
+            if (options.sense && launch.source != Source.SELF && result.threatensSelf()) {
                 ThreatAwareness.record(mc, owner instanceof LivingEntity ? owner : projectile, true);
             }
             if (!result.path().isEmpty() || result.credible()) results.add(result);
@@ -294,7 +293,7 @@ public final class ProjectileForecast {
                 .thenComparing(Prediction::uuid));
         if (draws.isEmpty()) return new Observation(List.copyOf(results), Map.of());
         var aims = new HashMap<UUID, IncomingAim>();
-        var previewOnly = new Options(false, false, true, false, false, options.sense);
+        var previewOnly = new Options(false, false, true, false, false, true);
         for (var draw : draws) {
             if (!options.sense && aims.size() >= previewLimit) break;
             boolean show = aims.size() < previewLimit && MarkerPolicy.allowed(mc, draw.shooter(), false);
@@ -303,7 +302,7 @@ public final class ProjectileForecast {
             var bodies = obstacles(mc, scene, launch, draw.shooter());
             var result = solve(launch, bodies, player.getUuid(), path, terrain, show ? previewOnly : SENSE_ONLY);
             if (result == null) continue;
-            if (options.sense && (result.danger() || result.aimedAtSelf())) {
+            if (options.sense && result.threatensSelf()) {
                 ShotHistory.INSTANCE.prepare(ShotHistory.Key.of(draw.shooter(), launch.kind),
                         launch.origin, launch.velocity, player.age);
                 if (draw.shooter() instanceof MobEntity mob) ThreatAwareness.record(mc, mob, false);

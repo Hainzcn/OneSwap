@@ -31,7 +31,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         public boolean red() { return tag == Tint.RED; }
 
         public boolean shown(OneSwapConfig cfg) {
-            return visible || red() && cfg.showHiddenEnemies();
+            return MarkerPolicy.displayed(cfg, tag, visible);
         }
 
         public boolean matches(MinecraftClient mc, Entity e) {
@@ -81,7 +81,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
 
     static int identity(TargetScan.Kind kind, Tag tag, boolean locked) {
         if (tag == Tint.RED) return 0xFF425A;
-        if (tag == Tint.YELLOW) return 0xFFD65A;
+        if (tag != Tint.NONE) return 0xFFD65A;
         if (locked) return kind == TargetScan.Kind.MONSTER ? 0xFF425A : 0xFFD65A;
         return switch (kind) {
             case NEUTRAL -> 0xFFD65A;

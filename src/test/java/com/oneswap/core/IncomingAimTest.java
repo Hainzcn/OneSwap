@@ -4,7 +4,6 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.RangedShot.Held;
 import com.oneswap.core.RangedShot.Weapon;
-import com.oneswap.core.ShotHistory.PlayerAim;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
 import net.minecraft.component.DataComponentTypes;
@@ -54,92 +53,116 @@ class IncomingAimTest {
     private static boolean aim(ShotHistory history, int tick, float yaw, double offset, double distance) {
         double angle = Math.toRadians(yaw + offset);
         var held = new Held(Weapon.BOW, Hand.MAIN_HAND, tick);
-        return history.playerAim(ARCHER, held, tick, yaw, -Math.sin(angle) * distance, Math.cos(angle) * distance)
-                == PlayerAim.AIMED_BOW;
+        return history.focused(ARCHER, held, tick, yaw, -Math.sin(angle) * distance, Math.cos(angle) * distance);
     }
 
     @Test
-    void bowEntersAtTenAndLeavesBeyondTwelveOnBothSidesOfAnyHeading() {
+    void entryAndExitNarrowWithDistanceOnBothSidesOfAnyHeading() {
         for (float yaw : new float[]{-359, -180, -91, -1, 0, 45, 90, 179, 270, 725}) {
-            for (double distance : new double[]{0.3, 2, 60, 96}) {
+            for (double distance : new double[]{0.3, 2, 10, 11.5, 16, 32, 64, 96}) {
+                double enter = Math.min(10, Math.toDegrees(Math.asin(Math.min(1, 2 / distance))));
+                double exit = Math.min(12, Math.toDegrees(Math.asin(Math.min(1, 2.4 / distance))));
                 for (int side : new int[]{-1, 1}) {
                     var history = new ShotHistory();
-                    assertFalse(aim(history, 1, yaw, side * 10.001, distance));
-                    assertTrue(aim(history, 2, yaw, side * 10, distance));
-                    assertTrue(aim(history, 3, yaw, side * 11.9, distance));
-                    assertTrue(aim(history, 4, yaw, side * 12, distance));
-                    assertFalse(aim(history, 5, yaw, side * 12.001, distance));
-                    assertFalse(aim(history, 6, yaw, side * 11, distance));
-                    assertTrue(aim(history, 7, yaw, 0, distance));
-                    assertFalse(aim(history, 8, yaw, 180, distance));
-                    assertFalse(aim(history, 9, yaw, 90, distance));
+                    for (int t = 0; t < 12; t++) assertFalse(aim(history, t, yaw, side * (enter + 0.001), distance));
+                    for (int t = 12; t < 22; t++) assertFalse(aim(history, t, yaw, side * enter, distance));
+                    assertTrue(aim(history, 22, yaw, side * enter, distance));
+                    assertTrue(aim(history, 23, yaw, side * exit, distance));
+                    assertFalse(aim(history, 24, yaw, side * (exit + 0.001), distance));
+                    for (int t = 25; t < 38; t++) assertFalse(aim(history, t, yaw, side * exit, distance));
                 }
             }
         }
     }
 
     @Test
-    void bowUsesMinecraftHeadYawAndDoesNotGuessWhenTheHorizontalDirectionIsUndefined() {
+    void aSweepOrDriftIntoTheExitBandCannotAccumulateAWarning() {
         var history = new ShotHistory();
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 1, 0, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 2, 90, -10, 0));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 3, -90, 10, 0));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 4, 180, 0, -10));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 5, 180, 0, 0));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 6, 0, 0, -10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 7, 359, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 8, 1, 0, 10));
+        for (int t = 0; t < 20; t++) assertFalse(aim(history, t, 0, -30 + t * 3, 8));
+        for (int t = 20; t < 40; t++) assertFalse(aim(history, t, 0, t % 10 == 9 ? 11 : 0, 8));
+        for (int t = 40; t < 50; t++) assertFalse(aim(history, t, 0, 1, 8));
+        assertTrue(aim(history, 50, 0, 1, 8));
+        assertTrue(aim(history, 51, 0, 11, 8));
+        assertFalse(aim(history, 52, 0, 11, 32));
+        for (int t = 53; t < 63; t++) assertFalse(aim(history, t, 0, 1, 32));
+        assertTrue(aim(history, 63, 0, 1, 32));
     }
 
     @Test
-    void hysteresisRequiresTheSamePlayerAndAnUninterruptedBowDraw() {
+    void minecraftHeadYawWrapsAndRequiresANonzeroForwardDirection() {
         var history = new ShotHistory();
+        for (int tick = 0; tick <= 10; tick++) {
+            assertEquals(tick == 10, history.focused(ARCHER, BOW, tick, tick % 2 == 0 ? 359 : 1, 0, 10));
+        }
+        assertTrue(history.focused(ARCHER, BOW, 11, 90, -10, 0));
+        assertTrue(history.focused(ARCHER, BOW, 12, -90, 10, 0));
+        assertTrue(history.focused(ARCHER, BOW, 13, 180, 0, -10));
+        assertFalse(history.focused(ARCHER, BOW, 14, 180, 0, 0));
+        for (int tick = 15; tick <= 30; tick++) assertFalse(history.focused(ARCHER, BOW, tick, 0, 0, -10));
+        for (int tick = 31; tick <= 45; tick++) assertFalse(history.focused(ARCHER, BOW, tick, Float.NaN, 0, 10));
+    }
+
+    @Test
+    void loadedCrossbowsAndChargingTridentsAlsoWaitForSustainedAim() {
+        for (var weapon : List.of(Weapon.CROSSBOW, Weapon.TRIDENT)) {
+            var history = new ShotHistory();
+            var key = new ShotHistory.Key(SHOOTER, 1, weapon == Weapon.TRIDENT ? Kind.TRIDENT : Kind.ARROW, true);
+            for (int tick = 0; tick <= 22; tick++) {
+                var held = new Held(weapon, Hand.OFF_HAND, weapon == Weapon.CROSSBOW ? 0 : tick);
+                float yaw = tick < 12 ? 6 : 1;
+                assertEquals(tick == 22, history.focused(key, held, tick, yaw, 0, 32));
+            }
+        }
+    }
+
+    private static ShotHistory confirmed() {
+        var history = new ShotHistory();
+        for (int t = 0; t <= 10; t++) assertEquals(t == 10, history.focused(ARCHER, BOW, t, 0, 0, 10));
+        return history;
+    }
+
+    @Test
+    void dwellRequiresTheSameIdentityWeaponHandAndUninterruptedCharge() {
         var sameId = new ShotHistory.Key(SELF, ARCHER.id(), Kind.ARROW, true);
         var respawn = new ShotHistory.Key(SHOOTER, 2, Kind.ARROW, true);
-        var otherHand = new Held(Weapon.BOW, Hand.OFF_HAND, 21);
-        var restart = new Held(Weapon.BOW, Hand.MAIN_HAND, 1);
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 0, 0, 0, 10));
-        assertEquals(PlayerAim.SKIP, history.playerAim(sameId, BOW, 1, 11, 0, 10));
-        assertEquals(PlayerAim.SKIP, history.playerAim(respawn, BOW, 1, 11, 0, 10));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, otherHand, 1, 11, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 2, 0, 0, 10));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, restart, 3, 11, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 4, 0, 0, 10));
-        history.prune(6);
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 6, 11, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 7, 0, 0, 10));
-        history.release(ARCHER, EYE, LOOK, 7);
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 8, 11, 0, 10));
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 11, 0, 0, 10));
-        history.clear();
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 12, 11, 0, 10));
-    }
-
-    @Test
-    void onlyActiveBowsCanMarkAndUnrelatedShotsStillGetTheirOwnPreview() {
-        var history = new ShotHistory();
-        var starting = new Held(Weapon.BOW, Hand.MAIN_HAND, 0);
-        var crossbow = new Held(Weapon.CROSSBOW, Hand.MAIN_HAND, 0);
-        var trident = new Held(Weapon.TRIDENT, Hand.OFF_HAND, 10);
         var spear = new ShotHistory.Key(SHOOTER, 1, Kind.TRIDENT, true);
-        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, starting, 1, 0, 0, 8));
-        assertEquals(PlayerAim.PREVIEW, history.playerAim(ARCHER, crossbow, 2, 0, 0, 8));
-        assertEquals(PlayerAim.PREVIEW, history.playerAim(ARCHER, crossbow, 3, 180, 0, 8));
-        assertEquals(PlayerAim.PREVIEW, history.playerAim(spear, trident, 4, 0, 0, 8));
-        assertEquals(PlayerAim.PREVIEW, history.playerAim(spear, trident, 5, 180, 0, 8));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, starting, 6, 11, 0, 8));
-        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 7, Float.NaN, 0, 8));
+        assertFalse(confirmed().focused(sameId, BOW, 11, 0, 0, 10));
+        assertFalse(confirmed().focused(respawn, BOW, 11, 0, 0, 10));
+        for (var next : List.of(new Held(Weapon.BOW, Hand.OFF_HAND, 21), new Held(Weapon.BOW, Hand.MAIN_HAND, 1),
+                new Held(Weapon.CROSSBOW, Hand.MAIN_HAND, 0), new Held(Weapon.TRIDENT, Hand.MAIN_HAND, 21))) {
+            var key = next.weapon() == Weapon.TRIDENT ? spear : ARCHER;
+            assertFalse(confirmed().focused(key, next, 11, 0, 0, 10));
+        }
+        assertFalse(confirmed().focused(ARCHER, BOW, 12, 0, 0, 10));
+        var history = confirmed();
+        history.release(ARCHER, EYE, LOOK, 10);
+        assertFalse(history.focused(ARCHER, BOW, 11, 0, 0, 10));
+        history = confirmed();
+        history.clear();
+        assertFalse(history.focused(ARCHER, BOW, 11, 0, 0, 10));
     }
 
-    @Test
-    void aUniformCircleOfDrawnBowsOnlyAdmitsTheForwardSectorToBallistics() {
+    private static int admitted(double distance) {
         var history = new ShotHistory();
-        int admitted = 0;
+        int count = 0;
         for (int heading = 0; heading < 360; heading++) {
             var bow = new ShotHistory.Key(new UUID(3, heading), heading, Kind.ARROW, true);
-            if (history.playerAim(bow, BOW, 1, heading + 0.5f, 0, 40) != PlayerAim.SKIP) admitted++;
+            for (int t = 0; t <= 10; t++) {
+                if (history.focused(bow, BOW, t, heading + 0.5f, 0, distance)) {
+                    assertEquals(10, t);
+                    count++;
+                }
+            }
         }
-        assertEquals(20, admitted);
+        return count;
+    }
+
+    @Test
+    void onlyTheSustainedSectorOfAUniformCircleReachesBallistics() {
+        assertEquals(20, admitted(10));
+        assertEquals(8, admitted(32));
+        assertEquals(4, admitted(64));
+        assertEquals(2, admitted(96));
     }
 
     @Test

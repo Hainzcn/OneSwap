@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** 方框按显示优先级占用屏幕位置。悬停动画不延长触发和就绪状态。 */
+/** 方框与叹号共用标记区域和悬停反馈。悬停动画不延长触发和就绪状态。 */
 final class TargetFrames {
     private static final float BASE = 5;
     private static final float HOVER = 7;
@@ -108,10 +108,8 @@ final class TargetFrames {
                 shapes.add(new Shape(pixel.x(), pixel.y() + size / 2 + 3, 8, 1, false));
                 if (flash) cornerBounds(shapes, pixel, size + 4, false);
             }
-            var glyph = bowGlyph(mark, size, assisted || locked, flash, progress);
-            if (glyph != null) shapes.add(glyph.bounds(pixel));
             hud.layout.add(mark.uuid(), layer, order, shapes, () -> {
-                paint(draw, mark, pixel, size, assisted, locked, melee, timing, progress, glyph);
+                paint(draw, mark, pixel, size, assisted, locked, melee, timing, progress);
                 if (vitals != null) vitals(draw, pixel, size, vitals, flash);
             });
         }
@@ -133,28 +131,31 @@ final class TargetFrames {
         return mark.red() ? Layer.RED : mark.tag() == Tint.NONE ? Layer.NORMAL : Layer.YELLOW;
     }
 
-    record BowGlyph(int x, float top, int color) {
-        Shape bounds(AimProjection.Pixel pixel) {
-            return new Shape(pixel.x() + x + 0.5f, pixel.y() + top + 2.5f, 0.5f, 2.5f, false);
-        }
-
+    record Symbol(float size, int color, boolean exclamation) {
         void draw(DrawContext draw) {
+            if (!exclamation) {
+                square(draw, size, 1, color);
+                return;
+            }
+            if ((color >>> 24) == 0) return;
             var matrix = draw.getMatrices();
+            float scale = size / 5;
             matrix.pushMatrix();
-            matrix.translate(x, top);
+            matrix.translate(-scale / 2, -size / 2);
+            matrix.scale(scale, scale);
             draw.fill(0, 0, 1, 3, color);
             draw.fill(0, 4, 1, 5, color);
             matrix.popMatrix();
         }
     }
 
-    static BowGlyph bowGlyph(Mark mark, float size, boolean tip, boolean flash, float progress) {
-        if (!(mark.tag() instanceof BowWarning bow)) return null;
-        int alpha = Math.round(255 * bow.strength(progress));
-        if (alpha == 0) return null;
-        float frame = flash ? size + 4 : size;
-        if (mark.timing() != null) frame = Math.max(frame, frameSize(mark.timing(), progress));
-        return new BowGlyph(tip ? 4 : 0, -frame / 2 - 6.5f, alpha << 24 | ThreatArcs.YELLOW);
+    static Symbol symbol(Mark mark, float size, boolean locked, float progress) {
+        if (mark.tag() instanceof BowWarning bow) {
+            int alpha = Math.round(255 * bow.strength(progress));
+            return new Symbol(size, alpha << 24 | mark.rgb(), true);
+        }
+        int alpha = opacity(size, mark.red() || mark.tag() == Tint.YELLOW || locked);
+        return new Symbol(size, alpha << 24 | mark.rgb(), false);
     }
 
     private static float frameSize(MaceWindow.Timing timing, float progress) {
@@ -186,12 +187,11 @@ final class TargetFrames {
     }
 
     private static void paint(DrawContext draw, Mark mark, AimProjection.Pixel pixel, float size, boolean assisted,
-                              boolean locked, boolean melee, MaceWindow.Timing timing, float progress, BowGlyph glyph) {
-        int alpha = opacity(size, mark.red() || mark.tag() == Tint.YELLOW || locked);
+                              boolean locked, boolean melee, MaceWindow.Timing timing, float progress) {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(pixel.x(), pixel.y());
-        square(draw, size, 1, alpha << 24 | mark.rgb());
+        symbol(mark, size, locked, progress).draw(draw);
         if (assisted || locked) {
             int tip = melee ? -7 : -6;
             int color = indicatorColor(mark.rgb(), assisted);
@@ -199,7 +199,6 @@ final class TargetFrames {
             draw.fill(-1, tip - 2, 2, tip - 1, color);
             draw.fill(0, tip - 1, 1, tip, color);
         }
-        if (glyph != null) glyph.draw(draw);
         if (timing != null) {
             if (timing.inRange()) {
                 square(draw, CLOSED, 1, signalColor(timing, progress));

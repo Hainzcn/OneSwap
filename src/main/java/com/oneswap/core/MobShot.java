@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import com.oneswap.core.ProjectileForecast.Kind;
 import net.minecraft.entity.EntityPose;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.AbstractSkeletonEntity;
 import net.minecraft.entity.mob.BlazeEntity;
 import net.minecraft.entity.mob.BreezeEntity;
@@ -16,9 +15,8 @@ import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Items;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
-
-import java.util.List;
 
 /** 只从同步动作推断准备状态。普通生物的攻击目标不随实体跟踪数据同步，朝向仅用于匹配候选。 */
 final class MobShot {
@@ -38,12 +36,23 @@ final class MobShot {
         };
     }
 
-    static Kind preparing(MobEntity mob, int tick) {
-        Kind kind = action(mob);
-        return kind != null && ShotHistory.INSTANCE.ready(ShotHistory.Key.of(mob, kind), tick) ? kind : null;
+    static Kind aimedAt(MobEntity mob, PlayerEntity self) {
+        var action = action(mob);
+        // 恶魂只在蓄力第 11 至 19 刻张口，朝向可早于动作稳定。
+        var kind = mob instanceof GhastEntity ? Kind.FIREBALL : action;
+        if (kind == null || self.isCreative() || mob.isConnectedThroughVehicle(self)) return null;
+        double dx = self.getX() - mob.getX(), dz = self.getZ() - mob.getZ();
+        double dy = (kind == Kind.BREEZE ? self.getY() : self.getEyeY()) - mob.getEyeY();
+        if (!inRange(kind, mob.getPitch(), dx, dy, dz)) return null;
+        var key = ShotHistory.Key.of(mob, kind);
+        boolean ready = ShotHistory.INSTANCE.ready(key, self.age);
+        if (kind == Kind.POTION && !ready) return null;
+        float yaw = kind == Kind.FIREBALL ? mob.getYaw() : mob.getHeadYaw();
+        if (!ShotHistory.INSTANCE.focused(key, null, self.age, yaw, dx, dz)) return null;
+        return ready ? action : null;
     }
 
-    private static Kind action(MobEntity mob) {
+    static Kind action(MobEntity mob) {
         if (mob instanceof AbstractSkeletonEntity || mob instanceof IllusionerEntity) {
             return mob.isAttacking() && mob.isUsingItem() && mob.getActiveItem().isOf(Items.BOW) ? Kind.ARROW : null;
         }
@@ -68,28 +77,7 @@ final class MobShot {
                 || RangedShot.loadedArrow(mob.getMainHandStack()) || RangedShot.loadedArrow(mob.getOffHandStack());
     }
 
-    static Flight predict(MobEntity shooter, Kind kind, List<LivingEntity> candidates) {
-        Vec3d look = kind == Kind.FIREBALL ? shooter.getRotationVector() : ThreatAwareness.look(shooter);
-        var eye = shooter.getEyePos();
-        LivingEntity target = null;
-        double best = Double.POSITIVE_INFINITY;
-        for (var entity : candidates) {
-            if (entity == shooter || shooter.isTeammate(entity) || entity.isConnectedThroughVehicle(shooter)
-                    || entity instanceof PlayerEntity player && player.isCreative()) continue;
-            var to = (kind == Kind.BREEZE ? entity.getEntityPos() : entity.getEyePos()).subtract(eye);
-            double score = score(kind, look, to);
-            if (score < best) {
-                best = score;
-                target = entity;
-            }
-        }
-        if (target == null) return null;
-        var focus = new Focus(target.getEntityPos(), target.getEyePos(), target.getHeight(),
-                Targeting.movement(target), target.hasVehicle());
-        return flight(kind, shooter.getEntityPos(), eye, shooter.getHeight(), look, focus);
-    }
-
-    static double score(Kind kind, Vec3d look, Vec3d to) {
+    static boolean inRange(Kind kind, float pitch, double dx, double dy, double dz) {
         double range = switch (kind) {
             case FIREBALL -> 64;
             case SMALL_FIREBALL -> 48;
@@ -97,13 +85,19 @@ final class MobShot {
             case POTION -> 10;
             default -> 20;
         };
-        if (to.lengthSquared() > range * range) return Double.POSITIVE_INFINITY;
-        // 恶魂只跟随目标的水平转角，没有同步目标仰角。
-        Vec3d axis = kind == Kind.FIREBALL ? new Vec3d(look.x, 0, look.z).normalize() : look;
-        Vec3d delta = kind == Kind.FIREBALL ? new Vec3d(to.x, 0, to.z) : to;
-        double cos = axis.dotProduct(delta.normalize());
-        if (cos < Math.cos(Math.toRadians(kind == Kind.FIREBALL ? 3 : 6))) return Double.POSITIVE_INFINITY;
-        return (1 - cos) * 2000 + to.lengthSquared() / (range * range);
+        double horizontal = dx * dx + dz * dz;
+        if (horizontal + dy * dy > range * range) return false;
+        // 恶魂只同步目标的水平转角，其余生物还需对准本人的高度。
+        if (kind == Kind.FIREBALL) return true;
+        double elevation = Math.toDegrees(Math.atan2(dy, Math.sqrt(horizontal)));
+        return Math.abs(MathHelper.wrapDegrees(pitch + elevation)) <= 6;
+    }
+
+    static Flight predict(MobEntity shooter, Kind kind, PlayerEntity self) {
+        var focus = new Focus(self.getEntityPos(), self.getEyePos(), self.getHeight(),
+                Targeting.movement(self), self.hasVehicle());
+        return flight(kind, shooter.getEntityPos(), shooter.getEyePos(), shooter.getHeight(),
+                shooter.getRotationVector(), focus);
     }
 
     /** 复现原版各类 shootAt 的无散度中心线。生物射击使用目标位置，不继承射手的移动速度。 */

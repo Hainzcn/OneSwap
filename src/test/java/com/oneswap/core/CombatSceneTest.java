@@ -163,6 +163,26 @@ class CombatSceneTest {
     }
 
     @Test
+    void onlyTheBowSymbolPassesThroughWallsWithoutGrantingAnOutline() {
+        var cfg = OneSwapConfig.defaults();
+        var tag = new ThreatAwareness.BowWarning(100);
+        var hidden = new CombatScene.Mark(1, FIRST, 0xFFD65A, tag, true, false, false,
+                false, false, false, null, null);
+        int vanilla = 0xFF123456;
+        for (int mask = 0; mask < 32; mask++) {
+            cfg.enabled = (mask & 1) != 0;
+            cfg.hudEnabled = (mask & 2) != 0;
+            cfg.threatAwareness = (mask & 4) != 0;
+            cfg.cheatsEnabled = (mask & 8) != 0;
+            cfg.redThroughWalls = (mask & 16) != 0;
+            assertEquals((mask & 7) == 7, hidden.shown(cfg));
+            assertEquals(vanilla, CombatScene.color(cfg, hidden, false, vanilla));
+            assertFalse(MarkerPolicy.displayed(cfg, ThreatAwareness.Tint.NONE, false));
+            assertFalse(MarkerPolicy.displayed(cfg, ThreatAwareness.Tint.YELLOW, false));
+        }
+    }
+
+    @Test
     void throughWallsIsOptInAndGreenRequiresFullVisibility() {
         var cfg = OneSwapConfig.defaults();
         assertFalse(cfg.redThroughWalls);

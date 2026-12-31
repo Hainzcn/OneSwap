@@ -162,7 +162,7 @@ final class TargetScan {
             if (!priority && (ordinary >= ordinaryLimit || ++probes > probeLimit)) continue;
             var box = e.getBoundingBox();
             boolean visible = e == hovered || Targeting.open(mc, eye, box.getCenter());
-            if (!visible && !(a.tag == Tint.RED && cfg.showHiddenEnemies())) continue;
+            if (!MarkerPolicy.displayed(cfg, a.tag, visible)) continue;
             if (!priority) ordinary++;
             double angle = !measureAngle || !visible || !a.enemy ? 180 : e == hovered ? 0 : Targeting.angle(eye, look, box);
             result.add(new Candidate(e.getUuid(), e, a.kind, a.enemy, a.manual, a.tag, a.distance,

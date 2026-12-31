@@ -117,10 +117,12 @@ public final class ThreatAwareness {
     }
 
     static void watchMob(MinecraftClient mc, MobEntity mob) {
-        boolean aimed = mob instanceof GuardianEntity guardian
+        boolean directed = mob instanceof GuardianEntity guardian
                 ? guardian.hasBeamTarget() && guardian.getBeamTarget() == mc.player
-                : mob.isAttacking() && mob.isInAttackRange(mc.player) && !mob.isUsingItem() && sight(mc, mob, 8, 0.15);
-        if (aimed) record(mc, mob, false);
+                : mob.isAttacking() && !mob.isUsingItem() && mob.squaredDistanceTo(mc.player) <= 64
+                && mob.isInAttackRange(mc.player) && MobShot.action(mob) == null;
+        if (!directed || !TargetScan.eligible(mc, mob) || mc.player.isTeammate(mob)) return;
+        if (mob instanceof GuardianEntity || sight(mc, mob, 8, 0.15)) record(mc, mob, false);
     }
 
     /** 准星射线必须先触及本人。弹道的首碰另由 ProjectileForecast 沿实际路径判断。 */

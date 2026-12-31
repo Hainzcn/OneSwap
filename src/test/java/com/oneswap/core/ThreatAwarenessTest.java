@@ -45,7 +45,7 @@ class ThreatAwarenessTest {
     }
 
     @Test
-    void bowWarningKeepsPlayerIdentityAndNeverContributesToRedNameDamage() {
+    void bowWarningUsesYellowAndNeverContributesToRedNameDamage() {
         var book = new ThreatAwareness();
         var ledger = new DamageLedger();
         var source = new DamageLedger.Source(A, true);
@@ -64,7 +64,7 @@ class ThreatAwarenessTest {
         ledger.accept(source);
         ledger.sample(3, 18, 0, true);
         assertFalse(ledger.hostile(A));
-        assertEquals(0xFFFFFF, CombatScene.identity(TargetScan.Kind.FRIEND, book.tag(A, 1, 3), false));
+        assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.FRIEND, book.tag(A, 1, 3), false));
         assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.FRIEND, book.tag(A, 1, 3), true));
         ledger.accept(source);
         ledger.sample(4, 17.99f, 0, true);

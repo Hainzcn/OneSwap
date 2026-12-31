@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ThreatAwareness.BowWarning;
 import com.oneswap.core.ThreatAwareness.Tag;
 import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.client.MinecraftClient;
@@ -40,6 +41,11 @@ final class MarkerPolicy {
             else if (cfg.threatAwareness) tag = ThreatAwareness.INSTANCE.tag(e.getUuid(), e.getId(), mc.player.age);
         }
         return new Relation(team, ownPet, passive, tag, manual);
+    }
+
+    static boolean displayed(OneSwapConfig cfg, Tag tag, boolean visible) {
+        if (tag instanceof BowWarning) return cfg.hudActive() && cfg.threatAwareness;
+        return visible || tag == Tint.RED && cfg.showHiddenEnemies();
     }
 
     static boolean allowed(MinecraftClient mc, LivingEntity e, boolean explicit) {

@@ -2,7 +2,6 @@ package com.oneswap.core;
 
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.ProjectileForecast.Launch;
-import com.oneswap.core.ShotHistory.PlayerAim;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
@@ -40,28 +39,33 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
                 kind.fireball() ? 0.1 : 0);
     }
 
+    static boolean sample(MinecraftClient mc, LivingEntity actor) {
+        if (actor instanceof MobEntity mob) {
+            if (!ShotHistory.INSTANCE.sampleMob(mob.getUuid(), mob.getId(), mc.player.age)) return false;
+        } else if (!(actor instanceof PlayerEntity)) return false;
+        return TargetScan.eligible(mc, actor) && !mc.player.isTeammate(actor);
+    }
+
     static List<Draw> collect(MinecraftClient mc, List<LivingEntity> actors, boolean sense) {
         var draws = new ArrayList<Draw>();
         for (var actor : actors) {
-            if (actor == mc.player || mc.player.isTeammate(actor)) continue;
             if (actor instanceof PlayerEntity player) {
                 var held = RangedShot.held(player);
                 if (held == null) continue;
                 var key = ShotHistory.Key.of(player, kind(held));
-                var intent = ShotHistory.INSTANCE.playerAim(key, held, mc.player.age, player.getHeadYaw(),
-                        mc.player.getX() - player.getX(), mc.player.getZ() - player.getZ());
-                if (intent == PlayerAim.SKIP) continue;
-                if (sense && intent == PlayerAim.AIMED_BOW) ThreatAwareness.record(mc, player, false);
+                if (!ShotHistory.INSTANCE.ready(key, mc.player.age) || !ShotHistory.INSTANCE.focused(key, held,
+                        mc.player.age, player.getHeadYaw(), mc.player.getX() - player.getX(),
+                        mc.player.getZ() - player.getZ())) continue;
+                if (sense && held.weapon() == RangedShot.Weapon.BOW) ThreatAwareness.record(mc, player, false);
                 var arrow = held.shot(player).projectile();
                 if (arrow.speed() <= 0) continue;
                 var velocity = arrow.initialVelocity(ThreatAwareness.look(player));
                 draws.add(new Draw(actor, held, launch(actor, key.kind(), arrow.origin(), velocity)));
             } else if (actor instanceof MobEntity mob) {
-                if (sense) ThreatAwareness.watchMob(mc, mob);
-                var kind = MobShot.preparing(mob, mc.player.age);
+                var kind = MobShot.aimedAt(mob, mc.player);
                 if (kind == null) continue;
-                var shot = MobShot.predict(mob, kind, actors);
-                if (shot == null || shot.velocity().lengthSquared() < 1e-8) continue;
+                var shot = MobShot.predict(mob, kind, mc.player);
+                if (shot.velocity().lengthSquared() < 1e-8) continue;
                 draws.add(new Draw(actor, null, launch(actor, kind, shot.origin(), shot.velocity())));
             }
         }
@@ -74,7 +78,7 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
     }
 
     static IncomingAim from(RangedShot.Held held, ProjectileForecast.Prediction preview) {
-        if (preview.path().size() < 2) return null;
+        if (preview.path().size() < 2 || held == null && !preview.threatensSelf()) return null;
         var direction = preview.path().get(1).subtract(preview.origin()).normalize();
         return new IncomingAim(preview.id(), preview.uuid(), preview.kind(), held, direction, preview.path(),
                 preview.risk() == ProjectileForecast.Risk.DIRECT);
@@ -83,11 +87,11 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
     public boolean matches(MinecraftClient mc) {
         if (!(mc.world.getEntityById(id) instanceof LivingEntity actor) || !uuid.equals(actor.getUuid())
                 || !TargetScan.eligible(mc, actor) || mc.player.isTeammate(actor)) return false;
-        if (actor instanceof MobEntity mob) return MobShot.preparing(mob, mc.player.age) == kind;
+        if (!ShotHistory.INSTANCE.ready(ShotHistory.Key.of(actor, kind), mc.player.age)) return false;
+        if (actor instanceof MobEntity mob) return MobShot.action(mob) == kind;
         if (!(actor instanceof PlayerEntity player)) return false;
         var now = RangedShot.held(player);
-        return now != null && now.continues(held)
-                && ShotHistory.INSTANCE.ready(ShotHistory.Key.of(player, kind), mc.player.age);
+        return now != null && now.continues(held);
     }
 
     public boolean continues(IncomingAim old) {
