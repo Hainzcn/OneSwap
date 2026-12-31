@@ -19,6 +19,7 @@ import com.oneswap.core.ThrowController;
 import com.oneswap.core.OffhandCoordinator;
 import com.oneswap.gui.CombatHud;
 import com.oneswap.gui.OneSwapConfigScreen;
+import com.oneswap.gui.WorldOverlay;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -165,9 +166,10 @@ public final class OneSwapClient implements ClientModInitializer {
         totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
 
+        WorldRenderEvents.END_MAIN.register(WorldOverlay::render);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,
                 Identifier.of(MOD_ID, "combat"), (draw, tick) -> {
-                    CombatHud.render(draw, tick);
+                    CombatHud.render(draw);
                     TargetLock.drag(MinecraftClient.getInstance(), CombatHud.frameHits());
                 });
         ClientTickEvents.START_CLIENT_TICK.register(this::onStartTick);

@@ -6,19 +6,16 @@ import com.oneswap.core.CombatScene;
 import com.oneswap.core.CombatVitals;
 import com.oneswap.core.CombatScene.Mark;
 import com.oneswap.core.MaceWindow;
-import com.oneswap.core.TargetLock;
 import com.oneswap.gui.HudLayout.Layer;
 import com.oneswap.gui.HudLayout.Shape;
-import java.util.List;
-import java.util.ArrayList;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.Vec3d;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -50,8 +47,9 @@ final class TargetFrames {
         timestamp = 0;
     }
 
-    void draw(MinecraftClient mc, DrawContext draw, ForecastHud hud, CombatScene scene, CombatScene old,
-              float progress, long now, OneSwapConfig cfg) {
+    void draw(DrawContext draw, ForecastHud hud, CombatFrame sample, long now, OneSwapConfig cfg) {
+        var scene = sample.scene();
+        float progress = sample.progress();
         if (session != scene.session()) {
             reset();
             session = scene.session();
@@ -61,23 +59,16 @@ final class TargetFrames {
         edges.retainAll(scene.locks());
         active.clear();
         frameHits.clear();
-        var assist = AimAssist.active(mc, cfg) ? scene.assist() : null;
-        boolean smash = assist != null && assist.mode() == AimAssist.Mode.SMASH;
-        for (Mark mark : scene.marks()) {
-            var entity = mc.world.getEntityById(mark.id());
-            if (!mark.shown(cfg) || !mark.matches(mc, entity)) continue;
-            var box = entity.getBoundingBox();
-            Vec3d center = box.getCenter().add(entity.getLerpedPos(progress).subtract(entity.getEntityPos()));
-            Mark prior = old == null ? null : old.byId().get(mark.id());
-            if (prior != null && !prior.uuid().equals(mark.uuid())) prior = null;
-            if (mark.primary() && !hud.blendsPrimary()) prior = null;
-            boolean assisted = assist != null && assist.matches(mark.id(), mark.uuid());
-            Vec3d point = !assisted && cfg.targetTrail && cfg.arrowGuide ? prediction(mark, prior, progress) : null;
-            boolean locked = mark.visible() && scene.locks().contains(mark.uuid()) && TargetLock.contains(mark.uuid());
-            int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
+        int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
+        for (var target : sample.targets()) {
+            var mark = target.mark();
+            var center = target.center();
+            var point = target.predicted();
+            boolean assisted = target.assist() != null;
+            boolean locked = target.locked();
             var current = hud.world(center);
             if (locked && !inside(current, width, height, 100)) {
-                var edge = AimProjection.project(hud.view, center.subtract(hud.view.origin()), width, height);
+                var edge = hud.bearing(center);
                 if (edge != null && edge.edge() && outside(current, width, height, edges.contains(mark.uuid()))) {
                     edges.add(mark.uuid());
                     var x = edge.x();
@@ -97,9 +88,9 @@ final class TargetFrames {
             if (!inside(pixel, width, height, range)) continue;
             var timing = mark.timing();
             boolean enlarged = assisted || locked || mark.hover() || mark.recent();
-            boolean melee = timing != null || assisted && smash;
+            boolean melee = timing != null || target.assist() == AimAssist.Mode.SMASH;
             float size = innerSize(animation.getOrDefault(mark.uuid(), BASE), enlarged, melee, step);
-            if (mark.visible() && intersectsCursor(pixel, size, draw.getScaledWindowWidth(), draw.getScaledWindowHeight())) {
+            if (mark.visible() && intersectsCursor(pixel, size, width, height)) {
                 frameHits.add(mark.uuid());
             }
             if (size > BASE) {
@@ -116,7 +107,6 @@ final class TargetFrames {
                 if (flash) cornerBounds(shapes, pixel, size + 4, false);
             }
             hud.layout.add(mark.uuid(), layer, order, shapes, () -> {
-                if (projected && !mark.primary() && scene.lines()) hud.segment(current, pixel, 0x9972DDFF, false);
                 paint(draw, mark, pixel, size, assisted, locked, melee, timing, progress);
                 if (vitals != null) vitals(draw, pixel, size, vitals, flash);
             });
@@ -227,14 +217,6 @@ final class TargetFrames {
     static boolean inside(AimProjection.Pixel point, int width, int height, int percent) {
         return point != null && Math.abs(2 * point.x() - width) <= width * percent / 100f
                 && Math.abs(2 * point.y() - height) <= height * percent / 100f;
-    }
-
-    static Vec3d prediction(Mark mark, Mark prior, float progress) {
-        if (mark.timing() != null) return null;
-        Vec3d point = mark.predicted();
-        if (point == null || prior == null || prior.primary() != mark.primary() || prior.predicted() == null
-                || !prior.uuid().equals(mark.uuid()) || prior.predicted().squaredDistanceTo(point) >= 4) return point;
-        return prior.predicted().lerp(point, progress);
     }
 
     static float innerSize(float prior, boolean triggered, boolean melee, float step) {

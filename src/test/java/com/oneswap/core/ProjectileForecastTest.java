@@ -19,7 +19,7 @@ class ProjectileForecastTest {
     private static final UUID SELF = new UUID(1, 2);
     private static final UUID OTHER = new UUID(2, 3);
     private static final Terrain OPEN = (from, to, tick) -> null;
-    private static final Options ALL = new Options(true, true, true, true);
+    private static final Options ALL = new Options(true, true, true, true, true);
 
     private static PlayerPath player(double speed) {
         var v = new Vec3d(speed, 0, 0);
@@ -83,11 +83,10 @@ class ProjectileForecastTest {
             }
         };
         var floor = ProjectileForecast.solve(shot(1, Kind.PEARL, Source.SELF, 2), List.of(), SELF, player(0), ground, ALL);
-        assertEquals(0, floor.path().get(3).distanceTo(floor.arrival().feet()), 1e-8);
-        assertEquals(0xff, floor.arrival().visible());
+        assertEquals(0, floor.path().get(3).distanceTo(floor.arrival().getHorizontalCenter()), 1e-8);
+        assertEquals(1.8, floor.arrival().getLengthY(), 1e-8);
         assertEquals(Direction.UP, floor.side());
-        assertNotNull(floor.arrival().ground());
-        assertNotEquals(floor.impact(), floor.arrival().feet());
+        assertNotEquals(floor.impact(), floor.arrival().getHorizontalCenter());
         assertFalse(floor.danger());
         var obstructed = ProjectileForecast.solve(shot(3, Kind.PEARL, Source.SELF, 3),
                 List.of(), SELF, player(0), ground, ALL);
@@ -96,7 +95,7 @@ class ProjectileForecastTest {
     }
 
     @Test
-    void pearlOnlyDrawsTheVisiblePartOfAConfirmedDestination() {
+    void onlyAVisibleFloorImpactProvidesTheWholeStandingBox() {
         var pearl = shot(4, Kind.PEARL, Source.SELF, 4);
         for (var side : Direction.values()) {
             var terrain = new Terrain() {
@@ -114,7 +113,7 @@ class ProjectileForecastTest {
             var result = ProjectileForecast.solve(pearl, List.of(), SELF, player(0), terrain, ALL);
             assertTrue(result.showsImpact());
             assertEquals(side, result.side());
-            if (side == Direction.UP) assertEquals(0x0f, result.arrival().visible());
+            if (side == Direction.UP) assertEquals(1.8, result.arrival().getLengthY(), 1e-8);
             else assertNull(result.arrival());
         }
         var hidden = new Terrain() {
@@ -172,7 +171,7 @@ class ProjectileForecastTest {
             }
             public boolean clear(Vec3d from, Vec3d to) { sight[0]++; return true; }
         };
-        var warn = new Options(false, false, true, false);
+        var warn = new Options(false, false, false, true, false);
         var small = shot(1, Kind.WIND, Source.UNKNOWN, 3);
         assertNull(ProjectileForecast.solve(small, List.of(), SELF, player(0), terrain, warn));
         assertEquals(0, sight[0]);
@@ -210,6 +209,37 @@ class ProjectileForecastTest {
         }
         Arrays.sort(times);
         System.out.printf("volley 16x128 blockQueries=%d median=%d p95=%d ns%n", calls[0], times[200], times[379]);
+    }
+
+    @Test
+    void releasedShotsUseTheLocalTrailSettingAndNeverAuthorizeDefense() {
+        var cfg = OneSwapConfig.defaults();
+        cfg.incomingPaths = cfg.dangerWarning = true;
+        cfg.arrowGuide = true;
+        cfg.projectileTrail = false;
+        assertFalse(ProjectileForecast.options(cfg, true).tracks(Kind.ARROW, Source.SELF));
+        cfg.projectileTrail = true;
+        cfg.incomingPaths = cfg.dangerWarning = false;
+        var own = ProjectileForecast.options(cfg, true);
+        assertFalse(own.tracks(Kind.WIND, Source.SELF));
+        assertFalse(own.tracks(Kind.PEARL, Source.SELF));
+        for (var kind : List.of(Kind.ARROW, Kind.TRIDENT)) {
+            assertTrue(own.tracks(kind, Source.SELF));
+            assertFalse(own.tracks(kind, Source.TEAM));
+            assertFalse(own.tracks(kind, Source.HOSTILE));
+            assertFalse(ProjectileForecast.options(cfg, false).tracks(kind, Source.SELF));
+            var returning = ProjectileForecast.solve(shot(3, kind, Source.SELF, 0), List.of(), SELF, player(0), OPEN, own);
+            assertTrue(returning.launched());
+            assertTrue(returning.showsImpact());
+            assertFalse(returning.danger());
+            assertFalse(returning.credible());
+            var far = ProjectileForecast.solve(shot(4, kind, Source.SELF, 4), List.of(), SELF,
+                    player(0), wall(55, ProjectilePath.Type.BLOCK), own);
+            assertEquals(55.5, far.time());
+            assertEquals(57, far.path().size());
+        }
+        cfg.arrowGuide = false;
+        assertFalse(ProjectileForecast.options(cfg, true).tracks(Kind.TRIDENT, Source.SELF));
     }
 
     @Test

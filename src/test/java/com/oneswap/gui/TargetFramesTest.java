@@ -54,10 +54,10 @@ class TargetFramesTest {
     void interpolationDoesNotBridgeTeleportsOrReusedIds() {
         var a = mark(1, 3);
         var b = mark(2, 7);
-        assertEquals(3.25, TargetFrames.prediction(mark(1, 4), a, 0.25f).x);
-        assertEquals(6.75, TargetFrames.prediction(mark(2, 6), b, 0.25f).x);
-        assertEquals(4, TargetFrames.prediction(mark(2, 4), a, 0.25f).x);
-        assertEquals(7, TargetFrames.prediction(mark(1, 7), a, 0.25f).x);
+        assertEquals(3.25, CombatFrame.prediction(mark(1, 4), a, 0.25f).x);
+        assertEquals(6.75, CombatFrame.prediction(mark(2, 6), b, 0.25f).x);
+        assertEquals(4, CombatFrame.prediction(mark(2, 4), a, 0.25f).x);
+        assertEquals(7, CombatFrame.prediction(mark(1, 7), a, 0.25f).x);
     }
 
     @Test
@@ -80,7 +80,7 @@ class TargetFramesTest {
     void meleeStaysOnTheBodyEvenWhenARangedPredictionExists() {
         var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, false, false, true, false,
                 false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 6, 4, false, false, false, 0));
-        assertNull(TargetFrames.prediction(target, mark(1, 4), 0.5f));
+        assertNull(CombatFrame.prediction(target, mark(1, 4), 0.5f));
     }
 
     @Test

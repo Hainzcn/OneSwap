@@ -1,6 +1,8 @@
 package com.oneswap.gui;
 
+import com.oneswap.core.AimGuide;
 import com.oneswap.core.AimSolution;
+import com.oneswap.core.ProjectileForecast;
 import com.oneswap.core.CombatScene;
 
 import java.util.UUID;
@@ -8,6 +10,26 @@ import java.util.UUID;
 /** 主次身份决定不透明度，命中把握只改变色相。按实体匹配前后帧，换主目标时保留各自的颜色。 */
 final class AimStyle {
     private AimStyle() {}
+
+    static int color(AimGuide.Snapshot prompt, CombatScene old, float progress) {
+        var shot = prompt.shot();
+        return switch (prompt.marker().kind()) {
+            case PEARL -> 0xFFD6ACFF;
+            case COUNTDOWN -> 0xFFFFD478;
+            case ARROW -> color(shot.target(), shot.solution(), true, old, progress);
+            case CHARGE, WATER -> 0xFF85D5FF;
+            case WIND -> 0xFF65E4CF;
+            case SNOW -> 0xFFFFFFFF;
+        };
+    }
+
+    static int area(AimGuide.Area area, int color) {
+        return (int) (95 + 150 * area.confidence()) << 24 | color & 0xFFFFFF;
+    }
+
+    static int danger(ProjectileForecast.Risk risk) {
+        return risk == ProjectileForecast.Risk.BLAST ? 0xEFFFBE48 : 0xEFFF594E;
+    }
 
     static int color(UUID id, AimSolution aim, boolean primary, CombatScene old, float progress) {
         var last = old == null || old.prompt() == null ? null : old.prompt().shot();

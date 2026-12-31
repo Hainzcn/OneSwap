@@ -106,7 +106,11 @@ class CombatSceneTest {
         for (int frames : new int[] {1, 3, 8}) {
             var budget = new HudBudget();
             for (int tick = 0; tick < 15; tick++) {
-                for (int f = 0; f < frames; f++) budget.frame(2_000_000);
+                for (int f = 0; f < frames; f++) {
+                    budget.world(400_000);
+                    budget.world(600_000);
+                    budget.frame(1_000_000);
+                }
                 budget.record(100_000);
             }
             assertEquals(3, budget.fullPaths());

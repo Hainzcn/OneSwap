@@ -6,10 +6,8 @@ import com.oneswap.core.CombatScene;
 import com.oneswap.core.HudView;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,10 +16,8 @@ public final class CombatHud {
     private static final TargetFrames TARGETS = new TargetFrames();
     private static final HudLayout LAYOUT = new HudLayout();
     private static final AimMotion MOTION = new AimMotion();
-    private static final int GOLD = 0xFFFFD478;
-    private static final int VIOLET = 0xFFD6ACFF;
-    private static final int BLUE = 0xFF85D5FF;
     private static final int INK = 0xC0101520;
+    private static CombatFrame pending;
 
     private CombatHud() {
     }
@@ -31,64 +27,42 @@ public final class CombatHud {
     }
 
     public static void reset() {
+        pending = null;
         MOTION.reset();
         TARGETS.reset();
         LAYOUT.reset();
     }
 
-    public static void render(DrawContext draw, RenderTickCounter tick) {
+    // 1.21.11 在绘制 HUD 前已清空 WorldRenderState，仅将本帧的采样结果交给下一次 HUD 回调。
+    static CombatFrame prepare(MinecraftClient mc, CombatScene scene, float progress, AimProjection.World world) {
+        pending = CombatFrame.capture(mc, scene, progress, world, MOTION);
+        return pending;
+    }
+
+    public static void render(DrawContext draw) {
         var mc = MinecraftClient.getInstance();
-        var cfg = OneSwapConfig.get();
-        var scene = AimGuide.current();
-        if (scene == null || !CombatScene.active(mc)) {
+        var sample = pending;
+        pending = null;
+        if (sample == null || sample.scene() != AimGuide.current() || !CombatScene.active(mc)) {
             reset();
             return;
         }
         long now = System.nanoTime();
-        float t = tick.getTickProgress(false);
-        var old = AimGuide.previous();
-        var prompt = scene.prompt();
-        if (prompt != null && prompt.shot() != null) {
-            var shot = prompt.shot();
-            var target = scene.byId().get(shot.entityId());
-            if (!cfg.arrowGuide || target == null || !target.matches(mc, mc.world.getEntityById(shot.entityId()))) {
-                prompt = null;
-            }
-        }
-        var previous = old == null ? null : old.prompt();
-        var frame = MOTION.sample(prompt, prompt != null && prompt.blendsFrom(previous) ? previous : null,
-                t, cfg.aimSmoothing, now);
+        var cfg = OneSwapConfig.get();
+        var aim = sample.aim();
         var view = HudView.capture(mc.gameRenderer);
-        if (old == null || old.session() != scene.session()) LAYOUT.reset();
-        ForecastHud forecast = new ForecastHud(mc, draw, frame, previous, view, LAYOUT);
-        int color = frame == null ? 0 : aimColor(frame, old, t);
-        if (frame != null) {
-            forecast.render(cfg, t);
-            if (frame.area() != null) forecast.area(frame.area(), color);
+        if (sample.old() == null) LAYOUT.reset();
+        var forecast = new ForecastHud(mc, draw, sample, view, LAYOUT);
+        if (aim != null) {
+            forecast.render(cfg);
+            if (aim.area() != null) forecast.area(aim.area(), sample.color());
         }
-        if (cfg.arrowGuide && !scene.path().isEmpty()) {
-            boolean continuous = old != null && Objects.equals(scene.assist(), old.assist());
-            forecast.path(scene.path(), continuous ? old.path() : List.of(), 0xFFE9B4, t, ForecastHud.Trail.NORMAL);
-        }
-        if (scene.landing() != null) forecast.landing(scene.landing(), t);
-        forecast.projectiles(scene, old, t, cfg);
-        TARGETS.draw(mc, draw, forecast, scene, old, t, now, cfg);
-        if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);
-        if (frame != null) aim(draw, frame, cfg, now, color, view);
+        if (cfg.dangerWarning) forecast.warnings();
+        TARGETS.draw(draw, forecast, sample, now, cfg);
+        if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(cfg);
+        if (aim != null) aim(draw, aim, cfg, now, sample.color(), view);
         LAYOUT.render();
         AimGuide.recordFrame(System.nanoTime() - now);
-    }
-
-    private static int aimColor(AimMotion.Frame frame, CombatScene old, float progress) {
-        var shot = frame.current().shot();
-        return switch (frame.marker().kind()) {
-            case PEARL -> VIOLET;
-            case COUNTDOWN -> GOLD;
-            case ARROW -> AimStyle.color(shot.target(), shot.solution(), true, old, progress);
-            case CHARGE, WATER -> BLUE;
-            case WIND -> 0xFF65E4CF;
-            case SNOW -> 0xFFFFFFFF;
-        };
     }
 
     private static void aim(DrawContext draw, AimMotion.Frame frame, OneSwapConfig cfg, long now, int color, HudView view) {

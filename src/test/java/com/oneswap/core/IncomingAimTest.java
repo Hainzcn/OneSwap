@@ -72,7 +72,7 @@ class IncomingAimTest {
         var launch = new ProjectileForecast.Launch(15, SHOOTER, IncomingAim.kind(held), ProjectileForecast.Source.UNKNOWN,
                 EYE, arrow.initialVelocity(LOOK), 0, Set.of(SHOOTER), false, Box.of(EYE, 0.5, 0.5, 0.5));
         var result = ProjectileForecast.solve(launch, bodies, SELF, player, terrain,
-                new ProjectileForecast.Options(false, true, false, false));
+                new ProjectileForecast.Options(false, false, true, false, false));
         assertFalse(result.credible());
         return IncomingAim.from(held, LOOK, result);
     }

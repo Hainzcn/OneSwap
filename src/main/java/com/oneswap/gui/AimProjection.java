@@ -2,19 +2,36 @@ package com.oneswap.gui;
 
 import com.oneswap.core.HudView;
 import net.minecraft.util.math.Vec3d;
+import org.joml.Matrix4fc;
+import org.joml.Vector4d;
 
 /** 屏内使用原版投影。屏外沿准星到目标的方向裁到边缘，保留转向提示。 */
 record AimProjection(float x, float y, boolean edge) {
     record Pixel(float x, float y) {
     }
 
+    record World(Vec3d camera, Matrix4fc transform) {
+        HudView.Point project(Vec3d position) {
+            var delta = position.subtract(camera);
+            var p = new Vector4d(delta.x, delta.y, delta.z, 1).mul(transform);
+            if (p.w <= 1e-5) return new HudView.Point(p.x, -p.y, true);
+            return new HudView.Point(p.x / p.w, -p.y / p.w, false);
+        }
+    }
+
     static AimProjection project(HudView view, Vec3d direction, int width, int height) {
-        var pos = view.project(direction);
+        return project(view.project(direction), width, height);
+    }
+
+    static AimProjection project(HudView.Point pos, int width, int height) {
         return place(pos.x() * width / 2, pos.y() * height / 2, pos.behind(), width, height);
     }
 
     static Pixel pixel(HudView view, Vec3d direction, int width, int height) {
-        var pos = view.project(direction);
+        return pixel(view.project(direction), width, height);
+    }
+
+    static Pixel pixel(HudView.Point pos, int width, int height) {
         if (pos.behind() || !Double.isFinite(pos.x()) || !Double.isFinite(pos.y())
                 || Math.abs(pos.x()) > 3 || Math.abs(pos.y()) > 3) return null;
         return new Pixel((float) (width / 2 + pos.x() * width / 2), (float) (height / 2 + pos.y() * height / 2));

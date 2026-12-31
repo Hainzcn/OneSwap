@@ -83,6 +83,19 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         return trace.path();
     }
 
+    public AimGuide.Snapshot visiblePrompt(MinecraftClient mc, OneSwapConfig cfg) {
+        if (prompt == null || prompt.shot() == null) return prompt;
+        var shot = prompt.shot();
+        var target = byId.get(shot.entityId());
+        return cfg.arrowGuide && target != null && target.matches(mc, mc.world.getEntityById(shot.entityId()))
+                ? prompt : null;
+    }
+
+    public ArrowAim priorTarget(CombatScene old) {
+        var prior = old == null || old.prompt == null ? null : old.prompt.shot();
+        return prompt != null && prompt.shot() != null && prompt.shot().tracksFrom(prior) ? prior : null;
+    }
+
     public static boolean active(MinecraftClient mc) {
         return OneSwapConfig.get().hudActive() && !mc.options.hudHidden && !mc.isPaused() && mc.currentScreen == null
                 && mc.world != null && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()

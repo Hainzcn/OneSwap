@@ -17,6 +17,10 @@ final class HudBudget {
         return switch (level) { case 0 -> Integer.MAX_VALUE; case 1 -> 12; case 2 -> 6; default -> 3; };
     }
 
+    void world(long nanos) {
+        frameNanos += nanos;
+    }
+
     void frame(long nanos) {
         frameNanos += nanos;
         frames++;

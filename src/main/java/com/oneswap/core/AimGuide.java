@@ -76,6 +76,10 @@ public final class AimGuide {
         return paths;
     }
 
+    public static void recordWorld(long nanos) {
+        budget.world(nanos);
+    }
+
     public static void recordFrame(long nanos) {
         budget.frame(nanos);
     }
@@ -89,7 +93,8 @@ public final class AimGuide {
     }
 
     public static CombatScene previous() {
-        return previous;
+        return previous != null && current != null && previous.session() == current.session()
+                && previous.tick() + 1 == current.tick() ? previous : null;
     }
 
     static void preview(MinecraftClient mc) {

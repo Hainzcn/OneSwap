@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** 所有图形先按真实投影提交，仅最终可见的图形占用网格。同一实体的不同提示允许共存。 */
 final class HudLayout {
-    enum Layer { ASSIST, AIM, IMMINENT, WARNING, LOCK, PRIMARY, HOVER, GUIDE, RED, NORMAL, IMPACT }
+    enum Layer { ASSIST, AIM, IMMINENT, WARNING, LOCK, PRIMARY, HOVER, GUIDE, RED, NORMAL }
     record Shape(float x, float y, float dx, float dy, boolean diamond) {
         static Shape square(float x, float y, float size) {
             return new Shape(x, y, size / 2, size / 2, false);

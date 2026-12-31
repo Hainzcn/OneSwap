@@ -7,9 +7,12 @@ import com.oneswap.mixin.MinecraftClientAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.entity.LivingEntity;
 import org.junit.jupiter.api.Test;
 import org.spongepowered.asm.mixin.MixinEnvironment;
+
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,6 +20,8 @@ class MixinApplyTest {
     @Test
     void clientTargetsApplyToTheMappedGameClasses() {
         MixinEnvironment.getCurrentEnvironment().audit();
+        assertTrue(Arrays.stream(WorldRenderer.class.getDeclaredMethods())
+                .anyMatch(m -> m.getName().contains("oneswap$extractMarkers")));
         assertTrue(com.oneswap.mixin.ProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.ProjectileEntity.class));
         assertTrue(com.oneswap.mixin.PersistentProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.PersistentProjectileEntity.class));
         assertTrue(com.oneswap.mixin.TridentAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.TridentEntity.class));
