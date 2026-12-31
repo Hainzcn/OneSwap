@@ -1,5 +1,6 @@
 package com.oneswap.gui;
 
+import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Burst;
 import com.oneswap.core.ThreatAwareness.Phase;
 import net.minecraft.util.math.Vec3d;
@@ -45,16 +46,15 @@ class ThreatArcFramesTest {
         return frame(motion, column == 1 ? 0 : column == 2 ? 32 : 104, shot);
     }
 
-    private static BufferedImage render(double angle, int column, Color background) {
+    private static BufferedImage render(double angle, ThreatArcs.Plan plan, Color background, double radius) {
         double x = Math.cos(angle), y = Math.sin(angle);
-        var plan = sample(new Vec3d(x, 0, y), column);
         var image = new BufferedImage(WIDTH * AA, HEIGHT * AA, BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();
         g.setColor(background);
         g.fillRect(0, 0, image.getWidth(), image.getHeight());
         g.translate(image.getWidth() / 2, image.getHeight() / 2);
         g.scale(SCALE * AA, SCALE * AA);
-        g.translate(-SIDE * 0.255 * x, -SIDE * 0.255 * y);
+        g.translate(-SIDE * radius * x, -SIDE * radius * y);
         ThreatArcs.mesh(plan, SIDE, (a, b, inner, outer, from, to) -> {
             double mid = (a + b) / 2;
             float u = (float) Math.cos(mid), v = (float) Math.sin(mid);
@@ -103,7 +103,9 @@ class ThreatArcFramesTest {
             g.setColor(new Color(dark ? 0xE5EBF3 : 0x273341));
             label(g, row < 2 ? "正前" : "右后", 20, margin / 2, y + HEIGHT / 2 + 6);
             for (int col = 0; col < labels.length; col++) {
-                var tile = render(row < 2 ? -Math.PI / 2 : Math.PI / 4, col, background);
+                double angle = row < 2 ? -Math.PI / 2 : Math.PI / 4;
+                var plan = sample(new Vec3d(Math.cos(angle), 0, Math.sin(angle)), col);
+                var tile = render(angle, plan, background, 0.255);
                 g.drawImage(tile.getScaledInstance(WIDTH, HEIGHT, java.awt.Image.SCALE_AREA_AVERAGING),
                         margin + col * WIDTH, y, null);
             }
@@ -116,5 +118,45 @@ class ThreatArcFramesTest {
             int center = margin + col * WIDTH + WIDTH / 2;
             assertNotEquals(sheet.getRGB(1, header), sheet.getRGB(center, header + HEIGHT / 2 + 48));
         }
+    }
+    @Test
+    void exportChargeDirectionAndConfirmedRelease() throws IOException {
+        String[] labels = {"0%", "25%", "50%", "75%", "100% 就绪", "确认出手", "32 ms 峰值"};
+        int margin = 212, header = 72, rowHeight = 114;
+        var sheet = new BufferedImage(margin + labels.length * WIDTH, header + 4 * rowHeight, BufferedImage.TYPE_INT_RGB);
+        var g = sheet.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(new Color(0xFAFBFC));
+        g.fillRect(0, 0, sheet.getWidth(), header);
+        g.setColor(new Color(0x1C2636));
+        for (int col = 0; col < labels.length; col++) {
+            label(g, labels[col], 22, margin + WIDTH * col + WIDTH / 2, 45);
+        }
+        for (int row = 0; row < 4; row++) {
+            boolean front = row < 2;
+            var basis = row % 2 == 0 ? Basis.OBSERVED : Basis.INTERVAL;
+            var direction = front ? FRONT : FRONT.negate();
+            var motion = new ThreatMotion();
+            int y = header + row * rowHeight;
+            var background = new Color(front ? 0x162131 : 0xE1E6EB);
+            g.setColor(background);
+            g.fillRect(0, y, sheet.getWidth(), rowHeight);
+            g.setColor(new Color(front ? 0xE5EBF3 : 0x273341));
+            label(g, (front ? "正前" : "正后") + (row % 2 == 0 ? " · 顺时针" : " · 逆时针"), 20,
+                    margin / 2, y + rowHeight / 2 + 6);
+            for (int col = 0; col < labels.length; col++) {
+                var burst = new Burst(SHOT.volley(), SHOOTER, 5, 20, direction);
+                var plan = col <= 4 ? frame(motion, col, List.of(preparation(direction, basis, col / 4f)))
+                        : frame(motion, col == 5 ? 5 : 37, shot(7, burst, Phase.DIRECT, 20, direction));
+                var tile = render(front ? -Math.PI / 2 : Math.PI / 2, plan, background, 0.23);
+                var crop = tile.getSubimage(0, (HEIGHT - rowHeight) * AA / 2, WIDTH * AA, rowHeight * AA);
+                g.drawImage(crop.getScaledInstance(WIDTH, rowHeight, java.awt.Image.SCALE_AREA_AVERAGING),
+                        margin + col * WIDTH, y, null);
+            }
+        }
+        g.dispose();
+        var output = Path.of("build", "reports", "threat-charge.png");
+        Files.createDirectories(output.getParent());
+        assertTrue(ImageIO.write(sheet, "PNG", output.toFile()));
     }
 }

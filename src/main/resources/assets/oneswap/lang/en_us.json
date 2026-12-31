@@ -267,5 +267,5 @@
   "oneswap.gui.incomingAim": "Ranged shot previews",
   "oneswap.gui.incomingAim.tip": "Preview shots after 10 ticks of player aim or 2 ticks of aimed mob preparation. Only threatening mob paths appear. Predicted direct hits turn the entire line red. Previews never trigger automatic defense.",
   "oneswap.gui.threatAwareness": "Threat awareness",
-  "oneswap.gui.threatAwareness.tip": "Yellow means aim. The arc turns red on release. Red warns of a direct hit, amber of splash, orange of a predicted miss or interception, and dim red of an uncertain path. The band advances over the last 16 ticks and reaches the outer arc with 5 ticks left. After 0.5 s of bow aim, an exclamation mark appears in the box. The box stays visible through walls for 10 s after aim ends. Mob boxes show charge or an exclamation mark."
+  "oneswap.gui.threatAwareness.tip": "Yellow means aim. Mob boxes and inner arcs share charge progress. Clockwise tracks observed actions, including creeper fuses. Counterclockwise estimates the next shot from the last one. Full charge stays red-orange until confirmed release turns the arc red. Red warns of a direct hit, amber of splash, orange of a miss and dim red of uncertainty. The band starts at 16 ticks and fills at 5. Player bow aim shows an exclamation mark after 0.5 s. The box stays visible through walls for 10 s after aim ends."
 }

@@ -148,9 +148,9 @@ final class TargetFrames {
     }
 
     static int fillColor(float amount) {
-        if (amount >= 1) return 0xFFFFD65A;
+        if (amount >= 1) return 0xFF000000 | AimStyle.PREPARING;
         float t = Math.clamp((amount - 0.8f) * 5, 0, 1);
-        return ColorHelper.lerp(t * t * (3 - 2 * t), 0x59FFFFFF, 0xCCFFD65A);
+        return ColorHelper.lerp(t * t * (3 - 2 * t), 0x59FFFFFF, 0xCC000000 | AimStyle.PREPARING);
     }
 
     private static void interior(DrawContext draw, CombatScene.Style style, float size, float progress) {

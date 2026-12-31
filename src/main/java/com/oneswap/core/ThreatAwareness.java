@@ -8,6 +8,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.mob.CreeperEntity;
 import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -31,6 +32,8 @@ public final class ThreatAwareness {
     private static final int HOLD = 6;
     private static final int FADE = 8;
     private final Map<UUID, Cue> sources = new HashMap<>();
+    private final Map<UUID, CreeperFuse> fuses = new HashMap<>();
+    private final Map<UUID, Impact> impacts = new HashMap<>();
     private final Map<UUID, Flight> flights = new HashMap<>();
     private int since = Integer.MAX_VALUE;
     private final Map<Integer, Flight> departed = new HashMap<>();
@@ -39,6 +42,13 @@ public final class ThreatAwareness {
         DIRECT, BLAST, MISS, UNKNOWN, RESOLVED;
 
         public boolean danger() { return this == DIRECT || this == BLAST; }
+    }
+
+    /** 光束和爆炸已经发生，来源可以在同一刻卸载。 */
+    public record Impact(UUID uuid, int id, Vec3d origin, int tick) {
+        public float strength(double now) {
+            return attackFade(now - tick);
+        }
     }
 
     public record Burst(UUID volley, UUID shooter, int shooterId, int tick, Vec3d anchor) {}
@@ -54,18 +64,28 @@ public final class ThreatAwareness {
         }
     }
 
-    public record Charge(int round, float from, float to) {
-        public static final Charge UNKNOWN = new Charge(0, -1, -1);
+    public enum Basis { OBSERVED, INTERVAL, UNKNOWN }
+
+    public record Charge(int round, Basis basis, float from, float to) {
+        public static final Charge UNKNOWN = new Charge(0, Basis.UNKNOWN, 0, 0);
 
         static Charge at(int round, float fraction) {
+            return sample(round, Basis.OBSERVED, fraction);
+        }
+
+        static Charge interval(int round, float fraction) {
+            return sample(round, Basis.INTERVAL, fraction);
+        }
+
+        private static Charge sample(int round, Basis basis, float fraction) {
             if (!Float.isFinite(fraction)) return UNKNOWN;
             float value = Math.clamp(fraction, 0, 1);
-            return new Charge(round, value, value);
+            return new Charge(round, basis, value, value);
         }
 
         Charge after(Charge prior) {
-            return prior != null && prior.round == round && prior.to >= 0 && prior.to <= to
-                    ? new Charge(round, prior.to, to) : this;
+            return prior != null && prior.round == round && prior.basis == basis && prior.to <= to
+                    ? new Charge(round, basis, prior.to, to) : this;
         }
 
         public float amount(float progress) {
@@ -94,10 +114,22 @@ public final class ThreatAwareness {
         return (float) (t * t * (3 - 2 * t));
     }
 
+    private static float attackFade(double elapsed) {
+        return smooth(1 - (elapsed - HOLD) / FADE);
+    }
+
     public record Cue(UUID uuid, int id, Vec3d previous, Vec3d origin, boolean player, int aimed, int attacked,
                       int strike, int released, Charge charge) {
         public Vec3d position(int tick, float progress) {
             return Math.max(aimed, strike) == tick ? previous.lerp(origin, progress) : origin;
+        }
+
+        public Charge preparation(int tick) {
+            return !player && aimed == tick && aimed > released ? charge : null;
+        }
+
+        Cue consume(int tick) {
+            return new Cue(uuid, id, previous, origin, player, aimed, attacked, strike, tick, charge);
         }
 
         State state(int tick) {
@@ -106,11 +138,12 @@ public final class ThreatAwareness {
                 return left > 0 ? new State(false, left, null) : State.NONE;
             }
             boolean red = tick - attacked < MOB_ATTACK_TICKS;
-            if (aimed == tick) return new State(red, 0, charge);
+            var active = preparation(tick);
+            if (active != null) return new State(red, 0, active);
             return red ? State.RED : State.NONE;
         }
 
-        public float attackStrength(double tick) { return smooth(1 - (tick - strike - HOLD) / FADE); }
+        public float attackStrength(double tick) { return attackFade(tick - strike); }
         public float aimStrength(double tick) {
             return aimed <= released ? 0 : smooth(1 - (tick - aimed - 1) / FADE);
         }
@@ -127,6 +160,8 @@ public final class ThreatAwareness {
 
     public static void reset() {
         INSTANCE.sources.clear();
+        INSTANCE.impacts.clear();
+        INSTANCE.fuses.clear();
         INSTANCE.flights.clear();
         INSTANCE.departed.clear();
         INSTANCE.since = Integer.MAX_VALUE;
@@ -143,6 +178,7 @@ public final class ThreatAwareness {
         if (!(entity instanceof LivingEntity)) return;
         var id = entity.getUuid();
         INSTANCE.sources.remove(id);
+        INSTANCE.fuses.remove(id);
         ShotHistory.INSTANCE.forget(id);
         AttackSignals.forget(id);
     }
@@ -154,6 +190,11 @@ public final class ThreatAwareness {
         }
         int tick = mc.player.age;
         INSTANCE.since = Math.min(INSTANCE.since, tick);
+        INSTANCE.fuses.clear();
+        INSTANCE.impacts.values().removeIf(impact -> {
+            var e = mc.world.getEntityById(impact.id);
+            return impact.strength(tick) == 0 || e != null && !impact.uuid.equals(e.getUuid());
+        });
         INSTANCE.departed.values().removeIf(f -> tick - f.sampled > 2);
         INSTANCE.flights.values().removeIf(f -> f.phase == Phase.RESOLVED
                 ? tick - f.sampled > 4 && !f.matches(mc.world.getEntityById(f.id))
@@ -169,6 +210,8 @@ public final class ThreatAwareness {
 
     /** 空准备值表示实际攻击，保留同一射手独立的最后瞄准时间。 */
     void signal(UUID uuid, int id, Vec3d point, boolean player, Charge preparation, int tick) {
+        var impact = impacts.get(uuid);
+        if (preparation != null && impact != null && impact.id == id && tick - impact.tick <= 2) return;
         var prior = sources.get(uuid);
         if (prior != null && (prior.id != id || prior.player != player)) prior = null;
         int aimed = prior == null ? NEVER : prior.aimed;
@@ -209,6 +252,33 @@ public final class ThreatAwareness {
         }
     }
 
+    static void explosion(MinecraftClient mc, Vec3d center, float power) {
+        var match = CreeperFuse.match(INSTANCE.fuses.values(), center, power, mc.player.getEntityPos());
+        if (match == null) return;
+        if (mc.world.getEntityById(match.id()) instanceof CreeperEntity creeper
+                && match.uuid().equals(creeper.getUuid()) && !mc.player.isTeammate(creeper)
+                && CreeperFuse.priming(creeper.getFuseSpeed(), creeper.isIgnited())) {
+            INSTANCE.discharge(match.uuid(), match.id(), center, mc.player.age);
+        }
+    }
+
+    boolean recentAim(UUID uuid, int id, int tick) {
+        var cue = sources.get(uuid);
+        return cue != null && cue.id == id && cue.charge != null && tick - cue.aimed <= 2;
+    }
+
+    void discharge(UUID uuid, int id, Vec3d origin, int tick) {
+        var last = impacts.get(uuid);
+        if (last != null && last.id == id && tick - last.tick <= 2) return;
+        var cue = sources.get(uuid);
+        if (cue != null && cue.id == id) sources.put(uuid, cue.consume(tick));
+        impacts.put(uuid, new Impact(uuid, id, origin, tick));
+    }
+
+    List<Impact> impacts(int tick) {
+        return impacts.isEmpty() ? List.of() : impacts.values().stream().filter(i -> i.strength(tick) > 0).toList();
+    }
+
     private Burst fire(ShotHistory.Release release) {
         var key = release.owner();
         var cue = sources.get(key.uuid());
@@ -216,8 +286,7 @@ public final class ThreatAwareness {
         if (release.matched() && cue != null && cue.id == key.id()
                 && cue.aimed <= release.tick() && cue.aimed >= release.tick() - 2) {
             anchor = cue.origin;
-            sources.put(cue.uuid, new Cue(cue.uuid, cue.id, cue.previous, cue.origin, cue.player,
-                    cue.aimed, cue.attacked, cue.strike, release.tick(), cue.charge));
+            sources.put(cue.uuid, cue.consume(release.tick()));
         }
         return new Burst(release.volley(), key.uuid(), key.id(), release.tick(), anchor);
     }
@@ -310,7 +379,13 @@ public final class ThreatAwareness {
     }
 
     static void watchMob(MinecraftClient mc, MobEntity mob) {
-        if (mob instanceof GuardianEntity guardian) {
+        if (mob instanceof CreeperEntity creeper) {
+            var fuse = CreeperFuse.observe(mc, creeper);
+            if (fuse != null) {
+                INSTANCE.fuses.put(fuse.uuid(), fuse);
+                aim(mc, creeper, fuse.charge());
+            }
+        } else if (mob instanceof GuardianEntity guardian) {
             if (guardian.hasBeamTarget() && guardian.getBeamTarget() == mc.player
                     && TargetScan.eligible(mc, mob) && !mc.player.isTeammate(mob)) {
                 aim(mc, mob, Charge.at(0, guardian.getBeamProgress(0)));

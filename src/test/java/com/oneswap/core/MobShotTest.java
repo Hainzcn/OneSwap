@@ -7,6 +7,7 @@ import com.oneswap.core.ProjectileForecast.Prediction;
 import com.oneswap.core.ProjectileForecast.Risk;
 import com.oneswap.core.ProjectileForecast.Source;
 import com.oneswap.core.ProjectileForecast.Terrain;
+import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Charge;
 import com.oneswap.core.RangedShot.Weapon;
 import net.minecraft.util.Hand;
@@ -315,7 +316,10 @@ class MobShotTest {
         for (int t = 0; t <= 60; t++) {
             var charge = observe(history, action, t);
             if (t < 2) assertNull(charge);
-            else assertEquals(t / 60f, charge.to());
+            else {
+                assertEquals(Basis.OBSERVED, charge.basis());
+                assertEquals(t / 60f, charge.to());
+            }
         }
         for (int t = 61; t <= 75; t++) {
             if (t % 6 == 1) {
@@ -325,7 +329,10 @@ class MobShotTest {
             }
             var charge = observe(history, action, t);
             if (t % 6 == 1 || t >= 73) assertNull(charge);
-            else assertEquals((t - 1) % 6 / 6f, charge.to());
+            else {
+                assertEquals(Basis.INTERVAL, charge.basis());
+                assertEquals((t - 1) % 6 / 6f, charge.to());
+            }
         }
         assertNull(observe(history, action, 77));
         assertNull(observe(history, action, 78));
@@ -363,7 +370,11 @@ class MobShotTest {
         }
         history.release(new ShotHistory.Key(SHOOTER, 2, Kind.TRIDENT, false), UUID.randomUUID(), EYE, LOOK, 11);
         assertNull(observe(history, trident, 11));
-        for (int t = 12; t <= 51; t++) assertEquals((t - 11) / 40f, observe(history, trident, t).to());
+        for (int t = 12; t <= 51; t++) {
+            var charge = observe(history, trident, t);
+            assertEquals(Basis.INTERVAL, charge.basis());
+            assertEquals((t - 11) / 40f, charge.to());
+        }
         assertEquals(Charge.UNKNOWN, observe(history, trident, 52));
         var witch = new MobShot.Action(Kind.POTION, null, 0, false);
         assertNull(observe(history, witch, 53));

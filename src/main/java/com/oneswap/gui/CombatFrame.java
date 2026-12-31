@@ -68,7 +68,7 @@ record CombatFrame(CombatScene scene, CombatScene old, float progress, AimProjec
                 return f.matches(entity) || f.phase() == Phase.RESOLVED && entity == null;
             }).toList();
             arcs = threats.sample(scene.session(), scene.tick(), progress, System.nanoTime() / 1_000_000,
-                    view::bearing, mc.player.getLerpedPos(progress), sources, flights);
+                    view::bearing, mc.player.getLerpedPos(progress), sources, flights, scene.impacts());
         } else threats.reset();
         return new CombatFrame(scene, old, progress, world, aim, color, priorTarget,
                 List.copyOf(targets), List.copyOf(projectiles), view, arcs);

@@ -7,6 +7,7 @@ import com.oneswap.core.ThreatAwareness.Charge;
 import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
+import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.math.Vec3d;
@@ -258,5 +259,60 @@ class ThreatAwarenessTest {
         assertTrue(book.snapshot(40).isEmpty());
         assertEquals(State.RED, book.state(A, 1, 138));
         assertEquals(State.NONE, book.state(A, 1, 139));
+    }
+    @Test
+    void frameAndArcShareOneChargeWithoutBlendingAcrossEvidenceOrRounds() {
+        var book = new ThreatAwareness();
+        var samples = List.of(Charge.at(1, 0.25f), Charge.at(1, 0.75f), Charge.interval(1, 0.9f),
+                Charge.interval(2, 0.95f), Charge.interval(2, 1), Charge.interval(2, 1), Charge.UNKNOWN);
+        for (int tick = 0; tick < samples.size(); tick++) {
+            book.signal(A, 1, FRONT, false, samples.get(tick), tick);
+            var cue = book.snapshot(tick).getFirst();
+            var state = book.state(A, 1, tick);
+            var frame = marker(state, false);
+            assertSame(state.preparation(), cue.preparation(tick));
+            if (samples.get(tick).basis() == ThreatAwareness.Basis.UNKNOWN) {
+                assertNull(frame.style().fill());
+                assertEquals(CombatScene.Glyph.ALERT, frame.style().glyph());
+            } else {
+                assertSame(cue.preparation(tick), frame.style().fill());
+                if (tick == 1) assertEquals(0.5f, frame.style().fill().amount(0.5f));
+                if (tick == 2 || tick == 3) assertEquals(samples.get(tick).to(), frame.style().fill().amount(0));
+            }
+            assertTrue(book.impacts(tick).isEmpty());
+            assertTrue(book.flights(tick).isEmpty());
+            assertFalse(state.red());
+        }
+    }
+
+    @Test
+    void onlyConfirmedDischargeConsumesTheAimAndRepeatedDamageCannotRestartIt() {
+        var book = new ThreatAwareness();
+        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 18);
+        assertTrue(book.recentAim(A, 5, 20));
+        assertFalse(book.recentAim(A, 6, 20));
+        assertFalse(book.recentAim(A, 5, 21));
+        assertTrue(book.impacts(18).isEmpty());
+        assertNull(book.snapshot(19).getFirst().preparation(19));
+        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 20);
+        book.discharge(A, 5, FRONT, 20);
+        book.discharge(A, 5, FRONT.negate(), 21);
+        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 21);
+        assertFalse(book.state(A, 5, 20).aiming());
+        assertTrue(book.snapshot(21).isEmpty());
+        assertTrue(book.flights(21).isEmpty());
+        var impact = book.impacts(21).getFirst();
+        assertEquals(20, impact.tick());
+        assertEquals(FRONT, impact.origin());
+        assertEquals(1, impact.strength(26));
+        assertEquals(0.5, impact.strength(30));
+        assertTrue(book.impacts(34).isEmpty());
+    }
+    @Test
+    void guardianThornsAreNotAConfirmedBeam() {
+        assertTrue(AttackSignals.beamDamage(DamageTypes.INDIRECT_MAGIC));
+        assertTrue(AttackSignals.beamDamage(DamageTypes.MOB_ATTACK));
+        assertFalse(AttackSignals.beamDamage(DamageTypes.THORNS));
+        assertFalse(AttackSignals.beamDamage(DamageTypes.MAGIC));
     }
 }

@@ -27,12 +27,13 @@ class MixinApplyTest {
         Bootstrap.initialize();
         MixinEnvironment.getCurrentEnvironment().audit();
         for (var handler : new String[]{"oneswap$onSwing", "oneswap$onCombatSound", "oneswap$onEntityStatus",
-                "oneswap$captureEntityDamage"}) {
+                "oneswap$onExplosion", "oneswap$captureEntityDamage"}) {
             assertTrue(Arrays.stream(ClientPlayNetworkHandler.class.getDeclaredMethods())
                     .anyMatch(m -> m.getName().contains(handler)), handler);
         }
         assertTrue(Arrays.stream(WorldRenderer.class.getDeclaredMethods())
                 .anyMatch(m -> m.getName().contains("oneswap$extractMarkers")));
+        assertTrue(com.oneswap.mixin.CreeperAccessor.class.isAssignableFrom(net.minecraft.entity.mob.CreeperEntity.class));
         assertTrue(com.oneswap.mixin.ProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.ProjectileEntity.class));
         assertTrue(com.oneswap.mixin.PersistentProjectileAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.PersistentProjectileEntity.class));
         assertTrue(com.oneswap.mixin.TridentAccessor.class.isAssignableFrom(net.minecraft.entity.projectile.TridentEntity.class));

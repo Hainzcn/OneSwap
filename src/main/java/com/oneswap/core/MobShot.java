@@ -49,13 +49,13 @@ final class MobShot {
             return switch (kind) {
                 case ARROW -> Charge.at(since, loaded ? 1 : Math.max(elapsed, held.ticks()) / (float) duration);
                 case SMALL_FIREBALL -> shots == 0 ? Charge.at(since, elapsed / (float) duration)
-                        : shots < 3 ? Charge.at(lastShot, (tick - lastShot) / 6f) : null;
+                        : shots < 3 ? Charge.interval(lastShot, (tick - lastShot) / 6f) : null;
                 // 张口只同步第 11 至 19 刻。第 20 刻出手时同步撤销张口。
                 case FIREBALL -> Charge.at(since, (11 + Math.min(elapsed, 8)) / (float) duration);
                 case BREEZE -> Charge.at(since, elapsed / (float) duration);
                 // 举戟贯穿整段攻击，不能用物品使用时间推断首次投掷。
                 case TRIDENT -> shots > 0 && tick - lastShot <= duration
-                        ? Charge.at(lastShot, (tick - lastShot) / (float) duration) : Charge.UNKNOWN;
+                        ? Charge.interval(lastShot, (tick - lastShot) / (float) duration) : Charge.UNKNOWN;
                 case POTION -> Charge.UNKNOWN;
                 default -> throw new IllegalArgumentException(kind.name());
             };

@@ -3,7 +3,9 @@ package com.oneswap.gui;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Burst;
+import com.oneswap.core.ThreatAwareness.Impact;
 import com.oneswap.core.ThreatAwareness.Charge;
 import com.oneswap.core.ThreatAwareness.Cue;
 import com.oneswap.core.ThreatAwareness.Flight;
@@ -42,7 +44,7 @@ class ThreatArcsTest {
     }
 
     static Plan frame(ThreatMotion motion, long now, List<Cue> cues, Flight... shots) {
-        return motion.sample(1, 20, 0, now, d -> Math.atan2(d.z, d.x), Vec3d.ZERO, cues, List.of(shots));
+        return motion.sample(1, 20, 0, now, d -> Math.atan2(d.z, d.x), Vec3d.ZERO, cues, List.of(shots), List.of());
     }
 
     @Test
@@ -101,7 +103,7 @@ class ThreatArcsTest {
         for (double time : new double[]{32, 16, 14, 12, 10, 8, 6, 5, 3, 5.1, 10.5, 15.999, 16.5}) {
             for (float partial : new float[]{0, 0.25f, 0.99f}) {
                 var arrow = shot(5, null, Phase.DIRECT, time, FRONT);
-                var plan = motion.sample(1, 20, partial, 8020, d -> 0, Vec3d.ZERO, List.of(), List.of(arrow));
+                var plan = motion.sample(1, 20, partial, 8020, d -> 0, Vec3d.ZERO, List.of(), List.of(arrow), List.of());
                 var arc = plan.inner().getFirst();
                 assertEquals(0, arc.kick());
                 double p = Math.clamp((16 - (time - partial)) / 11, 0, 1);
@@ -229,7 +231,7 @@ class ThreatArcsTest {
         assertEquals(-Math.PI / 4, frame(motion, 1078, arrow).inner().getFirst().angle(), 1e-7);
         assertEquals(0, frame(motion, 1114, arrow).inner().getFirst().angle(), 1e-7);
         assertEquals(0, frame(new ThreatMotion(), 10, shot(1, SHOT, Phase.DIRECT, 4, right)).inner().getFirst().angle());
-        assertEquals(Plan.EMPTY, motion.sample(2, 0, 0, 2000, d -> 0, Vec3d.ZERO, List.of(), List.of()));
+        assertEquals(Plan.EMPTY, motion.sample(2, 0, 0, 2000, d -> 0, Vec3d.ZERO, List.of(), List.of(), List.of()));
         motion.reset();
         assertEquals(Plan.EMPTY, frame(motion, 2200));
     }
@@ -312,7 +314,7 @@ class ThreatArcsTest {
             var shot = new Flight(new UUID(70, 1), 1, Kind.FIREBALL, null, FRONT, Phase.BLAST, 40 - t, t);
             double yaw = Math.toRadians(170 + t);
             var frame = motion.sample(5, t, 0.5f, 50L * t, d -> delta(Math.atan2(d.z, d.x) + yaw),
-                    Vec3d.ZERO, List.of(), List.of(shot));
+                    Vec3d.ZERO, List.of(), List.of(shot), List.of());
             var arc = frame.inner().getFirst();
             assertEquals(delta(yaw - Math.PI / 2), arc.angle(), 1e-7);
             assertEquals(0, arc.kick());
@@ -343,5 +345,88 @@ class ThreatArcsTest {
         var second = shot(2, SHOT, Phase.DIRECT, 7, FRONT);
         frame(motion, 700, second);
         assertEquals(0, frame(motion, 732, second).inner().getFirst().kick());
+    }
+    static Cue preparation(Vec3d direction, Basis basis, float fraction) {
+        return new Cue(SHOOTER, 5, direction, direction, false, 20, -100, -100, -100,
+                new Charge(1, basis, fraction, fraction));
+    }
+
+    @Test
+    void advancingBoundaryIsExactInBothDirectionsEvenAcrossTheSeam() {
+        for (var basis : List.of(Basis.OBSERVED, Basis.INTERVAL)) {
+            for (var angle : new double[]{-Math.PI / 2, Math.PI / 2, -Math.PI + 0.025, Math.PI - 0.025, 0}) {
+                var point = new Vec3d(Math.cos(angle), 0, Math.sin(angle));
+                for (var q : new float[]{0, 0.004f, 0.25f, 0.419f, 0.5f, 0.999f, 1}) {
+                    var plan = frame(new ThreatMotion(), 0, List.of(preparation(point, basis, q)));
+                    assertEquals(1, plan.inner().size());
+                    assertTrue(plan.waves().isEmpty());
+                    assertEquals(0, plan.inner().getFirst().kick());
+                    double[] lengths = new double[2];
+                    mesh(plan, 480, (a, b, inner, outer, start, end) -> {
+                        assertEquals(start, end);
+                        assertEquals(230, start >>> 24);
+                        double u = delta((a + b) / 2 - angle) / SPAN + 0.5;
+                        boolean filled = (basis == Basis.OBSERVED ? u : 1 - u) < q;
+                        assertEquals(filled ? 0xFF7043 : YELLOW, start & 0xffffff);
+                        lengths[filled ? 1 : 0] += b - a;
+                    });
+                    assertEquals(SPAN, lengths[0] + lengths[1], 1e-10);
+                    assertEquals(q * SPAN, lengths[1], 1e-10);
+                }
+            }
+        }
+    }
+
+    @Test
+    void chargeInterpolatesWithTheFrameAndDropsImmediatelyOnCancellation() {
+        var motion = new ThreatMotion();
+        var charge = new Charge(5, Basis.INTERVAL, 0.25f, 0.75f);
+        var cue = new Cue(SHOOTER, 5, FRONT, FRONT, false, 20, -100, -100, -100, charge);
+        for (float partial : new float[]{0, 0.3f, 0.5f, 1}) {
+            var plan = motion.sample(1, 20, partial, 10, d -> 0, Vec3d.ZERO, List.of(cue), List.of(), List.of());
+            var sweep = plan.inner().getFirst().sweep();
+            assertTrue(sweep.reverse());
+            assertEquals(charge.amount(partial), sweep.fraction());
+        }
+        var canceled = motion.sample(1, 21, 0, 50, d -> 0, Vec3d.ZERO, List.of(cue), List.of(), List.of());
+        assertNull(canceled.inner().getFirst().sweep());
+        assertEquals(YELLOW, canceled.inner().getFirst().color() & 0xffffff);
+        assertEquals(0, canceled.inner().getFirst().kick());
+        assertNull(frame(motion, 75, List.of(aim(20, FRONT))).inner().getFirst().sweep());
+        assertNull(frame(motion, 100, List.of(preparation(FRONT, Basis.UNKNOWN, 0))).inner().getFirst().sweep());
+    }
+
+    @Test
+    void aConfirmedExplosionOrBeamPopsOnlyOnceWithoutAProjectile() {
+        var motion = new ThreatMotion();
+        var ready = List.of(preparation(FRONT, Basis.OBSERVED, 1));
+        var first = frame(motion, 0, ready).inner().getFirst();
+        assertEquals(0xE6FF7043, first.tint(first.angle()));
+        var impact = new Impact(SHOOTER, 5, FRONT, 20);
+        for (long t : new long[]{0, 16, 32, 68, 104, 150, 240}) {
+            var plan = motion.sample(1, 20 + (int) t / 50, 0, t, d -> Math.atan2(d.z, d.x), Vec3d.ZERO,
+                    List.of(), List.of(), List.of(impact));
+            var arc = plan.inner().getFirst();
+            assertEquals(1, plan.inner().size());
+            assertTrue(plan.waves().isEmpty());
+            assertNull(arc.sweep());
+            assertEquals(RED, arc.color() & 0xffffff);
+            if (t <= 32) assertEquals(255, arc.color() >>> 24);
+            if (t == 32) assertEquals(1, arc.kick());
+            if (t >= 104) assertEquals(0, arc.kick());
+        }
+    }
+
+    @Test
+    void nextPreparationPreservesTheOutgoingFireballsCountdown() {
+        var motion = new ThreatMotion();
+        var old = shot(1, null, Phase.BLAST, 8, FRONT);
+        var next = List.of(preparation(FRONT, Basis.INTERVAL, 0.5f));
+        var plan = frame(motion, 100, next, old);
+        assertTrue(plan.inner().getFirst().sweep().reverse());
+        assertEquals(0.5, plan.inner().getFirst().sweep().fraction());
+        assertEquals(old.uuid(), plan.waves().getFirst().id());
+        assertEquals(8.0 / 11, plan.waves().getFirst().wave().progress());
+        assertEquals(AMBER, plan.waves().getFirst().wave().rgb());
     }
 }

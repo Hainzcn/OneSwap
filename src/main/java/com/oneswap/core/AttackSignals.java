@@ -4,6 +4,10 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityStatuses;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageType;
+import net.minecraft.entity.damage.DamageTypes;
+import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.GuardianEntity;
 import net.minecraft.entity.mob.HoglinEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.RavagerEntity;
@@ -13,7 +17,10 @@ import net.minecraft.entity.passive.IronGolemEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
@@ -70,11 +77,24 @@ public final class AttackSignals {
                 && ThreatAwareness.INSTANCE.contact(shot.getId(), shot.getUuid(), mc.player.age);
         boolean missing = direct == null && source != null && packet.sourceDirectId() >= 0
                 && ThreatAwareness.INSTANCE.recentlyRemoved(packet.sourceDirectId(), source, mc.player.age);
-        if (projectile || missing) {
-            ThreatAwareness.ranged(mc, source);
-        } else if (source instanceof LivingEntity) {
-            ThreatAwareness.attack(mc, source);
+        if (!(source instanceof LivingEntity) || !Targeting.opponent(mc.player, source)) return;
+        boolean blast = source instanceof CreeperEntity && packet.sourceType().isIn(DamageTypeTags.IS_EXPLOSION);
+        boolean beam = source instanceof GuardianEntity && packet.sourceType().getKey().filter(AttackSignals::beamDamage).isPresent()
+                && ThreatAwareness.INSTANCE.recentAim(source.getUuid(), source.getId(), mc.player.age);
+        if (blast || beam) {
+            ThreatAwareness.INSTANCE.discharge(source.getUuid(), source.getId(), source.getEntityPos(), mc.player.age);
         }
+        if (projectile || missing || blast || beam) ThreatAwareness.ranged(mc, source);
+        else ThreatAwareness.attack(mc, source);
+    }
+
+    // 守卫者光束依次造成间接魔法伤害与普通生物攻击伤害，尖刺反伤也可来自同一个体。
+    static boolean beamDamage(RegistryKey<DamageType> type) {
+        return DamageTypes.INDIRECT_MAGIC.equals(type) || DamageTypes.MOB_ATTACK.equals(type);
+    }
+
+    public static void explosion(MinecraftClient mc, ExplosionS2CPacket packet) {
+        if (ThreatAwareness.active(mc)) ThreatAwareness.explosion(mc, packet.center(), packet.radius());
     }
 
     public static void status(MinecraftClient mc, Entity entity, byte status) {

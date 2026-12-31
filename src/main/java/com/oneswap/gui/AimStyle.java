@@ -9,6 +9,8 @@ import java.util.UUID;
 
 /** 主次身份决定不透明度，命中把握只改变色相。按实体匹配前后帧，换主目标时保留各自的颜色。 */
 final class AimStyle {
+    static final int PREPARING = 0xFF7043;
+
     private AimStyle() {}
 
     static int color(AimGuide.Snapshot prompt, CombatScene old, float progress) {

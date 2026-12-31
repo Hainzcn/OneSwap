@@ -1,6 +1,8 @@
 package com.oneswap.gui;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.oneswap.core.ThreatAwareness.Basis;
+import com.oneswap.core.ThreatAwareness.Charge;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
@@ -30,9 +32,30 @@ final class ThreatArcs {
 
     record Wave(int rgb, double progress, double fill, double outer, boolean edge) {}
 
-    record Arc(UUID id, double angle, Priority priority, double time, boolean direct, int color, double kick, Wave wave) {
+    // GUI 的 Y 轴向下，角度递增即屏幕顺时针。分界点始终以弧心为参照。
+    record Sweep(double fraction, boolean reverse) {
+        static Sweep of(Charge charge, float partial) {
+            if (charge == null || charge.basis() == Basis.UNKNOWN) return null;
+            return new Sweep(charge.amount(partial), charge.basis() == Basis.INTERVAL);
+        }
+
+        double boundary() {
+            return (reverse ? 0.5 - fraction : fraction - 0.5) * SPAN;
+        }
+
+        boolean filled(double offset) {
+            return reverse ? offset > boundary() : offset < boundary();
+        }
+    }
+
+    record Arc(UUID id, double angle, Priority priority, double time, boolean direct, int color, double kick,
+               Wave wave, Sweep sweep) {
         boolean danger() { return Double.isFinite(time); }
         double span() { return SPAN * (1 + kick * 0.15); }
+
+        int tint(double mid) {
+            return sweep != null && sweep.filled(delta(mid - angle)) ? (color & 0xff000000) | AimStyle.PREPARING : color;
+        }
     }
 
     record Plan(List<Arc> inner, List<Arc> waves, Set<UUID> covered) {
@@ -129,7 +152,12 @@ final class ThreatArcs {
         double radius = side * 0.23, outer = side * 0.28;
         double width = Math.clamp(side / 140.0, 2, 3);
         var cuts = new TreeSet<Double>();
-        for (var arc : plan.inner) cuts(cuts, arc.angle, arc.span());
+        for (var arc : plan.inner) {
+            cuts(cuts, arc.angle, arc.span());
+            if (arc.sweep != null && arc.sweep.fraction > 0 && arc.sweep.fraction < 1) {
+                cuts.add(delta(arc.angle + arc.sweep.boundary()));
+            }
+        }
         for (var arc : plan.waves) cuts(cuts, arc.angle, SPAN);
         if (cuts.isEmpty()) return;
         double a = cuts.last() - 2 * Math.PI;
@@ -137,7 +165,10 @@ final class ThreatArcs {
             double mid = (a + b) * 0.5;
             var inner = covering(plan.inner, mid, true);
             double half = width * (inner == null ? 1 : 1 + 0.5 * inner.kick) / 2;
-            if (inner != null) strip.draw(a, b, radius - half, radius + half, inner.color, inner.color);
+            if (inner != null) {
+                int tint = inner.tint(mid);
+                strip.draw(a, b, radius - half, radius + half, tint, tint);
+            }
             var radial = covering(plan.waves, mid, false);
             if (radial != null) {
                 var wave = radial.wave;

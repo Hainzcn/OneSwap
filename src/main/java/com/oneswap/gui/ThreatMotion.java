@@ -3,6 +3,7 @@ package com.oneswap.gui;
 import com.oneswap.core.ThreatAwareness.Burst;
 import com.oneswap.core.ThreatAwareness.Cue;
 import com.oneswap.core.ThreatAwareness.Flight;
+import com.oneswap.core.ThreatAwareness.Impact;
 import com.oneswap.core.ThreatAwareness.Phase;
 import com.oneswap.gui.ThreatArcs.Arc;
 import com.oneswap.gui.ThreatArcs.Plan;
@@ -25,6 +26,15 @@ import static com.oneswap.gui.ThreatArcs.*;
 final class ThreatMotion {
     private record Aim(int id, Vec3d direction) {}
     private record Kick(UUID leader, int tick, long start, Vec3d anchor, double initial) {
+        double opacity(long now, double target) {
+            return 1 - (1 - target) * smooth((now - start - 32) / 72.0);
+        }
+
+        double angle(ToDoubleFunction<Vec3d> bearing, double target, long now) {
+            if (anchor == null || now - start >= 104) return target;
+            return turn(bearing.applyAsDouble(anchor), target, smooth((now - start - 32) / 72.0));
+        }
+
         double amount(long now) {
             long age = now - start;
             if (age < 32) return 1 - (1 - initial) * Math.pow(1 - age / 32.0, 3);
@@ -89,7 +99,11 @@ final class ThreatMotion {
         return delta(start + delta(end - start) * t);
     }
 
-    private Kick kick(Burst burst, UUID leader, long now, Vec3d observer) {
+    private Kick kick(Burst burst, UUID leader, int tick, long now, Vec3d observer) {
+        if (burst == null || tick < burst.tick()) return null;
+        var prior = volleys.get(burst.volley());
+        if (prior != null && prior.tick == burst.tick()) return prior.leader.equals(leader) ? prior : null;
+        if (tick - burst.tick() > 2) return null;
         var aim = aims.get(burst.shooter());
         var anchor = burst.anchor() == null ? null : aim != null && aim.id == burst.shooterId()
                 ? aim.direction : burst.anchor().subtract(observer);
@@ -99,7 +113,9 @@ final class ThreatMotion {
                 initial = Math.max(initial, previous.kick.amount(now));
             }
         }
-        return new Kick(leader, burst.tick(), now, anchor, initial);
+        var next = new Kick(leader, burst.tick(), now, anchor, initial);
+        volleys.put(burst.volley(), next);
+        return next;
     }
 
     private static final class Track {
@@ -171,38 +187,36 @@ final class ThreatMotion {
             double angle = bearing.applyAsDouble(direction);
             if (remaining > 5 && phase != Phase.RESOLVED && !(phase == Phase.MISS && residue != null && age < 80)) {
                 angle = turn(bearing.applyAsDouble(before), angle, partial);
-                if (elapsed < 104 && kick.anchor != null) {
-                    angle = turn(bearing.applyAsDouble(kick.anchor), angle, smooth((elapsed - 32) / 72.0));
-                }
+                if (kick != null) angle = kick.angle(bearing, angle, now);
             }
             if (phase.danger()) {
                 double offset = delta(angle - bearing.applyAsDouble(direction));
                 settled = direction.rotateY((float) -offset);
             }
             double opacity = phase == Phase.UNKNOWN ? 0.55 : 0.9;
-            if (elapsed < 104) opacity = 1 - (1 - opacity) * smooth((elapsed - 32) / 72.0);
+            if (elapsed < 104) opacity = kick.opacity(now, opacity);
             if (!phase.danger()) opacity *= 1 - smooth((age - 120) / 140.0);
             if (phase == Phase.RESOLVED) opacity = 0;
             if (opacity <= 0 && wave == null) return null;
             Priority rank = !phase.danger() ? Priority.FEEDBACK : p == 0 ? Priority.SOLE_DANGER
                     : elapsed < 104 ? Priority.RELEASE : Priority.FLIGHT;
             return new Arc(shot.uuid(), angle, rank, phase.danger() ? remaining : Double.POSITIVE_INFINITY,
-                    phase == Phase.DIRECT, color(current(now), opacity), amount, wave);
+                    phase == Phase.DIRECT, color(current(now), opacity), amount, wave, null);
         }
     }
 
     Plan sample(long world, int tick, float partial, long millis, ToDoubleFunction<Vec3d> bearing,
-                Vec3d observer, List<Cue> sources, List<Flight> flights) {
+                Vec3d observer, List<Cue> sources, List<Flight> flights, List<Impact> impacts) {
         if (session != world) {
             reset();
             session = world;
         }
         long now = resume(millis);
-        volleys.values().removeIf(k -> tick - k.tick > 2);
-        if (sources.isEmpty() && flights.isEmpty() && tracks.isEmpty() && aims.isEmpty()) {
+        volleys.values().removeIf(k -> tick - k.tick > 2 && now - k.start >= 104);
+        if (sources.isEmpty() && flights.isEmpty() && impacts.isEmpty() && tracks.isEmpty() && aims.isEmpty()) {
             return last = Plan.EMPTY;
         }
-        var choices = new ArrayList<Arc>(sources.size() + flights.size());
+        var choices = new ArrayList<Arc>(sources.size() + flights.size() + impacts.size());
         var live = new HashSet<UUID>();
         for (var flight : flights) {
             var track = tracks.get(flight.uuid());
@@ -214,17 +228,24 @@ final class ThreatMotion {
         for (var shot : ordered) {
             var track = tracks.get(shot.uuid());
             if (track == null) {
-                var burst = shot.burst();
-                Kick kick = null;
-                if (burst != null && tick >= burst.tick() && tick - burst.tick() <= 2 && shot.phase() != Phase.RESOLVED) {
-                    var round = volleys.computeIfAbsent(burst.volley(), key -> kick(burst, shot.uuid(), now, observer));
-                    if (round.leader.equals(shot.uuid())) kick = round;
-                }
-                track = new Track(shot, kick, now);
+                var reaction = shot.phase() == Phase.RESOLVED ? null : kick(shot.burst(), shot.uuid(), tick, now, observer);
+                track = new Track(shot, reaction, now);
                 tracks.put(shot.uuid(), track);
             }
             var arc = track.sample(shot, bearing, partial, now);
             if (arc != null) choices.add(arc);
+        }
+        for (var impact : impacts) {
+            var direction = impact.origin().subtract(observer);
+            var source = new Burst(impact.uuid(), impact.uuid(), impact.id(), impact.tick(), impact.origin());
+            var reaction = kick(source, impact.uuid(), tick, now, observer);
+            double strength = impact.strength(tick + (double) partial);
+            double opacity = reaction == null ? 0.9 : reaction.opacity(now, 0.9);
+            double amount = reaction == null ? 0 : reaction.amount(now);
+            double angle = bearing.applyAsDouble(direction);
+            if (reaction != null) angle = reaction.angle(bearing, angle, now);
+            choices.add(new Arc(impact.uuid(), angle, strength == 1 ? Priority.RELEASE : Priority.FADE,
+                    Double.POSITIVE_INFINITY, false, color(RED, strength * opacity), amount, null, null));
         }
         aims.clear();
         for (var cue : sources) {
@@ -233,10 +254,12 @@ final class ThreatMotion {
             double yellow = cue.aimStrength(tick + (double) partial);
             if (red == 0 && yellow == 0) continue;
             if (yellow > 0) aims.put(cue.uuid(), new Aim(cue.id(), direction));
-            boolean attack = red == 1 || red > 0 && yellow == 0;
-            Priority rank = red == 1 ? Priority.RELEASE : cue.aimed() == tick ? Priority.AIM : Priority.FADE;
+            var sweep = Sweep.of(cue.preparation(tick), partial);
+            boolean attack = sweep == null && (red == 1 || red > 0 && yellow == 0);
+            Priority rank = attack && red == 1 ? Priority.RELEASE : cue.aimed() == tick ? Priority.AIM : Priority.FADE;
             choices.add(new Arc(cue.uuid(), bearing.applyAsDouble(direction), rank, Double.POSITIVE_INFINITY,
-                    false, color(attack ? RED : YELLOW, 0.9 * (attack ? red : yellow)), 0, null));
+                    false, color(attack ? RED : YELLOW, 0.9 * (attack ? red : yellow)), 0, null,
+                    sweep));
         }
         last = prioritize(choices, last);
         for (var track : tracks.values()) track.visible = null;
