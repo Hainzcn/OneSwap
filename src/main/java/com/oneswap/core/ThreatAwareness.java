@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** 方向提示与短期标记只消费客户端证据，不向伤害账本、围攻或副手写入状态。 */
 public final class ThreatAwareness {
@@ -45,7 +46,7 @@ public final class ThreatAwareness {
     }
 
     /** 光束和爆炸已经发生，来源可以在同一刻卸载。 */
-    public record Impact(UUID uuid, int id, Vec3d origin, int tick) {
+    public record Impact(ThreatSource source, Vec3d origin, int tick) {
         public float strength(double now) {
             return attackFade(now - tick);
         }
@@ -53,14 +54,14 @@ public final class ThreatAwareness {
 
     public record Burst(UUID volley, UUID shooter, int shooterId, int tick, Vec3d anchor) {}
 
-    public record Flight(UUID uuid, int id, Kind kind, Burst burst, Vec3d direction,
+    public record Flight(UUID uuid, int id, Kind kind, Burst burst, ThreatSource source, Vec3d direction,
                          Phase phase, double time, int sampled) {
         public boolean matches(Entity e) {
             return e instanceof ProjectileEntity && !e.isRemoved() && id == e.getId() && uuid.equals(e.getUuid());
         }
 
         Flight resolved(int tick) {
-            return phase == Phase.RESOLVED ? this : new Flight(uuid, id, kind, burst, direction, Phase.RESOLVED, 0, tick);
+            return phase == Phase.RESOLVED ? this : new Flight(uuid, id, kind, burst, source, direction, Phase.RESOLVED, 0, tick);
         }
     }
 
@@ -118,22 +119,22 @@ public final class ThreatAwareness {
         return smooth(1 - (elapsed - HOLD) / FADE);
     }
 
-    public record Cue(UUID uuid, int id, Vec3d previous, Vec3d origin, boolean player, int aimed, int attacked,
+    public record Cue(ThreatSource source, Vec3d previous, Vec3d origin, int aimed, int attacked,
                       int strike, int released, Charge charge) {
         public Vec3d position(int tick, float progress) {
             return Math.max(aimed, strike) == tick ? previous.lerp(origin, progress) : origin;
         }
 
         public Charge preparation(int tick) {
-            return !player && aimed == tick && aimed > released ? charge : null;
+            return !source.player() && aimed == tick && aimed > released ? charge : null;
         }
 
         Cue consume(int tick) {
-            return new Cue(uuid, id, previous, origin, player, aimed, attacked, strike, tick, charge);
+            return new Cue(source, previous, origin, aimed, attacked, strike, tick, charge);
         }
 
         State state(int tick) {
-            if (player) {
+            if (source.player()) {
                 int left = BOW_TICKS - (tick - aimed);
                 return left > 0 ? new State(false, left, null) : State.NONE;
             }
@@ -149,7 +150,7 @@ public final class ThreatAwareness {
         }
 
         boolean expired(int tick) {
-            return player ? tick - aimed >= BOW_TICKS && attackStrength(tick) == 0
+            return source.player() ? tick - aimed >= BOW_TICKS && attackStrength(tick) == 0
                     : tick - attacked >= MOB_ATTACK_TICKS && aimStrength(tick) == 0;
         }
     }
@@ -192,8 +193,8 @@ public final class ThreatAwareness {
         INSTANCE.since = Math.min(INSTANCE.since, tick);
         INSTANCE.fuses.clear();
         INSTANCE.impacts.values().removeIf(impact -> {
-            var e = mc.world.getEntityById(impact.id);
-            return impact.strength(tick) == 0 || e != null && !impact.uuid.equals(e.getUuid());
+            var e = mc.world.getEntityById(impact.source.id());
+            return impact.strength(tick) == 0 || e != null && !impact.source.uuid().equals(e.getUuid());
         });
         INSTANCE.departed.values().removeIf(f -> tick - f.sampled > 2);
         INSTANCE.flights.values().removeIf(f -> f.phase == Phase.RESOLVED
@@ -201,19 +202,20 @@ public final class ThreatAwareness {
                 : tick - f.sampled > 1 || !f.matches(mc.world.getEntityById(f.id)));
         INSTANCE.sources.values().removeIf(c -> {
             if (c.expired(tick)) return true;
-            var e = mc.world.getEntityById(c.id);
-            return e == null || !c.uuid.equals(e.getUuid()) || !Targeting.opponent(mc.player, e)
+            var e = mc.world.getEntityById(c.source.id());
+            return e == null || !c.source.uuid().equals(e.getUuid()) || !Targeting.opponent(mc.player, e)
                     || e.isInvisibleTo(mc.player);
         });
         AttackSignals.resolve(mc);
     }
 
     /** 空准备值表示实际攻击，保留同一射手独立的最后瞄准时间。 */
-    void signal(UUID uuid, int id, Vec3d point, boolean player, Charge preparation, int tick) {
+    void signal(ThreatSource source, Vec3d point, Charge preparation, int tick) {
+        UUID uuid = source.uuid();
         var impact = impacts.get(uuid);
-        if (preparation != null && impact != null && impact.id == id && tick - impact.tick <= 2) return;
+        if (preparation != null && impact != null && impact.source.id() == source.id() && tick - impact.tick <= 2) return;
         var prior = sources.get(uuid);
-        if (prior != null && (prior.id != id || prior.player != player)) prior = null;
+        if (prior != null && (prior.source.id() != source.id() || !prior.source.type().equals(source.type()))) prior = null;
         int aimed = prior == null ? NEVER : prior.aimed;
         int attacked = prior == null ? NEVER : prior.attacked;
         Vec3d from = point;
@@ -226,28 +228,28 @@ public final class ThreatAwareness {
         Charge previous = prior == null ? null : prior.charge;
         Charge charge = attack ? previous : preparation.after(aimed == tick - 1 ? previous : null);
         int released = prior == null ? NEVER : prior.released;
-        sources.put(uuid, new Cue(uuid, id, from, point, player, attack ? aimed : tick, attack ? tick : attacked,
+        sources.put(uuid, new Cue(source, from, point, attack ? aimed : tick, attack ? tick : attacked,
                 attack ? tick : prior == null ? NEVER : prior.strike, released, charge));
     }
 
     static void attack(MinecraftClient mc, Entity source) {
         if (source == null || !Targeting.opponent(mc.player, source)) return;
-        INSTANCE.signal(source.getUuid(), source.getId(), source.getBoundingBox().getCenter(),
-                source instanceof PlayerEntity, null, mc.player.age);
+        INSTANCE.signal(ThreatSource.of(source), source.getBoundingBox().getCenter(), null, mc.player.age);
     }
 
     static void ranged(MinecraftClient mc, Entity source) {
         if (!(source instanceof LivingEntity) || source instanceof PlayerEntity || !Targeting.opponent(mc.player, source)) return;
-        INSTANCE.markAttack(source.getUuid(), source.getId(), source.getBoundingBox().getCenter(), mc.player.age);
+        INSTANCE.markAttack(ThreatSource.of(source), source.getBoundingBox().getCenter(), mc.player.age);
     }
 
     // 飞行中的弹体可以刷新生物红名。射手的新瞄准位置与近战短弧时钟保持独立。
-    void markAttack(UUID uuid, int id, Vec3d point, int tick) {
+    void markAttack(ThreatSource source, Vec3d point, int tick) {
+        var uuid = source.uuid();
         var cue = sources.get(uuid);
-        if (cue == null || cue.id != id) {
-            sources.put(uuid, new Cue(uuid, id, point, point, false, NEVER, tick, NEVER, NEVER, null));
+        if (cue == null || cue.source.id() != source.id()) {
+            sources.put(uuid, new Cue(source, point, point, NEVER, tick, NEVER, NEVER, null));
         } else if (tick != cue.attacked) {
-            sources.put(uuid, new Cue(uuid, id, cue.previous, cue.origin, false, cue.aimed, tick,
+            sources.put(uuid, new Cue(cue.source, cue.previous, cue.origin, cue.aimed, tick,
                     cue.strike, cue.released, cue.charge));
         }
     }
@@ -258,21 +260,22 @@ public final class ThreatAwareness {
         if (mc.world.getEntityById(match.id()) instanceof CreeperEntity creeper
                 && match.uuid().equals(creeper.getUuid()) && !mc.player.isTeammate(creeper)
                 && CreeperFuse.priming(creeper.getFuseSpeed(), creeper.isIgnited())) {
-            INSTANCE.discharge(match.uuid(), match.id(), center, mc.player.age);
+            INSTANCE.discharge(ThreatSource.of(creeper), center, mc.player.age);
         }
     }
 
     boolean recentAim(UUID uuid, int id, int tick) {
         var cue = sources.get(uuid);
-        return cue != null && cue.id == id && cue.charge != null && tick - cue.aimed <= 2;
+        return cue != null && cue.source.id() == id && cue.charge != null && tick - cue.aimed <= 2;
     }
 
-    void discharge(UUID uuid, int id, Vec3d origin, int tick) {
+    void discharge(ThreatSource source, Vec3d origin, int tick) {
+        var uuid = source.uuid();
         var last = impacts.get(uuid);
-        if (last != null && last.id == id && tick - last.tick <= 2) return;
+        if (last != null && last.source.id() == source.id() && tick - last.tick <= 2) return;
         var cue = sources.get(uuid);
-        if (cue != null && cue.id == id) sources.put(uuid, cue.consume(tick));
-        impacts.put(uuid, new Impact(uuid, id, origin, tick));
+        if (cue != null && cue.source.id() == source.id()) sources.put(uuid, cue.consume(tick));
+        impacts.put(uuid, new Impact(source, origin, tick));
     }
 
     List<Impact> impacts(int tick) {
@@ -283,10 +286,10 @@ public final class ThreatAwareness {
         var key = release.owner();
         var cue = sources.get(key.uuid());
         Vec3d anchor = null;
-        if (release.matched() && cue != null && cue.id == key.id()
+        if (release.matched() && cue != null && cue.source.id() == key.id()
                 && cue.aimed <= release.tick() && cue.aimed >= release.tick() - 2) {
             anchor = cue.origin;
-            sources.put(cue.uuid, cue.consume(release.tick()));
+            sources.put(cue.source.uuid(), cue.consume(release.tick()));
         }
         return new Burst(release.volley(), key.uuid(), key.id(), release.tick(), anchor);
     }
@@ -296,8 +299,13 @@ public final class ThreatAwareness {
         return prior != null && prior.id == id && prior.phase != Phase.RESOLVED;
     }
 
+    static void projectile(MinecraftClient mc, Entity owner, Launch shot, Prediction result) {
+        INSTANCE.observe(shot, result, ShotHistory.INSTANCE.recent(shot.uuid()), mc.player.age,
+                () -> ThreatSource.shooter(mc.player, owner));
+    }
+
     /** 仅对已有关联或威胁证据的实弹保留非危险状态。出手身份固定，风险逐刻替换。 */
-    void observe(Launch shot, Prediction result, ShotHistory.Release release, int tick) {
+    void observe(Launch shot, Prediction result, ShotHistory.Release release, int tick, Supplier<ThreatSource> owner) {
         if (shot.kind() == Kind.PEARL || shot.source() == ProjectileForecast.Source.SELF
                 || shot.source() == ProjectileForecast.Source.TEAM) return;
         var prior = flights.get(shot.uuid());
@@ -314,6 +322,10 @@ public final class ThreatAwareness {
                 || release.tick() > tick || tick - release.tick() > 2)) release = null;
         if (prior == null && (release == null || !release.matched()) && (result == null || !result.threatensSelf())) return;
         Burst burst = prior != null ? prior.burst : release == null ? null : fire(release);
+        var shooter = prior != null && prior.source != null ? prior.source : owner.get();
+        if (shooter != null && burst != null && (shooter.id() != burst.shooterId || !shooter.uuid().equals(burst.shooter))) {
+            shooter = null;
+        }
         var phase = result == null ? Phase.UNKNOWN : switch (result.risk()) {
             case DIRECT -> Phase.DIRECT;
             case BLAST -> Phase.BLAST;
@@ -321,7 +333,7 @@ public final class ThreatAwareness {
         };
         Vec3d direction = result == null ? shot.velocity().normalize().negate() : result.direction();
         if (direction.lengthSquared() < 1e-8 && prior != null) direction = prior.direction;
-        flights.put(shot.uuid(), new Flight(shot.uuid(), shot.id(), shot.kind(), burst, direction,
+        flights.put(shot.uuid(), new Flight(shot.uuid(), shot.id(), shot.kind(), burst, shooter, direction,
                 phase, phase.danger() ? result.time() : Double.POSITIVE_INFINITY, tick));
     }
 
@@ -360,13 +372,12 @@ public final class ThreatAwareness {
     }
 
     static void aim(MinecraftClient mc, LivingEntity source, Charge preparation) {
-        INSTANCE.signal(source.getUuid(), source.getId(), source.getBoundingBox().getCenter(),
-                source instanceof PlayerEntity, preparation, mc.player.age);
+        INSTANCE.signal(ThreatSource.of(source), source.getBoundingBox().getCenter(), preparation, mc.player.age);
     }
 
     State state(UUID uuid, int id, int tick) {
         var cue = sources.get(uuid);
-        return cue == null || cue.id != id ? State.NONE : cue.state(tick);
+        return cue == null || cue.source.id() != id ? State.NONE : cue.state(tick);
     }
 
     List<Cue> snapshot(int tick) {

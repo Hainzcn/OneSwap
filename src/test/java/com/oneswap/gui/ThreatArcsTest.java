@@ -3,6 +3,7 @@ package com.oneswap.gui;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.ThreatSource;
 import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Burst;
 import com.oneswap.core.ThreatAwareness.Impact;
@@ -14,6 +15,7 @@ import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.BufferAllocator;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix3x2f;
 import org.junit.jupiter.api.Test;
@@ -31,12 +33,16 @@ class ThreatArcsTest {
     static final Vec3d FRONT = new Vec3d(0, 0, -1);
     static final Burst SHOT = new Burst(new UUID(2, 20), SHOOTER, 5, 20, FRONT);
 
+    static ThreatSource source(String type) {
+        return new ThreatSource(SHOOTER, 5, Identifier.ofVanilla(type), "", null);
+    }
+
     static Cue aim(int tick, Vec3d direction) {
-        return new Cue(SHOOTER, 5, direction, direction, true, tick, -100, -100, -100, Charge.UNKNOWN);
+        return new Cue(source("player"), direction, direction, tick, -100, -100, -100, Charge.UNKNOWN);
     }
 
     static Flight shot(int id, Burst burst, Phase phase, double t, Vec3d direction) {
-        return new Flight(new UUID(7, id), id, Kind.ARROW, burst, direction, phase, t, 20);
+        return new Flight(new UUID(7, id), id, Kind.ARROW, burst, source("skeleton"), direction, phase, t, 20);
     }
 
     static Plan frame(ThreatMotion motion, long now, Flight... shots) {
@@ -311,7 +317,7 @@ class ThreatArcsTest {
     void trackedThreatSurvivesTheOldAttackLifetimeAndChangingCamera() {
         var motion = new ThreatMotion();
         for (int t = 0; t <= 35; t++) {
-            var shot = new Flight(new UUID(70, 1), 1, Kind.FIREBALL, null, FRONT, Phase.BLAST, 40 - t, t);
+            var shot = new Flight(new UUID(70, 1), 1, Kind.FIREBALL, null, source("ghast"), FRONT, Phase.BLAST, 40 - t, t);
             double yaw = Math.toRadians(170 + t);
             var frame = motion.sample(5, t, 0.5f, 50L * t, d -> delta(Math.atan2(d.z, d.x) + yaw),
                     Vec3d.ZERO, List.of(), List.of(shot), List.of());
@@ -347,7 +353,7 @@ class ThreatArcsTest {
         assertEquals(0, frame(motion, 732, second).inner().getFirst().kick());
     }
     static Cue preparation(Vec3d direction, Basis basis, float fraction) {
-        return new Cue(SHOOTER, 5, direction, direction, false, 20, -100, -100, -100,
+        return new Cue(source("skeleton"), direction, direction, 20, -100, -100, -100,
                 new Charge(1, basis, fraction, fraction));
     }
 
@@ -381,7 +387,7 @@ class ThreatArcsTest {
     void chargeInterpolatesWithTheFrameAndDropsImmediatelyOnCancellation() {
         var motion = new ThreatMotion();
         var charge = new Charge(5, Basis.INTERVAL, 0.25f, 0.75f);
-        var cue = new Cue(SHOOTER, 5, FRONT, FRONT, false, 20, -100, -100, -100, charge);
+        var cue = new Cue(source("blaze"), FRONT, FRONT, 20, -100, -100, -100, charge);
         for (float partial : new float[]{0, 0.3f, 0.5f, 1}) {
             var plan = motion.sample(1, 20, partial, 10, d -> 0, Vec3d.ZERO, List.of(cue), List.of(), List.of());
             var sweep = plan.inner().getFirst().sweep();
@@ -402,7 +408,7 @@ class ThreatArcsTest {
         var ready = List.of(preparation(FRONT, Basis.OBSERVED, 1));
         var first = frame(motion, 0, ready).inner().getFirst();
         assertEquals(0xE6FF7043, first.tint(first.angle()));
-        var impact = new Impact(SHOOTER, 5, FRONT, 20);
+        var impact = new Impact(source("creeper"), FRONT, 20);
         for (long t : new long[]{0, 16, 32, 68, 104, 150, 240}) {
             var plan = motion.sample(1, 20 + (int) t / 50, 0, t, d -> Math.atan2(d.z, d.x), Vec3d.ZERO,
                     List.of(), List.of(), List.of(impact));

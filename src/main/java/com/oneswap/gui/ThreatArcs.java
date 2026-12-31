@@ -3,6 +3,7 @@ package com.oneswap.gui;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Charge;
+import com.oneswap.core.ThreatSource;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
@@ -49,7 +50,7 @@ final class ThreatArcs {
     }
 
     record Arc(UUID id, double angle, Priority priority, double time, boolean direct, int color, double kick,
-               Wave wave, Sweep sweep) {
+               Wave wave, Sweep sweep, ThreatSource source) {
         boolean danger() { return Double.isFinite(time); }
         double span() { return SPAN * (1 + kick * 0.15); }
 
@@ -111,7 +112,11 @@ final class ThreatArcs {
         return selected.stream().anyMatch(a -> a.danger() && Math.abs(delta(a.angle - candidate.angle)) < SPAN);
     }
 
-    static void draw(DrawContext draw, Plan plan) {
+    static double innerRadius(int side) {
+        return side * 0.23;
+    }
+
+    static void draw(DrawContext draw, Plan plan, HudLayout layout) {
         if (plan == Plan.EMPTY) return;
         int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
         int side = Math.min(width, height);
@@ -120,6 +125,7 @@ final class ThreatArcs {
         var pose = new Matrix3x2f(draw.getMatrices()).translate(width / 2, height / 2);
         var bounds = new ScreenRect(-bound, -bound, 2 * bound, 2 * bound).transformEachVertex(pose);
         draw.state.addSimpleElement(new Band(plan, pose, side, bounds));
+        ThreatHeads.submit(layout, plan.inner, width, height, head -> head.draw(draw));
     }
 
     @FunctionalInterface
@@ -149,7 +155,7 @@ final class ThreatArcs {
     }
 
     static void mesh(Plan plan, int side, Strip strip) {
-        double radius = side * 0.23, outer = side * 0.28;
+        double radius = innerRadius(side), outer = side * 0.28;
         double width = Math.clamp(side / 140.0, 2, 3);
         var cuts = new TreeSet<Double>();
         for (var arc : plan.inner) {

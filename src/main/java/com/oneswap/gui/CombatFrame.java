@@ -59,8 +59,8 @@ record CombatFrame(CombatScene scene, CombatScene old, float progress, AimProjec
         var arcs = ThreatArcs.Plan.EMPTY;
         if (cfg.threatAwareness) {
             var sources = scene.threats().stream().filter(c -> {
-                var actor = mc.world.getEntityById(c.id());
-                return actor != null && actor.isAlive() && !actor.isRemoved() && c.uuid().equals(actor.getUuid())
+                var actor = mc.world.getEntityById(c.source().id());
+                return actor != null && actor.isAlive() && !actor.isRemoved() && c.source().uuid().equals(actor.getUuid())
                         && !mc.player.isTeammate(actor) && !actor.isInvisibleTo(mc.player);
             }).toList();
             var flights = scene.flights().stream().filter(f -> {

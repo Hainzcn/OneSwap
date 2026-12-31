@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.core.ThreatAwareness.Basis;
 import com.oneswap.core.ThreatAwareness.Charge;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -33,18 +34,19 @@ class CreeperFuseTest {
     @Test
     void realFuseReachesFullTwoTicksAfterTheVanillaFlashAndNeverClaimsAnExplosion() {
         var book = new ThreatAwareness();
+        var source = new ThreatSource(ID, 5, Identifier.ofVanilla("creeper"), "", null);
         for (int t = 0; t <= 35; t++) {
             var f = fuse(4, false, t);
             assertEquals(Basis.OBSERVED, f.charge().basis());
             assertEquals(Math.min(1, t / 30f), f.charge().to());
-            book.signal(ID, 5, f.feet(), false, f.charge(), t);
+            book.signal(source, f.feet(), f.charge(), t);
             assertFalse(book.state(ID, 5, t).red());
             assertTrue(book.impacts(t).isEmpty());
             assertEquals(0, book.snapshot(t).getFirst().attackStrength(t));
         }
         assertNull(book.snapshot(36).getFirst().preparation(36));
         assertFalse(book.state(ID, 5, 36).aiming());
-        book.signal(ID, 5, Vec3d.ZERO, false, fuse(4, true, 19).charge(), 38);
+        book.signal(source, Vec3d.ZERO, fuse(4, true, 19).charge(), 38);
         assertEquals(19 / 30f, book.state(ID, 5, 38).preparation().amount(0));
         assertEquals(Charge.UNKNOWN, CreeperFuse.sample(ID, 5, Vec3d.ZERO, Vec3d.ZERO, 3, false, 5, 0).charge());
     }

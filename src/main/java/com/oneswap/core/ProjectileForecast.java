@@ -191,7 +191,7 @@ public final class ProjectileForecast {
         var release = ShotHistory.INSTANCE.release(ShotHistory.Key.of(owner, kind), shot.getUuid(), origin,
                 shot.getVelocity(), mc.player.age - shot.age);
         if (release != null && release.matched() && OneSwapConfig.get().threatAwareness) {
-            ThreatAwareness.INSTANCE.observe(actual(shot, kind, Source.UNKNOWN), null, release, mc.player.age);
+            ThreatAwareness.projectile(mc, owner, actual(shot, kind, Source.UNKNOWN), null);
             ThreatAwareness.ranged(mc, owner);
         }
     }
@@ -211,7 +211,7 @@ public final class ProjectileForecast {
         if (!firstStepReaches(launch, mc.player.getBoundingBox())) return;
         var bodies = obstacles(mc, ProjectilePath.bodies(mc, Set.of(), other -> true), launch, owner);
         var result = solve(launch, bodies, mc.player.getUuid(), PlayerPath.of(mc), terrain(mc), SENSE_ONLY);
-        ThreatAwareness.INSTANCE.observe(launch, result, ShotHistory.INSTANCE.recent(launch.uuid), mc.player.age);
+        ThreatAwareness.projectile(mc, owner, launch, result);
         if (result.threatensSelf()) ThreatAwareness.ranged(mc, owner);
     }
 
@@ -268,7 +268,7 @@ public final class ProjectileForecast {
             boolean tracked = options.sense && ThreatAwareness.INSTANCE.tracking(e.getUuid(), e.getId());
             if (!moving || e.isTouchingWater() || e.isInLava()) {
                 if (tracked && owner != player && (owner == null || !player.isTeammate(owner))) {
-                    ThreatAwareness.INSTANCE.observe(actual(e, kind, Source.UNKNOWN), null, null, player.age);
+                    ThreatAwareness.projectile(mc, owner, actual(e, kind, Source.UNKNOWN), null);
                 }
                 continue;
             }
@@ -311,7 +311,7 @@ public final class ProjectileForecast {
                 if (!result.danger() && passed(launch.origin, launch.velocity, path.at(0), launch.kind)) {
                     ThreatAwareness.INSTANCE.unload(launch.uuid, launch.id);
                 } else {
-                    ThreatAwareness.INSTANCE.observe(launch, result, ShotHistory.INSTANCE.recent(launch.uuid), player.age);
+                    ThreatAwareness.projectile(mc, owner, launch, result);
                 }
                 if (result.threatensSelf()) ThreatAwareness.ranged(mc, owner);
             }

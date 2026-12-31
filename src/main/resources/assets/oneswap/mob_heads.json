@@ -1,0 +1,1715 @@
+{
+  "minecraft:allay": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/allay",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/allay",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:armadillo": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/armadillo",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/armadillo",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:axolotl": {
+    "8x8": {
+      "variants": {
+        "gold_axolotl": "oneswap:mob_heads/axolotl/gold_axolotl",
+        "wild_axolotl": "oneswap:mob_heads/axolotl/wild_axolotl",
+        "cyan_axolotl": "oneswap:mob_heads/axolotl/cyan_axolotl",
+        "blue_axolotl": "oneswap:mob_heads/axolotl/blue_axolotl"
+      },
+      "sprite": "oneswap:mob_heads/axolotl",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "pink_axolotl"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/axolotl",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "pink_axolotl",
+      "variants": {
+        "wild_axolotl": "oneswap:mob_heads/16x16/axolotl/wild_axolotl",
+        "gold_axolotl": "oneswap:mob_heads/16x16/axolotl/gold_axolotl",
+        "cyan_axolotl": "oneswap:mob_heads/16x16/axolotl/cyan_axolotl",
+        "blue_axolotl": "oneswap:mob_heads/16x16/axolotl/blue_axolotl"
+      }
+    }
+  },
+  "minecraft:bat": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/bat",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/bat",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:bee": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/bee",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "angry_bee": "oneswap:mob_heads/bee/angry_bee"
+      }
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/bee",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "angry_bee": "oneswap:mob_heads/16x16/bee/angry_bee"
+      }
+    }
+  },
+  "minecraft:blaze": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/blaze",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/blaze",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:bogged": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/bogged",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/bogged",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:breeze": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/breeze",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/breeze",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:camel": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/camel",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/camel",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:camel_husk": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/camel_husk",
+      "width": 11,
+      "height": 14,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/camel_husk",
+      "width": 11,
+      "height": 14,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:cat": {
+    "8x8": {
+      "variants": {
+        "black_cat": "oneswap:mob_heads/cat/black_cat",
+        "red_cat": "oneswap:mob_heads/cat/red_cat",
+        "white_cat": "oneswap:mob_heads/cat/white_cat",
+        "jellie_cat": "oneswap:mob_heads/cat/jellie_cat",
+        "ragdoll_cat": "oneswap:mob_heads/cat/ragdoll_cat",
+        "persian_cat": "oneswap:mob_heads/cat/persian_cat",
+        "calico_cat": "oneswap:mob_heads/cat/calico_cat",
+        "all_black_cat": "oneswap:mob_heads/cat/all_black_cat",
+        "siamese_cat": "oneswap:mob_heads/cat/siamese_cat",
+        "british_shorthair_cat": "oneswap:mob_heads/cat/british_shorthair_cat"
+      },
+      "sprite": "oneswap:mob_heads/cat",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "tabby_cat"
+    },
+    "16x16": {
+      "variants": {
+        "white_cat": "oneswap:mob_heads/16x16/cat/white_cat",
+        "red_cat": "oneswap:mob_heads/16x16/cat/red_cat",
+        "black_cat": "oneswap:mob_heads/16x16/cat/black_cat",
+        "siamese_cat": "oneswap:mob_heads/16x16/cat/siamese_cat",
+        "ragdoll_cat": "oneswap:mob_heads/16x16/cat/ragdoll_cat",
+        "persian_cat": "oneswap:mob_heads/16x16/cat/persian_cat",
+        "jellie_cat": "oneswap:mob_heads/16x16/cat/jellie_cat",
+        "calico_cat": "oneswap:mob_heads/16x16/cat/calico_cat",
+        "all_black_cat": "oneswap:mob_heads/16x16/cat/all_black_cat",
+        "british_shorthair_cat": "oneswap:mob_heads/16x16/cat/british_shorthair_cat"
+      },
+      "sprite": "oneswap:mob_heads/16x16/cat",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "tabby_cat"
+    }
+  },
+  "minecraft:cave_spider": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/cave_spider",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/cave_spider",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:chicken": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/chicken",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/chicken",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:cod": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/cod",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/cod",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:copper_golem": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/copper_golem",
+      "width": 8,
+      "height": 12,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/copper_golem",
+      "width": 8,
+      "height": 12,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:cow": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/cow",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/cow",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:creaking": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/creaking",
+      "width": 14,
+      "height": 13,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/creaking",
+      "width": 14,
+      "height": 13,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:creeper": {
+    "8x8": {
+      "variants": {
+        "charged_creeper": "oneswap:mob_heads/creeper/charged"
+      },
+      "sprite": "oneswap:mob_heads/creeper",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/creeper",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "charged_creeper": "oneswap:mob_heads/16x16/creeper/charged"
+      }
+    }
+  },
+  "minecraft:dolphin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/dolphin",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/dolphin",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:donkey": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/donkey",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/donkey",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:drowned": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/drowned",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/drowned",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:elder_guardian": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/elder_guardian",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/elder_guardian",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:ender_dragon": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/ender_dragon",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/ender_dragon",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:enderman": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/enderman",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/enderman",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:endermite": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/endermite",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/endermite",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:evoker": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/evoker",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/evoker",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:fox": {
+    "8x8": {
+      "variants": {
+        "snow_fox": "oneswap:mob_heads/fox/snow_fox"
+      },
+      "sprite": "oneswap:mob_heads/fox",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "red_fox"
+    },
+    "16x16": {
+      "variants": {
+        "snow_fox": "oneswap:mob_heads/16x16/fox/snow_fox"
+      },
+      "sprite": "oneswap:mob_heads/16x16/fox",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "red_fox"
+    }
+  },
+  "minecraft:frog": {
+    "8x8": {
+      "variants": {
+        "cold_frog": "oneswap:mob_heads/frog/cold_frog",
+        "warm_frog": "oneswap:mob_heads/frog/warm_frog"
+      },
+      "sprite": "oneswap:mob_heads/frog",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "temperate_frog"
+    },
+    "16x16": {
+      "variants": {
+        "warm_frog": "oneswap:mob_heads/16x16/frog/warm_frog",
+        "cold_frog": "oneswap:mob_heads/16x16/frog/cold_frog"
+      },
+      "sprite": "oneswap:mob_heads/16x16/frog",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "temperate_frog"
+    }
+  },
+  "minecraft:ghast": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/ghast",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/ghast",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:giant": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/giant",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "alias": "minecraft:zombie"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/giant",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "alias": "minecraft:zombie"
+    }
+  },
+  "minecraft:glow_squid": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/glow_squid",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/glow_squid",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:goat": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/goat",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/goat",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:guardian": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/guardian",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/guardian",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:happy_ghast": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/happy_ghast",
+      "width": 16,
+      "height": 16,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/happy_ghast",
+      "width": 16,
+      "height": 16,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:hoglin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/hoglin",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/hoglin",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:horse": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/horse",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/horse",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:husk": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/husk",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/husk",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:illusioner": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/illusioner",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/illusioner",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:iron_golem": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/iron_golem",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/iron_golem",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:llama": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/llama",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "white_llama",
+      "variants": {
+        "grey_llama": "oneswap:mob_heads/llama/grey_llama",
+        "creamy_llama": "oneswap:mob_heads/llama/creamy_llama",
+        "brown_llama": "oneswap:mob_heads/llama/brown_llama"
+      }
+    },
+    "16x16": {
+      "variants": {
+        "grey_llama": "oneswap:mob_heads/16x16/llama/grey_llama",
+        "creamy_llama": "oneswap:mob_heads/16x16/llama/creamy_llama",
+        "brown_llama": "oneswap:mob_heads/16x16/llama/brown_llama"
+      },
+      "sprite": "oneswap:mob_heads/16x16/llama",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "white_llama"
+    }
+  },
+  "minecraft:magma_cube": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/magma_cube",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/magma_cube",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:mannequin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/mannequin",
+      "width": 8,
+      "height": 8,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/mannequin",
+      "width": 8,
+      "height": 8,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:mooshroom": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/mooshroom",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "red_mooshroom",
+      "variants": {
+        "brown_mooshroom": "oneswap:mob_heads/mooshroom/brown_mooshroom"
+      }
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/mooshroom",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "red_mooshroom",
+      "variants": {
+        "brown_mooshroom": "oneswap:mob_heads/16x16/mooshroom/brown_mooshroom"
+      }
+    }
+  },
+  "minecraft:mule": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/mule",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/mule",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:nautilus": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/nautilus",
+      "width": 24,
+      "height": 18,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/nautilus",
+      "width": 24,
+      "height": 18,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:ocelot": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/ocelot",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/ocelot",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:panda": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/panda",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "brown_panda": "oneswap:mob_heads/panda/brown_panda"
+      }
+    },
+    "16x16": {
+      "variants": {
+        "worried_panda": "oneswap:mob_heads/16x16/panda/worried_panda",
+        "weak_panda": "oneswap:mob_heads/16x16/panda/weak_panda",
+        "playful_panda": "oneswap:mob_heads/16x16/panda/playful_panda",
+        "lazy_panda": "oneswap:mob_heads/16x16/panda/lazy_panda",
+        "brown_panda": "oneswap:mob_heads/16x16/panda/brown_panda",
+        "aggressive_panda": "oneswap:mob_heads/16x16/panda/aggressive_panda"
+      },
+      "sprite": "oneswap:mob_heads/16x16/panda",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:parched": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/parched",
+      "width": 8,
+      "height": 8,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/parched",
+      "width": 8,
+      "height": 8,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:parrot": {
+    "8x8": {
+      "variants": {
+        "yellow_blue_parrot": "oneswap:mob_heads/parrot/yellow_blue_parrot",
+        "grey_parrot": "oneswap:mob_heads/parrot/grey_parrot",
+        "green_parrot": "oneswap:mob_heads/parrot/green_parrot",
+        "blue_parrot": "oneswap:mob_heads/parrot/blue_parrot"
+      },
+      "sprite": "oneswap:mob_heads/parrot",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "red_blue_parrot"
+    },
+    "16x16": {
+      "variants": {
+        "yellow_blue_parrot": "oneswap:mob_heads/16x16/parrot/yellow_blue_parrot",
+        "green_parrot": "oneswap:mob_heads/16x16/parrot/green_parrot",
+        "grey_parrot": "oneswap:mob_heads/16x16/parrot/grey_parrot",
+        "blue_parrot": "oneswap:mob_heads/16x16/parrot/blue_parrot"
+      },
+      "sprite": "oneswap:mob_heads/16x16/parrot",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "red_blue_parrot"
+    }
+  },
+  "minecraft:phantom": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/phantom",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/phantom",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:pig": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/pig",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/pig",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:piglin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/piglin",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/piglin",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:piglin_brute": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/piglin_brute",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/piglin_brute",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:pillager": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/pillager",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/pillager",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:polar_bear": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/polar_bear",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/polar_bear",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:pufferfish": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/pufferfish",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/pufferfish",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:rabbit": {
+    "8x8": {
+      "variants": {
+        "gold_rabbit": "oneswap:mob_heads/rabbit/gold_rabbit",
+        "white_rabbit": "oneswap:mob_heads/rabbit/white_rabbit",
+        "white_splotched_rabbit": "oneswap:mob_heads/rabbit/white_splotched_rabbit",
+        "toast_rabbit": "oneswap:mob_heads/rabbit/toast_rabbit",
+        "salt_rabbit": "oneswap:mob_heads/rabbit/salt_rabbit",
+        "caerbannog_rabbit": "oneswap:mob_heads/rabbit/caerbannog_rabbit",
+        "black_rabbit": "oneswap:mob_heads/rabbit/black_rabbit"
+      },
+      "sprite": "oneswap:mob_heads/rabbit",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "brown_rabbit"
+    },
+    "16x16": {
+      "variants": {
+        "white_splotched_rabbit": "oneswap:mob_heads/16x16/rabbit/white_splotched_rabbit",
+        "salt_rabbit": "oneswap:mob_heads/16x16/rabbit/salt_rabbit",
+        "white_rabbit": "oneswap:mob_heads/16x16/rabbit/white_rabbit",
+        "black_rabbit": "oneswap:mob_heads/16x16/rabbit/black_rabbit",
+        "gold_rabbit": "oneswap:mob_heads/16x16/rabbit/gold_rabbit",
+        "toast_rabbit": "oneswap:mob_heads/16x16/rabbit/toast_rabbit",
+        "caerbannog_rabbit": "oneswap:mob_heads/16x16/rabbit/caerbannog_rabbit"
+      },
+      "sprite": "oneswap:mob_heads/16x16/rabbit",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "brown_rabbit"
+    }
+  },
+  "minecraft:ravager": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/ravager",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/ravager",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:salmon": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/salmon",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/salmon",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:sheep": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/sheep",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "white_sheep",
+      "variants": {
+        "red_sheep": "oneswap:mob_heads/sheep/red_sheep",
+        "light_grey_sheep": "oneswap:mob_heads/sheep/light_grey_sheep",
+        "yellow_sheep": "oneswap:mob_heads/sheep/yellow_sheep",
+        "light_blue_sheep": "oneswap:mob_heads/sheep/light_blue_sheep",
+        "purple_sheep": "oneswap:mob_heads/sheep/purple_sheep",
+        "pink_sheep": "oneswap:mob_heads/sheep/pink_sheep",
+        "orange_sheep": "oneswap:mob_heads/sheep/orange_sheep",
+        "magenta_sheep": "oneswap:mob_heads/sheep/magenta_sheep",
+        "lime_sheep": "oneswap:mob_heads/sheep/lime_sheep",
+        "grey_sheep": "oneswap:mob_heads/sheep/grey_sheep",
+        "green_sheep": "oneswap:mob_heads/sheep/green_sheep",
+        "brown_sheep": "oneswap:mob_heads/sheep/brown_sheep",
+        "cyan_sheep": "oneswap:mob_heads/sheep/cyan_sheep",
+        "blue_sheep": "oneswap:mob_heads/sheep/blue_sheep",
+        "black_sheep": "oneswap:mob_heads/sheep/black_sheep"
+      }
+    },
+    "16x16": {
+      "variants": {
+        "magenta_sheep": "oneswap:mob_heads/16x16/sheep/magenta_sheep",
+        "pink_sheep": "oneswap:mob_heads/16x16/sheep/pink_sheep",
+        "yellow_sheep": "oneswap:mob_heads/16x16/sheep/yellow_sheep",
+        "lime_sheep": "oneswap:mob_heads/16x16/sheep/lime_sheep",
+        "green_sheep": "oneswap:mob_heads/16x16/sheep/green_sheep",
+        "black_sheep": "oneswap:mob_heads/16x16/sheep/black_sheep",
+        "red_sheep": "oneswap:mob_heads/16x16/sheep/red_sheep",
+        "light_grey_sheep": "oneswap:mob_heads/16x16/sheep/light_grey_sheep",
+        "light_blue_sheep": "oneswap:mob_heads/16x16/sheep/light_blue_sheep",
+        "purple_sheep": "oneswap:mob_heads/16x16/sheep/purple_sheep",
+        "orange_sheep": "oneswap:mob_heads/16x16/sheep/orange_sheep",
+        "grey_sheep": "oneswap:mob_heads/16x16/sheep/grey_sheep",
+        "cyan_sheep": "oneswap:mob_heads/16x16/sheep/cyan_sheep",
+        "brown_sheep": "oneswap:mob_heads/16x16/sheep/brown_sheep",
+        "blue_sheep": "oneswap:mob_heads/16x16/sheep/blue_sheep"
+      },
+      "sprite": "oneswap:mob_heads/16x16/sheep",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "white_sheep"
+    }
+  },
+  "minecraft:shulker": {
+    "8x8": {
+      "variants": {
+        "white_shulker": "oneswap:mob_heads/shulker/white_shulker",
+        "red_shulker": "oneswap:mob_heads/shulker/red_shulker",
+        "light_grey_shulker": "oneswap:mob_heads/shulker/light_grey_shulker",
+        "yellow_shulker": "oneswap:mob_heads/shulker/yellow_shulker",
+        "light_blue_shulker": "oneswap:mob_heads/shulker/light_blue_shulker",
+        "purple_shulker": "oneswap:mob_heads/shulker/purple_shulker",
+        "pink_shulker": "oneswap:mob_heads/shulker/pink_shulker",
+        "orange_shulker": "oneswap:mob_heads/shulker/orange_shulker",
+        "magenta_shulker": "oneswap:mob_heads/shulker/magenta_shulker",
+        "lime_shulker": "oneswap:mob_heads/shulker/lime_shulker",
+        "brown_shulker": "oneswap:mob_heads/shulker/brown_shulker",
+        "grey_shulker": "oneswap:mob_heads/shulker/grey_shulker",
+        "green_shulker": "oneswap:mob_heads/shulker/green_shulker",
+        "cyan_shulker": "oneswap:mob_heads/shulker/cyan_shulker",
+        "blue_shulker": "oneswap:mob_heads/shulker/blue_shulker",
+        "black_shulker": "oneswap:mob_heads/shulker/black_shulker"
+      },
+      "sprite": "oneswap:mob_heads/shulker",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "variants": {
+        "pink_shulker": "oneswap:mob_heads/16x16/shulker/pink_shulker",
+        "yellow_shulker": "oneswap:mob_heads/16x16/shulker/yellow_shulker",
+        "white_shulker": "oneswap:mob_heads/16x16/shulker/white_shulker",
+        "lime_shulker": "oneswap:mob_heads/16x16/shulker/lime_shulker",
+        "green_shulker": "oneswap:mob_heads/16x16/shulker/green_shulker",
+        "black_shulker": "oneswap:mob_heads/16x16/shulker/black_shulker",
+        "red_shulker": "oneswap:mob_heads/16x16/shulker/red_shulker",
+        "light_grey_shulker": "oneswap:mob_heads/16x16/shulker/light_grey_shulker",
+        "light_blue_shulker": "oneswap:mob_heads/16x16/shulker/light_blue_shulker",
+        "purple_shulker": "oneswap:mob_heads/16x16/shulker/purple_shulker",
+        "orange_shulker": "oneswap:mob_heads/16x16/shulker/orange_shulker",
+        "magenta_shulker": "oneswap:mob_heads/16x16/shulker/magenta_shulker",
+        "grey_shulker": "oneswap:mob_heads/16x16/shulker/grey_shulker",
+        "cyan_shulker": "oneswap:mob_heads/16x16/shulker/cyan_shulker",
+        "brown_shulker": "oneswap:mob_heads/16x16/shulker/brown_shulker",
+        "blue_shulker": "oneswap:mob_heads/16x16/shulker/blue_shulker"
+      },
+      "sprite": "oneswap:mob_heads/16x16/shulker",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:silverfish": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/silverfish",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/silverfish",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:skeleton": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/skeleton",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/skeleton",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:skeleton_horse": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/skeleton_horse",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/skeleton_horse",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:slime": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/slime",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "opaque_slime": "oneswap:mob_heads/slime/opaque_slime"
+      }
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/slime",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null,
+      "variants": {
+        "opaque_slime": "oneswap:mob_heads/16x16/slime/opaque_slime"
+      }
+    }
+  },
+  "minecraft:sniffer": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/sniffer",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/sniffer",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:snow_golem": {
+    "8x8": {
+      "variants": {
+        "sheared_golem": "oneswap:mob_heads/snow_golem/sheared_golem"
+      },
+      "sprite": "oneswap:mob_heads/snow_golem",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "pumpkin_golem"
+    },
+    "16x16": {
+      "variants": {
+        "sheared_golem": "oneswap:mob_heads/16x16/snow_golem/sheared_golem"
+      },
+      "sprite": "oneswap:mob_heads/16x16/snow_golem",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "pumpkin_golem"
+    }
+  },
+  "minecraft:spider": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/spider",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/spider",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:squid": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/squid",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/squid",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:stray": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/stray",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/stray",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:strider": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/strider",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "warm_strider",
+      "variants": {
+        "cold_strider": "oneswap:mob_heads/strider/cold_strider"
+      }
+    },
+    "16x16": {
+      "variants": {
+        "cold_strider": "oneswap:mob_heads/16x16/strider/cold_strider"
+      },
+      "sprite": "oneswap:mob_heads/16x16/strider",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "warm_strider"
+    }
+  },
+  "minecraft:tadpole": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/tadpole",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/tadpole",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:trader_llama": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/trader_llama",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "white_trader_llama",
+      "variants": {
+        "brown_trader_llama": "oneswap:mob_heads/trader_llama/brown_trader_llama",
+        "grey_trader_llama": "oneswap:mob_heads/trader_llama/grey_trader_llama",
+        "creamy_trader_llama": "oneswap:mob_heads/trader_llama/creamy_trader_llama"
+      }
+    },
+    "16x16": {
+      "variants": {
+        "creamy_trader_llama": "oneswap:mob_heads/16x16/trader_llama/creamy_trader_llama",
+        "grey_trader_llama": "oneswap:mob_heads/16x16/trader_llama/grey_trader_llama",
+        "brown_trader_llama": "oneswap:mob_heads/16x16/trader_llama/brown_trader_llama"
+      },
+      "sprite": "oneswap:mob_heads/16x16/trader_llama",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "white_trader_llama"
+    }
+  },
+  "minecraft:tropical_fish": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/tropical_fish",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/tropical_fish",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:turtle": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/turtle",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/turtle",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:vex": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/vex",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/vex",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:villager": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/villager",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/villager",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:vindicator": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/vindicator",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/vindicator",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:wandering_trader": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/wandering_trader",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/wandering_trader",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:warden": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/warden",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/warden",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:witch": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/witch",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/witch",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:wither": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/wither",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/wither",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:wither_skeleton": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/wither_skeleton",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/wither_skeleton",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:wither_skull": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/wither_skull",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/wither_skull",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:wolf": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/wolf",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": "pale",
+      "variants": {
+        "pale/angry": "oneswap:mob_heads/wolf/pale/angry",
+        "pale/tame": "oneswap:mob_heads/wolf/pale/tame",
+        "ashen": "oneswap:mob_heads/wolf/ashen",
+        "black": "oneswap:mob_heads/wolf/black",
+        "chestnut": "oneswap:mob_heads/wolf/chestnut",
+        "rusty": "oneswap:mob_heads/wolf/rusty",
+        "spotted": "oneswap:mob_heads/wolf/spotted",
+        "striped": "oneswap:mob_heads/wolf/striped",
+        "woods": "oneswap:mob_heads/wolf/woods",
+        "snowy": "oneswap:mob_heads/wolf/snowy",
+        "ashen/tame": "oneswap:mob_heads/wolf/ashen/tame",
+        "black/tame": "oneswap:mob_heads/wolf/black/tame",
+        "chestnut/tame": "oneswap:mob_heads/wolf/chestnut/tame",
+        "rusty/tame": "oneswap:mob_heads/wolf/rusty/tame",
+        "spotted/tame": "oneswap:mob_heads/wolf/spotted/tame",
+        "striped/tame": "oneswap:mob_heads/wolf/striped/tame",
+        "woods/tame": "oneswap:mob_heads/wolf/woods/tame",
+        "snowy/tame": "oneswap:mob_heads/wolf/snowy/tame",
+        "ashen/angry": "oneswap:mob_heads/wolf/ashen/angry",
+        "black/angry": "oneswap:mob_heads/wolf/black/angry",
+        "chestnut/angry": "oneswap:mob_heads/wolf/chestnut/angry",
+        "rusty/angry": "oneswap:mob_heads/wolf/rusty/angry",
+        "spotted/angry": "oneswap:mob_heads/wolf/spotted/angry",
+        "striped/angry": "oneswap:mob_heads/wolf/striped/angry",
+        "woods/angry": "oneswap:mob_heads/wolf/woods/angry",
+        "snowy/angry": "oneswap:mob_heads/wolf/snowy/angry"
+      }
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/wolf",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": "pale",
+      "variants": {
+        "pale/tame": "oneswap:mob_heads/16x16/wolf/pale/tame",
+        "pale/angry": "oneswap:mob_heads/16x16/wolf/pale/angry",
+        "ashen": "oneswap:mob_heads/16x16/wolf/ashen",
+        "black": "oneswap:mob_heads/16x16/wolf/black",
+        "chestnut": "oneswap:mob_heads/16x16/wolf/chestnut",
+        "rusty": "oneswap:mob_heads/16x16/wolf/rusty",
+        "spotted": "oneswap:mob_heads/16x16/wolf/spotted",
+        "striped": "oneswap:mob_heads/16x16/wolf/striped",
+        "snowy": "oneswap:mob_heads/16x16/wolf/snowy",
+        "woods": "oneswap:mob_heads/16x16/wolf/woods",
+        "ashen/tame": "oneswap:mob_heads/16x16/wolf/ashen/tame",
+        "black/tame": "oneswap:mob_heads/16x16/wolf/black/tame",
+        "chestnut/tame": "oneswap:mob_heads/16x16/wolf/chestnut/tame",
+        "rusty/tame": "oneswap:mob_heads/16x16/wolf/rusty/tame",
+        "spotted/tame": "oneswap:mob_heads/16x16/wolf/spotted/tame",
+        "striped/tame": "oneswap:mob_heads/16x16/wolf/striped/tame",
+        "snowy/tame": "oneswap:mob_heads/16x16/wolf/snowy/tame",
+        "woods/tame": "oneswap:mob_heads/16x16/wolf/woods/tame",
+        "ashen/angry": "oneswap:mob_heads/16x16/wolf/ashen/angry",
+        "black/angry": "oneswap:mob_heads/16x16/wolf/black/angry",
+        "chestnut/angry": "oneswap:mob_heads/16x16/wolf/chestnut/angry",
+        "rusty/angry": "oneswap:mob_heads/16x16/wolf/rusty/angry",
+        "spotted/angry": "oneswap:mob_heads/16x16/wolf/spotted/angry",
+        "striped/angry": "oneswap:mob_heads/16x16/wolf/striped/angry",
+        "snowy/angry": "oneswap:mob_heads/16x16/wolf/snowy/angry",
+        "woods/angry": "oneswap:mob_heads/16x16/wolf/woods/angry"
+      }
+    }
+  },
+  "minecraft:zoglin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zoglin",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zoglin",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:zombie": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zombie",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zombie",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:zombie_horse": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zombie_horse",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zombie_horse",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:zombie_nautilus": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zombie_nautilus",
+      "width": 24,
+      "height": 18,
+      "source": "Nycto"
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zombie_nautilus",
+      "width": 24,
+      "height": 18,
+      "source": "Nycto"
+    }
+  },
+  "minecraft:zombie_villager": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zombie_villager",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zombie_villager",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  },
+  "minecraft:zombified_piglin": {
+    "8x8": {
+      "sprite": "oneswap:mob_heads/zombified_piglin",
+      "width": 8,
+      "height": 8,
+      "source": "Entity-Icons",
+      "default_variant": null
+    },
+    "16x16": {
+      "sprite": "oneswap:mob_heads/16x16/zombified_piglin",
+      "width": 16,
+      "height": 16,
+      "source": "Entity-Icons",
+      "default_variant": null
+    }
+  }
+}

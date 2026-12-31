@@ -66,7 +66,7 @@ public final class CombatHud {
             forecast.render(cfg);
             if (aim.area() != null) forecast.area(aim.area(), sample.color());
         }
-        if (cfg.threatAwareness) ThreatArcs.draw(draw, sample.arcs());
+        if (cfg.threatAwareness) ThreatArcs.draw(draw, sample.arcs(), LAYOUT);
         if (cfg.dangerWarning) forecast.warnings();
         TARGETS.draw(draw, forecast, sample, now, cfg);
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(cfg);

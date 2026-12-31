@@ -55,7 +55,13 @@ class ThreatArcFramesTest {
         g.translate(image.getWidth() / 2, image.getHeight() / 2);
         g.scale(SCALE * AA, SCALE * AA);
         g.translate(-SIDE * radius * x, -SIDE * radius * y);
-        ThreatArcs.mesh(plan, SIDE, (a, b, inner, outer, from, to) -> {
+        paintMesh(g, plan, SIDE);
+        g.dispose();
+        return image;
+    }
+
+    static void paintMesh(Graphics2D g, ThreatArcs.Plan plan, int side) {
+        ThreatArcs.mesh(plan, side, (a, b, inner, outer, from, to) -> {
             double mid = (a + b) / 2;
             float u = (float) Math.cos(mid), v = (float) Math.sin(mid);
             var path = new Path2D.Double();
@@ -68,11 +74,9 @@ class ThreatArcFramesTest {
                     (float) outer * u, (float) outer * v, new Color(to, true)));
             g.fill(path);
         });
-        g.dispose();
-        return image;
     }
 
-    private static void label(Graphics2D g, String text, int size, int x, int y) {
+    static void label(Graphics2D g, String text, int size, int x, int y) {
         g.setFont(new Font("Microsoft YaHei", Font.PLAIN, size));
         g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2, y);
     }

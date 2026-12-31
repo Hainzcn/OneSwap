@@ -82,7 +82,7 @@ public final class AttackSignals {
         boolean beam = source instanceof GuardianEntity && packet.sourceType().getKey().filter(AttackSignals::beamDamage).isPresent()
                 && ThreatAwareness.INSTANCE.recentAim(source.getUuid(), source.getId(), mc.player.age);
         if (blast || beam) {
-            ThreatAwareness.INSTANCE.discharge(source.getUuid(), source.getId(), source.getEntityPos(), mc.player.age);
+            ThreatAwareness.INSTANCE.discharge(ThreatSource.of(source), source.getEntityPos(), mc.player.age);
         }
         if (projectile || missing || blast || beam) ThreatAwareness.ranged(mc, source);
         else ThreatAwareness.attack(mc, source);

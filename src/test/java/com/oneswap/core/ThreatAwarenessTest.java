@@ -10,6 +10,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,11 @@ class ThreatAwarenessTest {
     private static final UUID B = new UUID(2, 3);
     private static final Vec3d FRONT = new Vec3d(0, 1, -2);
 
+    private static final ThreatSource PLAYER = new ThreatSource(A, 1, Identifier.ofVanilla("player"), "", null);
+    private static final ThreatSource MOB = new ThreatSource(B, 11, Identifier.ofVanilla("skeleton"), "", null);
+    private static final ThreatSource BLAZE = new ThreatSource(A, 1, Identifier.ofVanilla("blaze"), "", null);
+    private static final ThreatSource GUARDIAN = new ThreatSource(A, 5, Identifier.ofVanilla("guardian"), "", null);
+
     private CombatScene.Mark marker(State state, boolean locked) {
         return CombatScene.compose(1, A, TargetScan.Kind.FRIEND, state, true, true,
                 new CombatScene.Details(false, false, false, false, null, null, locked, null, null));
@@ -40,7 +46,7 @@ class ThreatAwarenessTest {
     @Test
     void aPlayerAttackOnlyTriggersTheRedDirectionAndDoesNotImplyBowAim() {
         var book = new ThreatAwareness();
-        book.signal(A, 1, FRONT, true, null, 2);
+        book.signal(PLAYER, FRONT, null, 2);
         var attack = book.snapshot(2).getFirst();
         assertEquals(0, attack.aimStrength(2));
         assertEquals(1, attack.attackStrength(2));
@@ -56,12 +62,12 @@ class ThreatAwarenessTest {
         var ledger = new DamageLedger();
         var source = new DamageLedger.Source(A, true);
         ledger.sample(1, 20, 3, true);
-        book.signal(A, 1, FRONT, true, Charge.UNKNOWN, 1);
+        book.signal(PLAYER, FRONT, Charge.UNKNOWN, 1);
         var aim = book.snapshot(1).getFirst();
         assertEquals(1, aim.aimStrength(1.99));
         assertEquals(0, aim.attackStrength(1));
         assertEquals(new State(false, 200, null), book.state(A, 1, 1));
-        book.signal(A, 1, FRONT, true, null, 2);
+        book.signal(PLAYER, FRONT, null, 2);
         assertEquals(1, book.snapshot(2).getFirst().attackStrength(2));
         assertEquals(new State(false, 199, null), book.state(A, 1, 2));
         ledger.accept(source);
@@ -81,7 +87,7 @@ class ThreatAwarenessTest {
     @Test
     void bowWarningLastsTwoHundredTicksRefreshesOnlyOnAimAndFadesDuringTheLastTen() {
         var book = new ThreatAwareness();
-        book.signal(A, 1, FRONT, true, Charge.UNKNOWN, 5);
+        book.signal(PLAYER, FRONT, Charge.UNKNOWN, 5);
         var cue = book.snapshot(5).getFirst();
         assertTrue(book.snapshot(14).isEmpty());
         assertEquals(new State(false, 191, null), book.state(A, 1, 14));
@@ -99,10 +105,10 @@ class ThreatAwarenessTest {
             assertTrue(warning.strength(0.5f) > warning.strength(1));
             assertEquals(warning.strength(1), new State(false, left - 1, null).strength(0));
         }
-        book.signal(A, 1, FRONT, true, Charge.UNKNOWN, 300);
-        book.signal(A, 1, FRONT, true, Charge.UNKNOWN, 495);
+        book.signal(PLAYER, FRONT, Charge.UNKNOWN, 300);
+        book.signal(PLAYER, FRONT, Charge.UNKNOWN, 495);
         assertEquals(new State(false, 200, null), book.state(A, 1, 495));
-        book.signal(A, 1, FRONT, true, null, 694);
+        book.signal(PLAYER, FRONT, null, 694);
         assertEquals(new State(false, 1, null), book.state(A, 1, 694));
         assertEquals(State.NONE, book.state(A, 1, 695));
         assertFalse(book.snapshot(695).getFirst().expired(695));
@@ -111,11 +117,11 @@ class ThreatAwarenessTest {
     @Test
     void aimedMobTurnsRedWithoutRecordingDamageAndCannotBeDowngradedByNewAim() {
         var book = new ThreatAwareness();
-        book.signal(B, 11, FRONT, false, Charge.UNKNOWN, 1);
+        book.signal(MOB, FRONT, Charge.UNKNOWN, 1);
         assertEquals(new State(false, 0, Charge.UNKNOWN), book.state(B, 11, 1));
         assertEquals(0xFFD65A, marker(book.state(B, 11, 1), true).style().rgb());
-        book.signal(B, 11, FRONT, false, null, 2);
-        book.signal(B, 11, FRONT, false, Charge.UNKNOWN, 3);
+        book.signal(MOB, FRONT, null, 2);
+        book.signal(MOB, FRONT, Charge.UNKNOWN, 3);
         assertEquals(new State(true, 0, Charge.UNKNOWN), book.state(B, 11, 3));
         assertEquals(0xFF425A, marker(book.state(B, 11, 3), false).style().rgb());
         assertFalse(DamageLedger.INSTANCE.attackedBy(B));
@@ -124,7 +130,7 @@ class ThreatAwarenessTest {
         assertTrue(book.snapshot(16).isEmpty());
         assertEquals(State.RED, book.state(B, 11, 101));
         assertEquals(State.NONE, book.state(B, 11, 102));
-        book.signal(B, 12, FRONT, false, Charge.UNKNOWN, 20);
+        book.signal(new ThreatSource(B, 12, MOB.type(), "", null), FRONT, Charge.UNKNOWN, 20);
         assertEquals(new State(false, 0, Charge.UNKNOWN), book.state(B, 12, 20));
         assertEquals(0, book.snapshot(20).getFirst().attackStrength(20));
     }
@@ -138,7 +144,7 @@ class ThreatAwarenessTest {
             var held = new RangedShot.Held(RangedShot.Weapon.BOW, net.minecraft.util.Hand.MAIN_HAND, t);
             boolean inRange = t <= 12 || t >= 200 && t < 210;
             if (history.focused(key, held, t, inRange ? 0 : 30, 0, 16)) {
-                book.signal(A, 1, FRONT, true, Charge.UNKNOWN, t);
+                book.signal(PLAYER, FRONT, Charge.UNKNOWN, t);
             }
             var state = book.state(A, 1, t);
             boolean red = t == 11 || t == 211;
@@ -153,14 +159,14 @@ class ThreatAwarenessTest {
     @Test
     void beamStopsImmediatelyEvenWhileItsArcFadesAndNewRoundsNeverBlend() {
         var book = new ThreatAwareness();
-        book.signal(B, 11, FRONT, false, Charge.at(0, 0.25f), 10);
-        book.signal(B, 11, FRONT, false, Charge.at(0, 0.5f), 11);
+        book.signal(MOB, FRONT, Charge.at(0, 0.25f), 10);
+        book.signal(MOB, FRONT, Charge.at(0, 0.5f), 11);
         assertEquals(0.375f, book.state(B, 11, 11).preparation().amount(0.5f));
         assertEquals(State.NONE, book.state(B, 11, 12));
         assertFalse(book.snapshot(12).isEmpty());
-        book.signal(B, 11, FRONT, false, Charge.at(0, 0.1f), 13);
+        book.signal(MOB, FRONT, Charge.at(0, 0.1f), 13);
         assertEquals(0.1f, book.state(B, 11, 13).preparation().amount(0));
-        book.signal(B, 11, FRONT, false, Charge.at(1, 0.3f), 14);
+        book.signal(MOB, FRONT, Charge.at(1, 0.3f), 14);
         assertEquals(0.3f, book.state(B, 11, 14).preparation().amount(0));
         assertEquals(State.NONE, book.state(B, 12, 14));
     }
@@ -168,10 +174,10 @@ class ThreatAwarenessTest {
     @Test
     void eachFrameUsesTheLatestConsecutivePositionAndSmoothlyFadesAfterExpiry() {
         var book = new ThreatAwareness();
-        book.signal(A, 1, FRONT, true, Charge.UNKNOWN, 10);
+        book.signal(PLAYER, FRONT, Charge.UNKNOWN, 10);
         var first = book.snapshot(10);
-        book.signal(A, 1, FRONT.add(1, 0, 0), true, Charge.UNKNOWN, 11);
-        book.signal(A, 1, FRONT.add(1, 0, 0), true, null, 11);
+        book.signal(PLAYER, FRONT.add(1, 0, 0), Charge.UNKNOWN, 11);
+        book.signal(PLAYER, FRONT.add(1, 0, 0), null, 11);
         var cue = book.snapshot(11).getFirst();
         assertEquals(FRONT, first.getFirst().origin());
         assertEquals(FRONT.add(0.25, 0, 0), cue.position(11, 0.25f));
@@ -186,7 +192,7 @@ class ThreatAwarenessTest {
             assertTrue(cue.aimStrength(t) >= cue.aimStrength(t + 0.125));
             assertTrue(cue.attackStrength(t) >= cue.attackStrength(t + 0.125));
         }
-        book.signal(A, 1, FRONT.negate().multiply(10), true, Charge.UNKNOWN, 12);
+        book.signal(PLAYER, FRONT.negate().multiply(10), Charge.UNKNOWN, 12);
         var warped = book.snapshot(12).getFirst();
         assertEquals(0, warped.origin().squaredDistanceTo(warped.position(12, 0)));
     }
@@ -248,14 +254,14 @@ class ThreatAwarenessTest {
     @Test
     void refreshingAnOldProjectileDoesNotMoveTheNextAimOrRestartAMeleeArc() {
         var book = new ThreatAwareness();
-        book.markAttack(A, 1, FRONT, 2);
+        book.markAttack(BLAZE, FRONT, 2);
         assertEquals(State.RED, book.state(A, 1, 2));
         assertTrue(book.snapshot(2).isEmpty());
-        book.signal(A, 1, FRONT, false, Charge.UNKNOWN, 3);
-        book.markAttack(A, 1, FRONT.negate(), 4);
+        book.signal(BLAZE, FRONT, Charge.UNKNOWN, 3);
+        book.markAttack(BLAZE, FRONT.negate(), 4);
         assertEquals(FRONT, book.snapshot(4).getFirst().position(4, 1));
-        book.signal(A, 1, FRONT, false, null, 5);
-        for (int t = 6; t < 40; t++) book.markAttack(A, 1, FRONT.negate(), t);
+        book.signal(BLAZE, FRONT, null, 5);
+        for (int t = 6; t < 40; t++) book.markAttack(BLAZE, FRONT.negate(), t);
         assertTrue(book.snapshot(40).isEmpty());
         assertEquals(State.RED, book.state(A, 1, 138));
         assertEquals(State.NONE, book.state(A, 1, 139));
@@ -266,7 +272,7 @@ class ThreatAwarenessTest {
         var samples = List.of(Charge.at(1, 0.25f), Charge.at(1, 0.75f), Charge.interval(1, 0.9f),
                 Charge.interval(2, 0.95f), Charge.interval(2, 1), Charge.interval(2, 1), Charge.UNKNOWN);
         for (int tick = 0; tick < samples.size(); tick++) {
-            book.signal(A, 1, FRONT, false, samples.get(tick), tick);
+            book.signal(BLAZE, FRONT, samples.get(tick), tick);
             var cue = book.snapshot(tick).getFirst();
             var state = book.state(A, 1, tick);
             var frame = marker(state, false);
@@ -288,20 +294,21 @@ class ThreatAwarenessTest {
     @Test
     void onlyConfirmedDischargeConsumesTheAimAndRepeatedDamageCannotRestartIt() {
         var book = new ThreatAwareness();
-        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 18);
+        book.signal(GUARDIAN, FRONT, Charge.at(0, 1), 18);
         assertTrue(book.recentAim(A, 5, 20));
         assertFalse(book.recentAim(A, 6, 20));
         assertFalse(book.recentAim(A, 5, 21));
         assertTrue(book.impacts(18).isEmpty());
         assertNull(book.snapshot(19).getFirst().preparation(19));
-        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 20);
-        book.discharge(A, 5, FRONT, 20);
-        book.discharge(A, 5, FRONT.negate(), 21);
-        book.signal(A, 5, FRONT, false, Charge.at(0, 1), 21);
+        book.signal(GUARDIAN, FRONT, Charge.at(0, 1), 20);
+        book.discharge(GUARDIAN, FRONT, 20);
+        book.discharge(GUARDIAN, FRONT.negate(), 21);
+        book.signal(GUARDIAN, FRONT, Charge.at(0, 1), 21);
         assertFalse(book.state(A, 5, 20).aiming());
         assertTrue(book.snapshot(21).isEmpty());
         assertTrue(book.flights(21).isEmpty());
         var impact = book.impacts(21).getFirst();
+        assertSame(GUARDIAN, impact.source());
         assertEquals(20, impact.tick());
         assertEquals(FRONT, impact.origin());
         assertEquals(1, impact.strength(26));

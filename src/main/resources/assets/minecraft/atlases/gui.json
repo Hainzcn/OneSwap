@@ -1,0 +1,2669 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:unstitch",
+      "resource": "oneswap:mob_heads/8x8_sheet",
+      "divisor_x": 104,
+      "divisor_y": 112,
+      "regions": [
+        {
+          "sprite": "oneswap:mob_heads/zombified_piglin",
+          "x": 0,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/zoglin",
+          "x": 8,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/zombie",
+          "x": 16,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/giant",
+          "x": 16,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wither_skull",
+          "x": 24,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/white_shulker",
+          "x": 32,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/vindicator",
+          "x": 40,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/squid",
+          "x": 48,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/red_shulker",
+          "x": 56,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/pillager",
+          "x": 64,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/light_grey_shulker",
+          "x": 72,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/gold_rabbit",
+          "x": 80,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/frog/cold_frog",
+          "x": 88,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/black_cat",
+          "x": 96,
+          "y": 0,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/zombie_villager",
+          "x": 0,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/zombie_horse",
+          "x": 8,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/yellow_shulker",
+          "x": 16,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wither_skeleton",
+          "x": 24,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep",
+          "x": 32,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/vex",
+          "x": 40,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/spider",
+          "x": 48,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/red_sheep",
+          "x": 56,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/piglin_brute",
+          "x": 64,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/light_grey_sheep",
+          "x": 72,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/axolotl/gold_axolotl",
+          "x": 80,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cod",
+          "x": 88,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/bee",
+          "x": 96,
+          "y": 8,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/yellow_sheep",
+          "x": 0,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/parrot/yellow_blue_parrot",
+          "x": 8,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf",
+          "x": 16,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wither",
+          "x": 24,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/white_rabbit",
+          "x": 32,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/turtle",
+          "x": 40,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/fox/snow_fox",
+          "x": 48,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/red_cat",
+          "x": 56,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/piglin",
+          "x": 64,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/light_blue_shulker",
+          "x": 72,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/goat",
+          "x": 80,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/chicken",
+          "x": 88,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/bat",
+          "x": 96,
+          "y": 16,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/witch",
+          "x": 0,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/axolotl/wild_axolotl",
+          "x": 8,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/trader_llama",
+          "x": 16,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/white_splotched_rabbit",
+          "x": 24,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/llama",
+          "x": 32,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/tropical_fish",
+          "x": 40,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/slime",
+          "x": 48,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/parrot",
+          "x": 56,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/pig",
+          "x": 64,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/light_blue_sheep",
+          "x": 72,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/glow_squid",
+          "x": 80,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/creeper/charged",
+          "x": 88,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/pale/angry",
+          "x": 96,
+          "y": 24,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/white_cat",
+          "x": 0,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/strider",
+          "x": 8,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/frog/warm_frog",
+          "x": 16,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/warden",
+          "x": 24,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wandering_trader",
+          "x": 32,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/toast_rabbit",
+          "x": 40,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/slime/opaque_slime",
+          "x": 48,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/ravager",
+          "x": 56,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/phantom",
+          "x": 64,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/jellie_cat",
+          "x": 72,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/ghast",
+          "x": 80,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cave_spider",
+          "x": 88,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/bee/angry_bee",
+          "x": 96,
+          "y": 32,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/frog",
+          "x": 0,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/pale/tame",
+          "x": 8,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/tadpole",
+          "x": 16,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat",
+          "x": 24,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/strider/cold_strider",
+          "x": 32,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/stray",
+          "x": 40,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/skeleton_horse",
+          "x": 48,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/ragdoll_cat",
+          "x": 56,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/persian_cat",
+          "x": 64,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/iron_golem",
+          "x": 72,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/fox",
+          "x": 80,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/calico_cat",
+          "x": 88,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/all_black_cat",
+          "x": 96,
+          "y": 40,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/skeleton",
+          "x": 0,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/silverfish",
+          "x": 8,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/siamese_cat",
+          "x": 16,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker",
+          "x": 24,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/snow_golem/sheared_golem",
+          "x": 32,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/salt_rabbit",
+          "x": 40,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/salmon",
+          "x": 48,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/purple_shulker",
+          "x": 56,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/panda",
+          "x": 64,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/illusioner",
+          "x": 72,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/evoker",
+          "x": 80,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/caerbannog_rabbit",
+          "x": 88,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/allay",
+          "x": 96,
+          "y": 48,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/purple_sheep",
+          "x": 0,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/snow_golem",
+          "x": 8,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/pufferfish",
+          "x": 16,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/polar_bear",
+          "x": 24,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/villager",
+          "x": 32,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/pink_shulker",
+          "x": 40,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/pink_sheep",
+          "x": 48,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/axolotl",
+          "x": 56,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/orange_shulker",
+          "x": 64,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/husk",
+          "x": 72,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/endermite",
+          "x": 80,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/trader_llama/brown_trader_llama",
+          "x": 88,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/camel",
+          "x": 96,
+          "y": 56,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/orange_sheep",
+          "x": 0,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/ocelot",
+          "x": 8,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/mule",
+          "x": 16,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/mooshroom",
+          "x": 24,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/magma_cube",
+          "x": 32,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/magenta_shulker",
+          "x": 40,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/magenta_sheep",
+          "x": 48,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/lime_shulker",
+          "x": 56,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/lime_sheep",
+          "x": 64,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/horse",
+          "x": 72,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/enderman",
+          "x": 80,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/brown_shulker",
+          "x": 88,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sniffer",
+          "x": 96,
+          "y": 64,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/hoglin",
+          "x": 0,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/guardian",
+          "x": 8,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/trader_llama/grey_trader_llama",
+          "x": 16,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/grey_shulker",
+          "x": 24,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/grey_sheep",
+          "x": 32,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/parrot/grey_parrot",
+          "x": 40,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/llama/grey_llama",
+          "x": 48,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/green_shulker",
+          "x": 56,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/green_sheep",
+          "x": 64,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/parrot/green_parrot",
+          "x": 72,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/ender_dragon",
+          "x": 80,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/brown_sheep",
+          "x": 88,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/breeze",
+          "x": 96,
+          "y": 72,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/elder_guardian",
+          "x": 0,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/drowned",
+          "x": 8,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/donkey",
+          "x": 16,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/dolphin",
+          "x": 24,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/cyan_shulker",
+          "x": 32,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/cyan_sheep",
+          "x": 40,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/axolotl/cyan_axolotl",
+          "x": 48,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/creeper",
+          "x": 56,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/trader_llama/creamy_trader_llama",
+          "x": 64,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/llama/creamy_llama",
+          "x": 72,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cow",
+          "x": 80,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit",
+          "x": 88,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/armadillo",
+          "x": 96,
+          "y": 80,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/panda/brown_panda",
+          "x": 0,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/mooshroom/brown_mooshroom",
+          "x": 8,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/llama/brown_llama",
+          "x": 16,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/cat/british_shorthair_cat",
+          "x": 24,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/blue_shulker",
+          "x": 32,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/blue_sheep",
+          "x": 40,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/parrot/blue_parrot",
+          "x": 48,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/axolotl/blue_axolotl",
+          "x": 56,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/blaze",
+          "x": 64,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/shulker/black_shulker",
+          "x": 72,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/sheep/black_sheep",
+          "x": 80,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/rabbit/black_rabbit",
+          "x": 88,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/bogged",
+          "x": 96,
+          "y": 88,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/ashen",
+          "x": 0,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/black",
+          "x": 8,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/chestnut",
+          "x": 16,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/rusty",
+          "x": 24,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/spotted",
+          "x": 32,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/striped",
+          "x": 40,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/woods",
+          "x": 48,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/snowy",
+          "x": 56,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/ashen/tame",
+          "x": 64,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/black/tame",
+          "x": 72,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/chestnut/tame",
+          "x": 80,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/rusty/tame",
+          "x": 88,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/spotted/tame",
+          "x": 96,
+          "y": 96,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/striped/tame",
+          "x": 0,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/woods/tame",
+          "x": 8,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/snowy/tame",
+          "x": 16,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/ashen/angry",
+          "x": 24,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/black/angry",
+          "x": 32,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/chestnut/angry",
+          "x": 40,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/rusty/angry",
+          "x": 48,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/spotted/angry",
+          "x": 56,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/striped/angry",
+          "x": 64,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/woods/angry",
+          "x": 72,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        },
+        {
+          "sprite": "oneswap:mob_heads/wolf/snowy/angry",
+          "x": 80,
+          "y": 104,
+          "width": 8,
+          "height": 8
+        }
+      ]
+    },
+    {
+      "type": "minecraft:unstitch",
+      "resource": "oneswap:mob_heads/16x16_sheet",
+      "divisor_x": 208,
+      "divisor_y": 240,
+      "regions": [
+        {
+          "sprite": "oneswap:mob_heads/16x16/zombified_piglin",
+          "x": 0,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/zoglin",
+          "x": 16,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/zombie",
+          "x": 32,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/giant",
+          "x": 32,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf",
+          "x": 48,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/white_splotched_rabbit",
+          "x": 64,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/warden",
+          "x": 80,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/strider/cold_strider",
+          "x": 96,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/salt_rabbit",
+          "x": 112,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/pink_shulker",
+          "x": 128,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/magenta_sheep",
+          "x": 144,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/llama/grey_llama",
+          "x": 160,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/creeper",
+          "x": 176,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/blaze",
+          "x": 192,
+          "y": 0,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/zombie_villager",
+          "x": 0,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/zombie_horse",
+          "x": 16,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/yellow_shulker",
+          "x": 32,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wither_skull",
+          "x": 48,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/white_shulker",
+          "x": 64,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wandering_trader",
+          "x": 80,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/stray",
+          "x": 96,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/salmon",
+          "x": 112,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/pink_sheep",
+          "x": 128,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/lime_shulker",
+          "x": 144,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/green_shulker",
+          "x": 160,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/trader_llama/creamy_trader_llama",
+          "x": 176,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/black_shulker",
+          "x": 192,
+          "y": 16,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/yellow_sheep",
+          "x": 0,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/parrot/yellow_blue_parrot",
+          "x": 16,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/worried_panda",
+          "x": 32,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wither_skeleton",
+          "x": 48,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep",
+          "x": 64,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/vindicator",
+          "x": 80,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/squid",
+          "x": 96,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/red_shulker",
+          "x": 112,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/axolotl",
+          "x": 128,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/lime_sheep",
+          "x": 144,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/green_sheep",
+          "x": 160,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/llama/creamy_llama",
+          "x": 176,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/black_sheep",
+          "x": 192,
+          "y": 32,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wither",
+          "x": 0,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/witch",
+          "x": 16,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/axolotl/wild_axolotl",
+          "x": 32,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/trader_llama",
+          "x": 48,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/white_rabbit",
+          "x": 64,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/vex",
+          "x": 80,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/spider",
+          "x": 96,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/red_sheep",
+          "x": 112,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/pillager",
+          "x": 128,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/light_grey_shulker",
+          "x": 144,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/parrot/green_parrot",
+          "x": 160,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cow",
+          "x": 176,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/black_rabbit",
+          "x": 192,
+          "y": 48,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/llama",
+          "x": 0,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/white_cat",
+          "x": 16,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/weak_panda",
+          "x": 32,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/strider",
+          "x": 48,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/frog/warm_frog",
+          "x": 64,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/turtle",
+          "x": 80,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/fox/snow_fox",
+          "x": 96,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/red_cat",
+          "x": 112,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/piglin_brute",
+          "x": 128,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/light_grey_sheep",
+          "x": 144,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/gold_rabbit",
+          "x": 160,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/frog/cold_frog",
+          "x": 176,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/black_cat",
+          "x": 192,
+          "y": 64,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/tropical_fish",
+          "x": 0,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/toast_rabbit",
+          "x": 16,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/frog",
+          "x": 32,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/pale/tame",
+          "x": 48,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/tadpole",
+          "x": 64,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat",
+          "x": 80,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/slime",
+          "x": 96,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/parrot",
+          "x": 112,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/piglin",
+          "x": 128,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/light_blue_shulker",
+          "x": 144,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/axolotl/gold_axolotl",
+          "x": 160,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cod",
+          "x": 176,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/bee",
+          "x": 192,
+          "y": 80,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/slime/opaque_slime",
+          "x": 0,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/skeleton_horse",
+          "x": 16,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/skeleton",
+          "x": 32,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/silverfish",
+          "x": 48,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/siamese_cat",
+          "x": 64,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker",
+          "x": 80,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/snow_golem/sheared_golem",
+          "x": 96,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/ravager",
+          "x": 112,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/pig",
+          "x": 128,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/light_blue_sheep",
+          "x": 144,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/goat",
+          "x": 160,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/chicken",
+          "x": 176,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/bat",
+          "x": 192,
+          "y": 96,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/ragdoll_cat",
+          "x": 0,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/purple_shulker",
+          "x": 16,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/purple_sheep",
+          "x": 32,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/snow_golem",
+          "x": 48,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/pufferfish",
+          "x": 64,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/polar_bear",
+          "x": 80,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/playful_panda",
+          "x": 96,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/villager",
+          "x": 112,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/phantom",
+          "x": 128,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/lazy_panda",
+          "x": 144,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/glow_squid",
+          "x": 160,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/creeper/charged",
+          "x": 176,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/pale/angry",
+          "x": 192,
+          "y": 112,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/persian_cat",
+          "x": 0,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda",
+          "x": 16,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/orange_shulker",
+          "x": 32,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/orange_sheep",
+          "x": 48,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/ocelot",
+          "x": 64,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/mule",
+          "x": 80,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/mooshroom",
+          "x": 96,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/magma_cube",
+          "x": 112,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/magenta_shulker",
+          "x": 128,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/jellie_cat",
+          "x": 144,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/ghast",
+          "x": 160,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cave_spider",
+          "x": 176,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/bee/angry_bee",
+          "x": 192,
+          "y": 128,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/iron_golem",
+          "x": 0,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/illusioner",
+          "x": 16,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/husk",
+          "x": 32,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/horse",
+          "x": 48,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/hoglin",
+          "x": 64,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/guardian",
+          "x": 80,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/trader_llama/grey_trader_llama",
+          "x": 96,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/grey_shulker",
+          "x": 112,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/grey_sheep",
+          "x": 128,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/parrot/grey_parrot",
+          "x": 144,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/fox",
+          "x": 160,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/calico_cat",
+          "x": 176,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/all_black_cat",
+          "x": 192,
+          "y": 144,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/evoker",
+          "x": 0,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/endermite",
+          "x": 16,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/enderman",
+          "x": 32,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/ender_dragon",
+          "x": 48,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/elder_guardian",
+          "x": 64,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/drowned",
+          "x": 80,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/donkey",
+          "x": 96,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/dolphin",
+          "x": 112,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/cyan_shulker",
+          "x": 128,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/cyan_sheep",
+          "x": 144,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/axolotl/cyan_axolotl",
+          "x": 160,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit/caerbannog_rabbit",
+          "x": 176,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/allay",
+          "x": 192,
+          "y": 160,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/trader_llama/brown_trader_llama",
+          "x": 0,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/brown_shulker",
+          "x": 16,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/brown_sheep",
+          "x": 32,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/rabbit",
+          "x": 48,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/brown_panda",
+          "x": 64,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/mooshroom/brown_mooshroom",
+          "x": 80,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/llama/brown_llama",
+          "x": 96,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/cat/british_shorthair_cat",
+          "x": 112,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/shulker/blue_shulker",
+          "x": 128,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sheep/blue_sheep",
+          "x": 144,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/parrot/blue_parrot",
+          "x": 160,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/axolotl/blue_axolotl",
+          "x": 176,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/panda/aggressive_panda",
+          "x": 192,
+          "y": 176,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/camel",
+          "x": 0,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/sniffer",
+          "x": 16,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/breeze",
+          "x": 32,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/armadillo",
+          "x": 48,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/bogged",
+          "x": 64,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/ashen",
+          "x": 80,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/black",
+          "x": 96,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/chestnut",
+          "x": 112,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/rusty",
+          "x": 128,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/spotted",
+          "x": 144,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/striped",
+          "x": 160,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/snowy",
+          "x": 176,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/woods",
+          "x": 192,
+          "y": 192,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/ashen/tame",
+          "x": 0,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/black/tame",
+          "x": 16,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/chestnut/tame",
+          "x": 32,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/rusty/tame",
+          "x": 48,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/spotted/tame",
+          "x": 64,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/striped/tame",
+          "x": 80,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/snowy/tame",
+          "x": 96,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/woods/tame",
+          "x": 112,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/ashen/angry",
+          "x": 128,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/black/angry",
+          "x": 144,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/chestnut/angry",
+          "x": 160,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/rusty/angry",
+          "x": 176,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/spotted/angry",
+          "x": 192,
+          "y": 208,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/striped/angry",
+          "x": 0,
+          "y": 224,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/snowy/angry",
+          "x": 16,
+          "y": 224,
+          "width": 16,
+          "height": 16
+        },
+        {
+          "sprite": "oneswap:mob_heads/16x16/wolf/woods/angry",
+          "x": 32,
+          "y": 224,
+          "width": 16,
+          "height": 16
+        }
+      ]
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/camel_husk",
+      "sprite": "oneswap:mob_heads/camel_husk"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/camel_husk",
+      "sprite": "oneswap:mob_heads/16x16/camel_husk"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/copper_golem",
+      "sprite": "oneswap:mob_heads/copper_golem"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/copper_golem",
+      "sprite": "oneswap:mob_heads/16x16/copper_golem"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/creaking",
+      "sprite": "oneswap:mob_heads/creaking"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/creaking",
+      "sprite": "oneswap:mob_heads/16x16/creaking"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/happy_ghast",
+      "sprite": "oneswap:mob_heads/happy_ghast"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/happy_ghast",
+      "sprite": "oneswap:mob_heads/16x16/happy_ghast"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/mannequin",
+      "sprite": "oneswap:mob_heads/mannequin"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/mannequin",
+      "sprite": "oneswap:mob_heads/16x16/mannequin"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/nautilus",
+      "sprite": "oneswap:mob_heads/nautilus"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/nautilus",
+      "sprite": "oneswap:mob_heads/16x16/nautilus"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/parched",
+      "sprite": "oneswap:mob_heads/parched"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/parched",
+      "sprite": "oneswap:mob_heads/16x16/parched"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/zombie_nautilus",
+      "sprite": "oneswap:mob_heads/zombie_nautilus"
+    },
+    {
+      "type": "minecraft:single",
+      "resource": "oneswap:mob_heads/zombie_nautilus",
+      "sprite": "oneswap:mob_heads/16x16/zombie_nautilus"
+    }
+  ]
+}

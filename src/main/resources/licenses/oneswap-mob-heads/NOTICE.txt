@@ -1,0 +1,11 @@
+OneSwap Mob Heads 1.21.11
+
+Entity-Icons by Simplexity Development
+https://github.com/Simplexity-Development/Entity-Icons
+8x8_sheet.png and 16x16_sheet.png with sprite coordinates from the corresponding JSON indexes.
+CC0 1.0 Universal. See Entity-Icons-CC0.txt.
+
+Mob Spawners Visualized (RoseStacker) by Nycto
+https://github.com/Nycto9648/Mob-Spawners-Visualized-RoseStacker-ResourcePack
+camel_husk, copper_golem, creaking, happy_ghast, mannequin, nautilus, parched and zombie_nautilus.
+Copyright (c) 2026 Nycto. MIT License. See Nycto-MIT.txt.

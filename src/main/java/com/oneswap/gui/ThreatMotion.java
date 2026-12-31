@@ -201,7 +201,7 @@ final class ThreatMotion {
             Priority rank = !phase.danger() ? Priority.FEEDBACK : p == 0 ? Priority.SOLE_DANGER
                     : elapsed < 104 ? Priority.RELEASE : Priority.FLIGHT;
             return new Arc(shot.uuid(), angle, rank, phase.danger() ? remaining : Double.POSITIVE_INFINITY,
-                    phase == Phase.DIRECT, color(current(now), opacity), amount, wave, null);
+                    phase == Phase.DIRECT, color(current(now), opacity), amount, wave, null, shot.source());
         }
     }
 
@@ -237,15 +237,16 @@ final class ThreatMotion {
         }
         for (var impact : impacts) {
             var direction = impact.origin().subtract(observer);
-            var source = new Burst(impact.uuid(), impact.uuid(), impact.id(), impact.tick(), impact.origin());
-            var reaction = kick(source, impact.uuid(), tick, now, observer);
+            var source = impact.source();
+            var burst = new Burst(source.uuid(), source.uuid(), source.id(), impact.tick(), impact.origin());
+            var reaction = kick(burst, source.uuid(), tick, now, observer);
             double strength = impact.strength(tick + (double) partial);
             double opacity = reaction == null ? 0.9 : reaction.opacity(now, 0.9);
             double amount = reaction == null ? 0 : reaction.amount(now);
             double angle = bearing.applyAsDouble(direction);
             if (reaction != null) angle = reaction.angle(bearing, angle, now);
-            choices.add(new Arc(impact.uuid(), angle, strength == 1 ? Priority.RELEASE : Priority.FADE,
-                    Double.POSITIVE_INFINITY, false, color(RED, strength * opacity), amount, null, null));
+            choices.add(new Arc(source.uuid(), angle, strength == 1 ? Priority.RELEASE : Priority.FADE,
+                    Double.POSITIVE_INFINITY, false, color(RED, strength * opacity), amount, null, null, source));
         }
         aims.clear();
         for (var cue : sources) {
@@ -253,13 +254,13 @@ final class ThreatMotion {
             double red = cue.attackStrength(tick + (double) partial);
             double yellow = cue.aimStrength(tick + (double) partial);
             if (red == 0 && yellow == 0) continue;
-            if (yellow > 0) aims.put(cue.uuid(), new Aim(cue.id(), direction));
+            if (yellow > 0) aims.put(cue.source().uuid(), new Aim(cue.source().id(), direction));
             var sweep = Sweep.of(cue.preparation(tick), partial);
             boolean attack = sweep == null && (red == 1 || red > 0 && yellow == 0);
             Priority rank = attack && red == 1 ? Priority.RELEASE : cue.aimed() == tick ? Priority.AIM : Priority.FADE;
-            choices.add(new Arc(cue.uuid(), bearing.applyAsDouble(direction), rank, Double.POSITIVE_INFINITY,
+            choices.add(new Arc(cue.source().uuid(), bearing.applyAsDouble(direction), rank, Double.POSITIVE_INFINITY,
                     false, color(attack ? RED : YELLOW, 0.9 * (attack ? red : yellow)), 0, null,
-                    sweep));
+                    sweep, cue.source()));
         }
         last = prioritize(choices, last);
         for (var track : tracks.values()) track.visible = null;
