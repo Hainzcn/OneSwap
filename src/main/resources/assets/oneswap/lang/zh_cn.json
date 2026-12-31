@@ -241,11 +241,11 @@
   "oneswap.gui.entityId": "实体注册 ID",
   "oneswap.gui.entityMissing": "无匹配实体",
   "oneswap.gui.pearlLanding": "珍珠落点",
-  "oneswap.gui.pearlLanding.tip": "本人珍珠为紫色，其他玩家的为粉色。手持时显示虚线，投出后显示实线。半透明色块标出首碰位置，能确认传送位置时显示站立碰撞箱。",
+  "oneswap.gui.pearlLanding.tip": "手持时用虚线，投出后用实线。本人珍珠用紫色方块标出首碰。其他玩家的珍珠为粉色，能确认传送位置时另显示站立碰撞箱。",
   "oneswap.gui.incomingPaths": "来袭投掷物轨迹",
-  "oneswap.gui.incomingPaths.tip": "实线显示可见的来袭箭矢、三叉戟和风弹至首次碰撞的路径。灰色表示来源未确认。",
+  "oneswap.gui.incomingPaths.tip": "实线显示可见的来袭箭矢、三叉戟和风弹至首次碰撞的路径。预计直击本人时整条线变红，其他路径以橙色表示敌对来源、灰色表示来源未确认。",
   "oneswap.gui.dangerWarning": "投掷物危险预警",
-  "oneswap.gui.dangerWarning.tip": "橙红色表示预计命中，琥珀色表示风弹可能波及。屏外危险以色块提示。",
+  "oneswap.gui.dangerWarning.tip": "红色表示预计直击，琥珀色表示风弹可能波及。轨迹关闭时仍提示危险末段，屏外危险以色块提示。",
   "oneswap.gui.targetHealth": "血量与预计伤害",
   "oneswap.gui.targetHealth.tip": "仅为主目标、辅助目标和近期受伤的可见目标显示。金色段为吸收量，浅色覆盖为预计损失。",
   "oneswap.gui.airLanding": "空中落点预测",
@@ -265,5 +265,5 @@
   "oneswap.gui.assistDetach": "砸击辅助自动收翼",
   "oneswap.gui.assistDetach.tip": "仅在作弊模式、辅助瞄准和鞘翅切换均生效且已锁定砸击目标时尝试一次。取消辅助不会重新穿回鞘翅。",
   "oneswap.gui.incomingAim": "其他玩家出手预览",
-  "oneswap.gui.incomingAim.tip": "橙色虚线估算可见非队友此刻松弓、投出三叉戟或发射已装箭弩的路径。预计命中本人时加亮。预览不触发预警或智能副手。"
+  "oneswap.gui.incomingAim.tip": "橙色虚线预览可见非队友此刻松弓、发射已装箭的弩或投出三叉戟的路径。预计直击本人时整条线变红，接近命中处淡出。预览不触发预警或智能副手。"
 }

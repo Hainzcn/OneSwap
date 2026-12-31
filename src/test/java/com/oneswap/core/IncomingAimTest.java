@@ -78,7 +78,7 @@ class IncomingAimTest {
     }
 
     @Test
-    void preReleaseContactOnlyBrightensTheVisiblePreview() {
+    void preReleaseFirstContactIsDisplayOnly() {
         var shooter = new ProjectilePath.Body(SHOOTER, Box.of(EYE, 0.6, 1.8, 0.6), Vec3d.ZERO, null);
         var front = new ProjectilePath.Body(new UUID(3, 3), Box.of(EYE.add(0, 0, -4), 0.6, 1.8, 0.6), Vec3d.ZERO, null);
         ProjectileForecast.Terrain open = (from, to, tick) -> null;
@@ -102,6 +102,24 @@ class IncomingAimTest {
     }
 
     @Test
+    void temporaryOcclusionDoesNotCutOffThePathOrHideDirectHits() {
+        var partlyHidden = new ProjectileForecast.Terrain() {
+            public ProjectilePath.Hit block(Vec3d from, Vec3d to, int tick) { return null; }
+            public boolean clear(Vec3d from, Vec3d to) { return to.z < 1; }
+        };
+        for (var held : List.of(BOW, new Held(Weapon.CROSSBOW, Hand.OFF_HAND, 0),
+                new Held(Weapon.TRIDENT, Hand.MAIN_HAND, 10))) {
+            var open = trace(held, List.of(), (from, to, tick) -> null);
+            var result = trace(held, List.of(), partlyHidden);
+            assertTrue(result.intersects());
+            assertEquals(open.path(), result.path());
+            assertEquals(EYE, result.path().getFirst());
+            assertTrue(result.path().size() >= 4);
+            assertTrue(result.path().getLast().z >= 0.3 && result.path().getLast().z < 1);
+        }
+    }
+
+    @Test
     void releaseHandoffIsSpecificToShooterAndAmmunition() {
         var released = Set.of(new IncomingAim.Release(SHOOTER, Kind.ARROW));
         assertTrue(released.contains(IncomingAim.Release.of(SHOOTER, BOW)));
@@ -120,6 +138,7 @@ class IncomingAimTest {
         var path = List.of(EYE, EYE.add(LOOK));
         var aim = new IncomingAim(1, SHOOTER, BOW, LOOK, path, false);
         assertTrue(aim.continues(aim));
+        assertFalse(aim.continues(new IncomingAim(1, SHOOTER, BOW, LOOK, path, true)));
         assertFalse(aim.continues(new IncomingAim(1, SHOOTER, BOW, LOOK.negate(), path, false)));
         assertFalse(aim.continues(new IncomingAim(1, SELF, BOW, LOOK, path, false)));
         assertFalse(aim.continues(new IncomingAim(2, SHOOTER, BOW, LOOK, path, false)));

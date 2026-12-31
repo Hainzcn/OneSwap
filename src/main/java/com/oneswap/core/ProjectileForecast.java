@@ -51,7 +51,7 @@ public final class ProjectileForecast {
     public enum Risk { NONE, DIRECT, BLAST }
     public record Prediction(int id, UUID uuid, Kind kind, Source source, Vec3d origin, Vec3d direction,
                              Vec3d impact, Direction side, Box arrival, double time, double speed, Risk risk,
-                             List<Vec3d> path) {
+                             List<Vec3d> path, boolean showsImpact) {
         public boolean launched() { return id != HELD_PEARL; }
 
         public Vec3d position(MinecraftClient mc, float progress) {
@@ -66,10 +66,7 @@ public final class ProjectileForecast {
             return options(cfg, true).full(kind, source);
         }
 
-        public boolean showsImpact() {
-            return impact != null && !path.isEmpty() && path.getLast().equals(impact);
-        }
-        public boolean danger() { return risk != Risk.NONE; }
+        public boolean danger() { return source != Source.SELF && risk != Risk.NONE; }
         boolean credible() { return danger() && time <= 10 && source == Source.HOSTILE; }
     }
 
@@ -235,7 +232,6 @@ public final class ProjectileForecast {
     }
 
     private static Terrain terrain(MinecraftClient mc) {
-        var player = mc.player;
         return new Terrain() {
             public ProjectilePath.Hit block(Vec3d from, Vec3d to, int tick) {
                 return ProjectilePath.obstruction(mc, from, to, tick);
@@ -246,8 +242,7 @@ public final class ProjectileForecast {
             }
 
             public Box standing(Launch launch, Vec3d from) {
-                var owner = launch.id == HELD_PEARL ? player : mc.world.getEntityById(launch.id) instanceof EnderPearlEntity e
-                        ? e.getOwner() : null;
+                var owner = mc.world.getEntityById(launch.id) instanceof EnderPearlEntity e ? e.getOwner() : null;
                 if (!(owner instanceof PlayerEntity target) || !target.isAlive()) return null;
                 var body = target.getDimensions(EntityPose.STANDING).getBoxAt(from);
                 if (!PlayerPath.loaded(mc, body) || !mc.world.isSpaceEmpty(target, body)
@@ -278,14 +273,16 @@ public final class ProjectileForecast {
 
     private static Risk risk(Launch launch, ProjectilePath.Hit hit, UUID player, PlayerPath path,
                              Terrain terrain, int tick) {
-        if (launch.kind == Kind.PEARL || launch.source == Source.SELF) return Risk.NONE;
+        if (launch.kind == Kind.PEARL) return Risk.NONE;
         if (player.equals(hit.entity())) return Risk.DIRECT;
         double radius = launch.kind.blastRadius();
-        if (radius == 0) return Risk.NONE;
+        if (radius == 0 || launch.source == Source.SELF) return Risk.NONE;
         var center = hit.side() == null ? hit.position()
                 : hit.position().add(Vec3d.of(hit.side().getVector()).multiply(0.25));
         var self = path.at(tick);
-        var offset = path.at(tick + 1).feet().subtract(self.feet()).multiply(hit.time() - tick);
+        var next = path.at(tick + 1);
+        if (!next.reliable()) return Risk.NONE;
+        var offset = next.feet().subtract(self.feet()).multiply(hit.time() - tick);
         return self.feet().add(offset).squaredDistanceTo(center) < radius * radius
                 && terrain.clear(self.eye().add(offset), center) ? Risk.BLAST : Risk.NONE;
     }
@@ -296,7 +293,6 @@ public final class ProjectileForecast {
         boolean whole = options.full(launch.kind, launch.source);
         Vec3d from = launch.origin;
         Vec3d v = launch.velocity;
-        boolean visible = whole;
         List<Vec3d> nodes = whole || options.warnings ? new ArrayList<>(whole ? 16 : 4) : List.of();
         if (whole) nodes.add(from);
         Vec3d[] tail = !whole && options.warnings ? new Vec3d[4] : null;
@@ -314,30 +310,32 @@ public final class ProjectileForecast {
             if (left || !launch.owners.contains(player)) {
                 var self = path.at(t);
                 var next = path.at(t + 1);
-                if (!next.reliable() && !pearl && launch.source != Source.SELF) break;
-                if (next.reliable()) first = ProjectilePath.nearer(first, from, to, t, player,
-                        self.body().expand(margin), next.feet().subtract(self.feet()));
+                // 本人未来位置失效时仍可推演已加载区域内的弹体，不能据此认定本人将受击。
+                if (next.reliable()) {
+                    first = ProjectilePath.nearer(first, from, to, t, player,
+                            self.body().expand(margin), next.feet().subtract(self.feet()));
+                } else if (!whole) {
+                    break;
+                }
             }
             if (first != null && first.type() == ProjectilePath.Type.UNKNOWN) break;
             Vec3d end = first == null ? to : first.position();
-            if (visible && terrain.clear(path.at(0).eye(), end.lerp(from, 0.01))) nodes.add(end);
-            else visible = false;
+            // 轨迹受世界深度测试遮挡。单个采样点不可见不代表后续线段也不可见。
+            if (whole) nodes.add(end);
             if (tail != null) tail[t % 4] = from;
             if (first != null) {
                 Risk risk = risk(launch, first, player, path, terrain, t);
                 if (!whole && risk == Risk.NONE) return null;
                 if (tail != null) {
-                    for (int i = Math.max(0, t - 2); i <= t; i++) {
-                        Vec3d node = tail[i % 4];
-                        if (terrain.clear(path.at(0).eye(), node)) nodes.add(node);
-                        else nodes.clear();
-                    }
-                    if (terrain.clear(path.at(0).eye(), end.lerp(from, 0.01))) nodes.add(end);
+                    for (int i = Math.max(0, t - 2); i <= t; i++) nodes.add(tail[i % 4]);
+                    nodes.add(end);
                 }
+                boolean marker = whole && risk != Risk.DIRECT && terrain.clear(path.at(0).eye(), end.lerp(from, 0.01));
                 // 原版珍珠传送读取 getLastRenderPos()，对应首碰线段的起点。
-                var arrival = pearl && visible && first.side() == Direction.UP ? terrain.standing(launch, from) : null;
+                var arrival = pearl && launch.source != Source.SELF && marker && first.side() == Direction.UP
+                        ? terrain.standing(launch, from) : null;
                 return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                        end, first.side(), arrival, first.time(), v.length(), risk, List.copyOf(nodes));
+                        end, first.side(), arrival, first.time(), v.length(), risk, List.copyOf(nodes), marker);
             }
             if (!left && !launch.kind.persistent()) left = departed(launch, bodies, player, path, to, v, t + 1);
             from = to;
@@ -345,6 +343,6 @@ public final class ProjectileForecast {
         }
         if (!whole) return null;
         return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                null, null, null, nodes.size() - 1, v.length(), Risk.NONE, List.copyOf(nodes));
+                null, null, null, nodes.size() - 1, v.length(), Risk.NONE, List.copyOf(nodes), false);
     }
 }

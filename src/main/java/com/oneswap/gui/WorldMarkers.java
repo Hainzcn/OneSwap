@@ -3,8 +3,12 @@ package com.oneswap.gui;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.AirLanding;
+import com.oneswap.core.IncomingAim;
 import com.oneswap.core.ProjectileForecast;
 import com.oneswap.core.ProjectileForecast.Prediction;
+import com.oneswap.core.ProjectileForecast.Risk;
+import com.oneswap.gui.WorldLines.Fade;
+import com.oneswap.gui.WorldLines.Stroke;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
@@ -17,7 +21,6 @@ import java.util.Objects;
 /** 每帧在世界坐标中采样一次，绘制阶段不保留实体引用，也不重新求解碰撞。 */
 final class WorldMarkers {
     record Face(Vec3d a, Vec3d b, Vec3d c, Vec3d d, int color) {}
-    record Stroke(List<Vec3d> points, boolean dashed, int color) {}
 
     private static final int LANDING = 0x8051D9F3;
     private static final int SHOT = 0xDCFFE9B4;
@@ -36,17 +39,18 @@ final class WorldMarkers {
         if (main != null && main.area() != null) area(main.area(), main.marker().kind(), sample.color());
         if (cfg.arrowGuide && !scene.path().isEmpty()) {
             boolean continuous = old != null && Objects.equals(scene.assist(), old.assist());
-            preview(scene.path(), continuous ? old.path() : List.of(), progress, SHOT);
+            trajectory(preview(scene.path(), continuous ? old.path() : List.of(), progress), true, SHOT, false);
         }
         if (cfg.arrowGuide && cfg.targetTrail) {
             if (main != null && main.current().shot() != null) {
                 var prior = sample.priorTarget();
-                preview(main.current().shot().targetPath(), prior == null ? List.of() : prior.targetPath(), progress, 0xB072DDFF);
+                var path = preview(main.current().shot().targetPath(), prior == null ? List.of() : prior.targetPath(), progress);
+                if (path.size() >= 2) strokes.add(new Stroke(path, true, 0xB072DDFF, Fade.NONE));
             }
             if (scene.lines()) {
                 for (var target : sample.targets()) {
                     if (target.mark().primary() || target.predicted() == null) continue;
-                    strokes.add(new Stroke(List.of(target.center(), target.predicted()), true, 0x9972DDFF));
+                    strokes.add(new Stroke(List.of(target.center(), target.predicted()), true, 0x9972DDFF, Fade.NONE));
                 }
             }
         }
@@ -54,8 +58,7 @@ final class WorldMarkers {
             for (var aim : scene.aims().values()) {
                 if (!aim.matches(mc)) continue;
                 var prior = old == null ? null : old.aims().get(aim.uuid());
-                preview(aim.path(), aim.continues(prior) ? prior.path() : List.of(), progress,
-                        aim.intersects() ? 0xC3FFB766 : 0x69FFB766);
+                incoming(aim, prior, progress);
             }
         }
         for (var p : sample.projectiles()) {
@@ -63,11 +66,21 @@ final class WorldMarkers {
         }
     }
 
-    private void preview(List<Vec3d> path, List<Vec3d> old, float progress, int color) {
-        if (path.size() < 2) return;
-        boolean blend = old.size() >= 2 && old.getFirst().squaredDistanceTo(path.getFirst()) < 4
+    void incoming(IncomingAim aim, IncomingAim prior, float progress) {
+        var points = preview(aim.path(), aim.continues(prior) ? prior.path() : List.of(), progress);
+        trajectory(points, true, 0x69FFB766, aim.intersects());
+    }
+
+    private void trajectory(List<Vec3d> points, boolean dashed, int color, boolean direct) {
+        if (points.size() < 2) return;
+        strokes.add(new Stroke(points, dashed, direct ? AimStyle.danger(Risk.DIRECT) : color,
+                direct ? Fade.DIRECT : Fade.CAMERA));
+    }
+
+    private static List<Vec3d> preview(List<Vec3d> path, List<Vec3d> old, float progress) {
+        boolean blend = path.size() >= 2 && old.size() >= 2 && old.getFirst().squaredDistanceTo(path.getFirst()) < 4
                 && old.getLast().squaredDistanceTo(path.getLast()) < 4;
-        strokes.add(new Stroke(blend ? interpolate(path, old, progress) : path, true, color));
+        return blend ? interpolate(path, old, progress) : path;
     }
 
     private static List<Vec3d> interpolate(List<Vec3d> path, List<Vec3d> old, float progress) {
@@ -92,13 +105,17 @@ final class WorldMarkers {
         var prior = connects(sample.prior(), p) ? sample.prior() : null;
         var points = flight(p, prior, sample.position(), progress);
         int color = color(p);
-        int split = sample.warn() ? Math.max(0, points.size() - 4) : points.size() - 1;
-        if (sample.whole() && split > 0) strokes.add(new Stroke(points.subList(0, split + 1), !p.launched(), color));
-        if (sample.warn() && points.size() > 1) {
-            strokes.add(new Stroke(points.subList(split, points.size()), false, AimStyle.danger(p.risk())));
+        int tail = Math.max(0, points.size() - 4);
+        if (sample.warn() && p.risk() == Risk.BLAST) {
+            if (sample.whole()) trajectory(points.subList(0, tail + 1), false, color, false);
+            trajectory(points.subList(tail, points.size()), false, AimStyle.danger(Risk.BLAST), false);
+        } else {
+            trajectory(sample.whole() ? points : points.subList(tail, points.size()), !p.launched(), color,
+                    p.risk() == Risk.DIRECT);
         }
         if (!sample.whole() || !p.showsImpact()) return;
-        double radius = p.kind() == ProjectileForecast.Kind.PEARL ? 0.12 : 0.075;
+        double radius = p.kind() != ProjectileForecast.Kind.PEARL ? 0.075
+                : p.source() == ProjectileForecast.Source.SELF ? 0.2 : 0.12;
         impact(points.getLast(), p.side(), p.direction(), radius, color);
         if (p.arrival() != null) {
             var body = p.arrival();
@@ -112,7 +129,7 @@ final class WorldMarkers {
         if (!p.launched()) return prior == null ? nodes : interpolate(nodes, prior.path(), progress);
         // 仅预警时可能只保留末段，不能用直线把实体与末段跨接起来。
         boolean start = nodes.getFirst().equals(p.origin()) && !position.equals(p.origin());
-        boolean end = prior != null && p.showsImpact();
+        boolean end = prior != null && p.impact() != null;
         if (!start && !end) return nodes;
         var path = new ArrayList<Vec3d>(nodes.size() + 1);
         if (start) path.add(position);
@@ -125,11 +142,12 @@ final class WorldMarkers {
         if (old == null || old.id() != current.id() || !old.uuid().equals(current.uuid()) || old.kind() != current.kind()
                 || old.source() != current.source() || old.direction().dotProduct(current.direction()) < 0.9
                 || old.path().isEmpty() || current.path().isEmpty()
-                || old.side() != current.side() || old.showsImpact() != current.showsImpact()
+                || old.side() != current.side() || old.risk() != current.risk()
+                || (old.impact() == null) != (current.impact() == null)
                 || (old.arrival() == null) != (current.arrival() == null)
                 || old.origin().squaredDistanceTo(current.origin()) > 16
                 || old.path().getLast().squaredDistanceTo(current.path().getLast()) >= 4) return false;
-        if (current.showsImpact() && current.side() != null
+        if (current.impact() != null && current.side() != null
                 && Math.abs(current.impact().subtract(old.impact()).dotProduct(Vec3d.of(current.side().getVector()))) > 1e-4) {
             return false;
         }
@@ -147,7 +165,7 @@ final class WorldMarkers {
             return;
         }
         strokes.add(new Stroke(List.of(corner(box, 0), corner(box, 1), corner(box, 3), corner(box, 2), corner(box, 0)),
-                true, AimStyle.area(area, color)));
+                true, AimStyle.area(area, color), Fade.NONE));
     }
 
     private void fill(Box box, int color) {
@@ -164,7 +182,7 @@ final class WorldMarkers {
         for (int i = 0; i < 8; i++) {
             points[i] = corner(box, i);
             for (int bit = 1; bit <= 4; bit *= 2) {
-                if ((i & bit) != 0) strokes.add(new Stroke(List.of(points[i - bit], points[i]), false, color));
+                if ((i & bit) != 0) strokes.add(new Stroke(List.of(points[i - bit], points[i]), false, color, Fade.NONE));
             }
         }
     }

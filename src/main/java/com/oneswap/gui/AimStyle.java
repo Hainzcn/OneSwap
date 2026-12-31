@@ -28,7 +28,7 @@ final class AimStyle {
     }
 
     static int danger(ProjectileForecast.Risk risk) {
-        return risk == ProjectileForecast.Risk.BLAST ? 0xEFFFBE48 : 0xEFFF594E;
+        return risk == ProjectileForecast.Risk.BLAST ? 0xEFFFBE48 : 0xEFFF4250;
     }
 
     static int color(UUID id, AimSolution aim, boolean primary, CombatScene old, float progress) {

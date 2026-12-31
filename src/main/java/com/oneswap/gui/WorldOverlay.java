@@ -20,7 +20,7 @@ import java.util.List;
 
 /** 世界标记与相机参数绑定到同一帧，顶点交由原版半透明图层完成深度测试。 */
 public final class WorldOverlay {
-    private record Frame(Vec3d camera, WorldLines lines, List<WorldMarkers.Face> faces, List<WorldMarkers.Stroke> strokes) {}
+    private record Frame(Vec3d camera, WorldLines lines, List<WorldMarkers.Face> faces, List<WorldLines.Stroke> strokes) {}
     private static final RenderStateDataKey<Frame> FRAME = RenderStateDataKey.create(() -> "oneswap:world_markers");
 
     private WorldOverlay() {}
@@ -64,7 +64,7 @@ public final class WorldOverlay {
         }
         if (!frame.strokes.isEmpty()) {
             var sink = lines(context.consumers().getBuffer(RenderLayers.linesTranslucent()), matrix);
-            for (var stroke : frame.strokes) frame.lines.draw(stroke.points(), stroke.dashed(), stroke.color(), sink);
+            for (var stroke : frame.strokes) frame.lines.draw(stroke, sink);
         }
         AimGuide.recordWorld(System.nanoTime() - start);
     }
@@ -77,10 +77,10 @@ public final class WorldOverlay {
     }
 
     static WorldLines.Sink lines(VertexConsumer lines, MatrixStack.Entry matrix) {
-        return (a, b, tangent, color, first, last) -> {
+        return (a, b, tangent) -> {
             float x = (float) tangent.x, y = (float) tangent.y, z = (float) tangent.z;
-            vertex(lines, matrix, a, color).normal(matrix, x, y, z).lineWidth(first);
-            vertex(lines, matrix, b, color).normal(matrix, x, y, z).lineWidth(last);
+            vertex(lines, matrix, a.position(), a.color()).normal(matrix, x, y, z).lineWidth(a.width());
+            vertex(lines, matrix, b.position(), b.color()).normal(matrix, x, y, z).lineWidth(b.width());
         };
     }
 

@@ -2,10 +2,12 @@ package com.oneswap.gui;
 
 import com.oneswap.core.AimGuide;
 import com.oneswap.core.AirLanding;
+import com.oneswap.core.IncomingAim;
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.ProjectileForecast.Prediction;
 import com.oneswap.core.ProjectileForecast.Risk;
 import com.oneswap.core.ProjectileForecast.Source;
+import com.oneswap.gui.WorldLines.Fade;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -26,7 +28,7 @@ class WorldMarkersTest {
 
     private static Prediction pearl(int id, Source source, Vec3d point, Direction side, Box arrival) {
         return new Prediction(id, new UUID(1, 2), Kind.PEARL, source, ORIGIN, ORIGIN.subtract(point).normalize(),
-                point, side, arrival, 2.5, 1.5, Risk.NONE, List.of(ORIGIN, ORIGIN.lerp(point, 0.5), point));
+                point, side, arrival, 2.5, 1.5, Risk.NONE, List.of(ORIGIN, ORIGIN.lerp(point, 0.5), point), true);
     }
 
     private static Vec3d center(WorldMarkers.Face face) {
@@ -58,17 +60,20 @@ class WorldMarkersTest {
     @Test
     void teleportOutlineHasTwelveSolidEdgesAtStandingDimensionsAndNoOtherDecoration() {
         var result = new WorldMarkers();
-        var pearl = pearl(-1, Source.SELF, HIT, Direction.UP, BOX);
+        var pearl = pearl(8, Source.HOSTILE, HIT, Direction.UP, BOX);
         result.projectile(new CombatFrame.Projectile(pearl, null, ORIGIN, true, false), 1);
         assertEquals(1, result.faces.size());
         assertEquals(13, result.strokes.size());
         var path = result.strokes.getFirst();
-        assertTrue(path.dashed());
+        assertFalse(path.dashed());
+        assertEquals(0xDCFF86BD, path.color());
+        assertEquals(Fade.CAMERA, path.fade());
         assertEquals(pearl.path(), path.points());
         var degree = new HashMap<Vec3d, Integer>();
         var edges = new HashSet<Set<Vec3d>>();
         for (var edge : result.strokes.subList(1, 13)) {
             assertFalse(edge.dashed());
+            assertEquals(Fade.NONE, edge.fade());
             assertEquals(path.color(), edge.color());
             var a = edge.points().getFirst();
             var b = edge.points().getLast();
@@ -83,6 +88,28 @@ class WorldMarkersTest {
             assertTrue(point.x == BOX.minX || point.x == BOX.maxX);
             assertTrue(point.y == BOX.minY || point.y == BOX.maxY);
             assertTrue(point.z == BOX.minZ || point.z == BOX.maxZ);
+        }
+    }
+
+    @Test
+    void selfPearlHasOnlyThePurplePatchAndTheFlightBeforeAndAfterRelease() {
+        for (int id : new int[]{-1, 7}) {
+            for (var side : Direction.values()) {
+                var result = new WorldMarkers();
+                var pearl = pearl(id, Source.SELF, HIT, side, null);
+                result.projectile(new CombatFrame.Projectile(pearl, null, ORIGIN, true, false), 1);
+                assertEquals(1, result.strokes.size());
+                var line = result.strokes.getFirst();
+                assertEquals(id == -1, line.dashed());
+                assertEquals(0xDCCF94FF, line.color());
+                assertEquals(Fade.CAMERA, line.fade());
+                assertEquals(1, result.faces.size());
+                var face = result.faces.getFirst();
+                assertEquals(0x80CF94FF, face.color());
+                assertEquals(0.4, face.a().distanceTo(face.b()), 1e-9);
+                assertEquals(0.16, area(face), 1e-9);
+                assertEquals(0, center(face).distanceTo(HIT.add(Vec3d.of(side.getVector()).multiply(0.015))), 1e-9);
+            }
         }
     }
 
@@ -112,9 +139,9 @@ class WorldMarkersTest {
 
     @Test
     void faceAndBodyMoveTogetherOnlyAcrossCompatibleHits() {
-        var old = pearl(5, Source.SELF, HIT, Direction.UP, BOX);
+        var old = pearl(5, Source.HOSTILE, HIT, Direction.UP, BOX);
         var delta = new Vec3d(0.4, 0, 0);
-        var next = pearl(5, Source.SELF, HIT.add(delta), Direction.UP, BOX.offset(delta));
+        var next = pearl(5, Source.HOSTILE, HIT.add(delta), Direction.UP, BOX.offset(delta));
         assertTrue(WorldMarkers.connects(old, next));
         var result = new WorldMarkers();
         result.projectile(new CombatFrame.Projectile(next, old, ORIGIN, true, false), 0.25f);
@@ -122,35 +149,67 @@ class WorldMarkersTest {
         assertEquals(BOX.minX + 0.1, result.strokes.get(1).points().getFirst().x, 1e-8);
         assertEquals(0, center(result.faces.getFirst()).distanceTo(HIT.add(0.1, 0.015, 0)), 1e-8);
         assertFalse(WorldMarkers.connects(old, pearl(-1, Source.SELF, HIT, Direction.UP, BOX)));
-        assertFalse(WorldMarkers.connects(old, pearl(5, Source.SELF, HIT.add(0, 1, 0), Direction.UP, BOX)));
-        assertFalse(WorldMarkers.connects(old, pearl(5, Source.SELF, HIT, Direction.UP, null)));
-        assertFalse(WorldMarkers.connects(old, pearl(5, Source.SELF, HIT, Direction.WEST, null)));
+        assertFalse(WorldMarkers.connects(old, pearl(5, Source.HOSTILE, HIT.add(0, 1, 0), Direction.UP, BOX)));
+        assertFalse(WorldMarkers.connects(old, pearl(5, Source.HOSTILE, HIT, Direction.UP, null)));
+        assertFalse(WorldMarkers.connects(old, pearl(5, Source.HOSTILE, HIT, Direction.WEST, null)));
     }
 
     @Test
-    void warningsOnlyRecolorTheTailAndDoNotDuplicateReleasedLines() {
+    void incomingPreviewUsesOneRedDashedStrokeAllTheWayToFirstContact() {
+        var id = new UUID(1, 2);
+        var direction = HIT.subtract(ORIGIN).normalize();
+        var miss = new IncomingAim(5, id, null, direction, List.of(ORIGIN, HIT.add(0.5, 0, 0)), false);
+        var hit = new IncomingAim(5, id, null, direction, List.of(ORIGIN, ORIGIN.lerp(HIT, 0.3), HIT), true);
+        for (var aim : List.of(hit, miss)) {
+            var result = new WorldMarkers();
+            result.incoming(aim, null, 0.25f);
+            assertEquals(1, result.strokes.size());
+            var stroke = result.strokes.getFirst();
+            assertTrue(stroke.dashed());
+            assertEquals(aim == hit ? 0xEFFF4250 : 0x69FFB766, stroke.color());
+            assertEquals(aim == hit ? Fade.DIRECT : Fade.CAMERA, stroke.fade());
+            assertEquals(aim.path(), stroke.points());
+            assertTrue(result.faces.isEmpty());
+        }
+    }
+
+    @Test
+    void directShotsAreEntirelyRedEvenWithoutTheSeparateWarning() {
         var points = List.of(ORIGIN, ORIGIN.lerp(HIT, 0.1), ORIGIN.lerp(HIT, 0.2),
                 ORIGIN.lerp(HIT, 0.3), ORIGIN.lerp(HIT, 0.7), HIT);
         var danger = new Prediction(5, new UUID(1, 5), Kind.TRIDENT, Source.HOSTILE, ORIGIN, new Vec3d(0, 1, 0),
-                HIT, null, null, 4.5, 1.5, Risk.DIRECT, points);
+                HIT, null, null, 4.5, 1.5, Risk.DIRECT, points, false);
         for (boolean whole : new boolean[]{true, false}) {
-            var result = new WorldMarkers();
-            result.projectile(new CombatFrame.Projectile(danger, null, ORIGIN, whole, true), 0.5f);
-            assertEquals(whole ? 2 : 1, result.strokes.size());
-            assertTrue(result.strokes.stream().noneMatch(WorldMarkers.Stroke::dashed));
-            var last = result.strokes.getLast();
-            assertEquals(points.subList(2, 6), last.points());
-            assertEquals(AimStyle.danger(Risk.DIRECT), last.color());
-            if (whole) assertEquals(points.subList(0, 3), result.strokes.getFirst().points());
-            assertEquals(whole ? 1 : 0, result.faces.size());
+            for (boolean warn : new boolean[]{true, false}) {
+                if (!whole && !warn) continue;
+                var result = new WorldMarkers();
+                result.projectile(new CombatFrame.Projectile(danger, null, ORIGIN, whole, warn), 0.5f);
+                assertEquals(1, result.strokes.size());
+                var stroke = result.strokes.getFirst();
+                assertFalse(stroke.dashed());
+                assertEquals(whole ? points : points.subList(2, 6), stroke.points());
+                assertEquals(0xEFFF4250, stroke.color());
+                assertEquals(Fade.DIRECT, stroke.fade());
+                assertTrue(result.faces.isEmpty());
+            }
         }
+        var blast = new Prediction(6, new UUID(1, 6), Kind.WIND, Source.HOSTILE, ORIGIN, new Vec3d(0, 1, 0),
+                HIT, Direction.UP, null, 4.5, 1.5, Risk.BLAST, points, true);
+        var result = new WorldMarkers();
+        result.projectile(new CombatFrame.Projectile(blast, null, ORIGIN, true, true), 1);
+        assertEquals(2, result.strokes.size());
+        assertEquals(points.subList(0, 3), result.strokes.getFirst().points());
+        assertEquals(points.subList(2, 6), result.strokes.getLast().points());
+        assertEquals(AimStyle.danger(Risk.BLAST), result.strokes.getLast().color());
+        assertTrue(result.strokes.stream().allMatch(s -> !s.dashed() && s.fade() == Fade.CAMERA));
+        assertEquals(1, result.faces.size());
     }
 
     @Test
     void warningTailHasNoLineAcrossTheMissingFlightAndNoContactBeyondTheVisiblePath() {
         var tail = List.of(ORIGIN.lerp(HIT, 0.6), ORIGIN.lerp(HIT, 0.8), ORIGIN.lerp(HIT, 0.95));
         var shot = new Prediction(2, new UUID(1, 2), Kind.ARROW, Source.UNKNOWN, ORIGIN, new Vec3d(0, 1, 0),
-                HIT, null, null, 8.5, 2.7, Risk.DIRECT, tail);
+                HIT, null, null, 8.5, 2.7, Risk.DIRECT, tail, false);
         var result = new WorldMarkers();
         result.projectile(new CombatFrame.Projectile(shot, null, ORIGIN.add(0, 0, 1), false, true), 0.5f);
         assertEquals(1, result.strokes.size());

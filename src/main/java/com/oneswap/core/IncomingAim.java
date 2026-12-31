@@ -64,7 +64,7 @@ public record IncomingAim(int id, UUID uuid, RangedShot.Held held, Vec3d directi
     static IncomingAim from(RangedShot.Held held, Vec3d direction, ProjectileForecast.Prediction preview) {
         if (preview.path().size() < 2) return null;
         return new IncomingAim(preview.id(), preview.uuid(), held, direction, preview.path(),
-                preview.risk() == ProjectileForecast.Risk.DIRECT && preview.showsImpact());
+                preview.risk() == ProjectileForecast.Risk.DIRECT);
     }
 
     public boolean matches(MinecraftClient mc) {
@@ -76,7 +76,7 @@ public record IncomingAim(int id, UUID uuid, RangedShot.Held held, Vec3d directi
 
     public boolean continues(IncomingAim old) {
         return old != null && old.id == id && old.uuid.equals(uuid) && held.continues(old.held)
-                && old.direction.dotProduct(direction) > 0.98
+                && old.intersects == intersects && old.direction.dotProduct(direction) > 0.98
                 && old.path.getFirst().squaredDistanceTo(path.getFirst()) < 4;
     }
 }

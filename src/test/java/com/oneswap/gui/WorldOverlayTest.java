@@ -69,7 +69,8 @@ class WorldOverlayTest {
         var b = new Vec3d(0.012, 0.016, -80);
         try (var allocator = new BufferAllocator(1024)) {
             var buffer = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, format);
-            line.draw(List.of(a, b), false, 0xDCCF94FF, WorldOverlay.lines(buffer, new MatrixStack().peek()));
+            line.draw(new WorldLines.Stroke(List.of(a, b), false, 0xDCCF94FF, WorldLines.Fade.NONE),
+                    WorldOverlay.lines(buffer, new MatrixStack().peek()));
             try (var mesh = buffer.end()) {
                 assertEquals(4, mesh.getDrawParameters().vertexCount());
                 assertEquals(6, mesh.getDrawParameters().indexCount());
@@ -78,7 +79,7 @@ class WorldOverlayTest {
                     int base = i * format.getVertexSize();
                     var expected = i < 2 ? a : b;
                     assertEquals(expected.z, data.getFloat(base + format.getOffset(VertexFormatElement.POSITION) + 8));
-                    assertEquals(line.width(expected), data.getFloat(base + format.getOffset(VertexFormatElement.LINE_WIDTH)));
+                    assertEquals(WorldLines.width(expected), data.getFloat(base + format.getOffset(VertexFormatElement.LINE_WIDTH)));
                     int normal = base + format.getOffset(VertexFormatElement.NORMAL);
                     assertEquals(0.6, data.get(normal) / 127.0, 0.009);
                     assertEquals(0.8, data.get(normal + 1) / 127.0, 0.009);
@@ -102,15 +103,45 @@ class WorldOverlayTest {
         var points = List.of(new Vec3d(0.08, 0, -0.5), new Vec3d(-8, 5, -90));
         int[] dashes = {0};
         var start = screen(transform, points.getFirst());
-        lines.draw(points, true, 0xDCFFA568, (a, b, tangent, color, w0, w1) -> {
+        lines.draw(new WorldLines.Stroke(points, true, 0xDCFFA568, WorldLines.Fade.NONE), (first, last, tangent) -> {
+            var a = first.position();
+            var b = last.position();
             var from = screen(transform, a);
             var to = screen(transform, b);
-            assertEquals(dashes[0]++ * 10, start.distanceTo(from), 1e-5);
-            if (b.distanceTo(points.getLast()) > 1e-7) assertEquals(6, from.distanceTo(to), 1e-5);
+            assertEquals(dashes[0]++ * 15, start.distanceTo(from), 1e-5);
+            if (b.distanceTo(points.getLast()) > 1e-7) assertEquals(10, from.distanceTo(to), 1e-5);
             var axis = screen(transform, a.add(tangent)).subtract(from).normalize();
             assertEquals(1, axis.dotProduct(to.subtract(from).normalize()), 1e-5);
         });
         assertTrue(dashes[0] > 10);
+    }
+
+    @Test
+    void vanillaLinesReceiveDistinctAlphaAndWidthAtEachEndOfAFadedDash() {
+        var projection = new Matrix4f().perspective((float) Math.toRadians(90), 16f / 9, 0.05f, 250);
+        var lines = new WorldLines(Vec3d.ZERO, WorldOverlay.lineTransform(new Matrix4f(), projection), 1920, 1080);
+        var format = VertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH;
+        var start = new Vec3d(0, 0, -1.1);
+        var end = new Vec3d(0.01, 0, -1.2);
+        var stroke = new WorldLines.Stroke(List.of(start, end), true, 0xDCCF94FF, WorldLines.Fade.CAMERA);
+        try (var allocator = new BufferAllocator(1024)) {
+            var buffer = new BufferBuilder(allocator, VertexFormat.DrawMode.LINES, format);
+            lines.draw(stroke, WorldOverlay.lines(buffer, new MatrixStack().peek()));
+            try (var mesh = buffer.end()) {
+                assertEquals(4, mesh.getDrawParameters().vertexCount());
+                var data = mesh.getBuffer().order(ByteOrder.nativeOrder());
+                for (int i = 0; i < 4; i++) {
+                    int base = i * format.getVertexSize();
+                    int color = base + format.getOffset(VertexFormatElement.COLOR);
+                    assertEquals(0xCF, data.get(color) & 255);
+                    assertEquals(0x94, data.get(color + 1) & 255);
+                    assertEquals(0xFF, data.get(color + 2) & 255);
+                    assertEquals(i < 2 ? 110 : 143, data.get(color + 3) & 255);
+                    assertEquals(WorldLines.width(i < 2 ? start : end),
+                            data.getFloat(base + format.getOffset(VertexFormatElement.LINE_WIDTH)));
+                }
+            }
+        }
     }
 
     private static Vec3d screen(Matrix4f transform, Vec3d point) {
