@@ -71,23 +71,66 @@ class ProjectileForecastTest {
         assertNotEquals(own.uuid(), other.uuid());
         assertEquals(2, own.impact().x);
         assertEquals(-2, other.impact().x);
-        assertNull(own.teleport());
+        assertNull(own.arrival());
         assertEquals(1.5 - 0.03 * 0.99F, own.path().get(1).y, 1e-8);
         var ground = new Terrain() {
             public ProjectilePath.Hit block(Vec3d from, Vec3d to, int t) {
                 var hit = wall.block(from, to, t);
                 return hit == null ? null : new ProjectilePath.Hit(hit.type(), null, hit.position(), hit.time(), Direction.UP);
             }
-            public boolean landing(Launch launch, Vec3d from) { return launch.id() != 3; }
+            public Box standing(Launch launch, Vec3d from) {
+                return launch.id() == 3 ? null : Box.of(from.add(0, 0.9, 0), 0.6, 1.8, 0.6);
+            }
         };
         var floor = ProjectileForecast.solve(shot(1, Kind.PEARL, Source.SELF, 2), List.of(), SELF, player(0), ground, ALL);
-        assertEquals(floor.path().get(3), floor.teleport());
-        assertNotEquals(floor.impact(), floor.teleport());
+        assertEquals(0, floor.path().get(3).distanceTo(floor.arrival().feet()), 1e-8);
+        assertEquals(0xff, floor.arrival().visible());
+        assertEquals(Direction.UP, floor.side());
+        assertNotNull(floor.arrival().ground());
+        assertNotEquals(floor.impact(), floor.arrival().feet());
         assertFalse(floor.danger());
         var obstructed = ProjectileForecast.solve(shot(3, Kind.PEARL, Source.SELF, 3),
                 List.of(), SELF, player(0), ground, ALL);
         assertNotNull(obstructed.impact());
-        assertNull(obstructed.teleport());
+        assertNull(obstructed.arrival());
+    }
+
+    @Test
+    void pearlOnlyDrawsTheVisiblePartOfAConfirmedDestination() {
+        var pearl = shot(4, Kind.PEARL, Source.SELF, 4);
+        for (var side : Direction.values()) {
+            var terrain = new Terrain() {
+                public ProjectilePath.Hit block(Vec3d from, Vec3d to, int tick) {
+                    return new ProjectilePath.Hit(ProjectilePath.Type.BLOCK, null, from.lerp(to, 0.5), tick + 0.5, side);
+                }
+                public Box standing(Launch launch, Vec3d from) {
+                    assertEquals(Direction.UP, side);
+                    return Box.of(from.add(0, 0.9, 0), 0.6, 1.8, 0.6);
+                }
+                public boolean clear(Vec3d from, Vec3d to) {
+                    return to.y < 2;
+                }
+            };
+            var result = ProjectileForecast.solve(pearl, List.of(), SELF, player(0), terrain, ALL);
+            assertTrue(result.showsImpact());
+            assertEquals(side, result.side());
+            if (side == Direction.UP) assertEquals(0x0f, result.arrival().visible());
+            else assertNull(result.arrival());
+        }
+        var hidden = new Terrain() {
+            public ProjectilePath.Hit block(Vec3d from, Vec3d to, int tick) {
+                return new ProjectilePath.Hit(ProjectilePath.Type.BLOCK, null, from.lerp(to, 0.5), tick + 0.5, Direction.UP);
+            }
+            public boolean clear(Vec3d from, Vec3d to) { return false; }
+        };
+        var result = ProjectileForecast.solve(pearl, List.of(), SELF, player(0), hidden, ALL);
+        assertNotNull(result.impact());
+        assertFalse(result.showsImpact());
+        assertNull(result.arrival());
+        var clipped = ProjectileForecast.solve(pearl, List.of(), SELF, player(0),
+                wall(1, ProjectilePath.Type.UNKNOWN), ALL);
+        assertFalse(clipped.showsImpact());
+        assertNull(clipped.arrival());
     }
 
     @Test

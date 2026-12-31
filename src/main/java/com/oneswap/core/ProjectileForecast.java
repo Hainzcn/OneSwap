@@ -6,11 +6,11 @@ import com.oneswap.mixin.ProjectileAccessor;
 import com.oneswap.mixin.TridentAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.BreezeWindChargeEntity;
 import net.minecraft.entity.projectile.AbstractWindChargeEntity;
+import net.minecraft.entity.projectile.BreezeWindChargeEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.entity.projectile.TridentEntity;
@@ -44,9 +44,24 @@ public final class ProjectileForecast {
     }
     public enum Source { SELF, TEAM, HOSTILE, UNKNOWN }
     public enum Risk { NONE, DIRECT, BLAST }
+    public record Arrival(Box body, Vec3d ground, int visible) {
+        public Vec3d feet() {
+            return body.getHorizontalCenter();
+        }
+
+        public Vec3d corner(int i) {
+            int base = i & 3;
+            return new Vec3d(base == 0 || base == 3 ? body.minX : body.maxX, i < 4 ? body.minY : body.maxY,
+                    base < 2 ? body.minZ : body.maxZ);
+        }
+    }
+
     public record Prediction(int id, UUID uuid, Kind kind, Source source, Vec3d origin, Vec3d direction,
-                             Vec3d impact, Vec3d teleport, double time, double speed, Risk risk,
+                             Vec3d impact, Direction side, Arrival arrival, double time, double speed, Risk risk,
                              List<Vec3d> path) {
+        public boolean showsImpact() {
+            return impact != null && !path.isEmpty() && path.getLast().equals(impact);
+        }
         public boolean danger() { return risk != Risk.NONE; }
         boolean credible() { return danger() && time <= 10 && source == Source.HOSTILE; }
     }
@@ -61,7 +76,7 @@ public final class ProjectileForecast {
 
     interface Terrain extends ProjectilePath.Terrain {
         default boolean clear(Vec3d from, Vec3d to) { return true; }
-        default boolean landing(Launch launch, Vec3d from) { return false; }
+        default Box standing(Launch launch, Vec3d from) { return null; }
     }
 
     private ProjectileForecast() {}
@@ -139,11 +154,14 @@ public final class ProjectileForecast {
                 return Targeting.open(mc, from, to);
             }
 
-            public boolean landing(Launch launch, Vec3d from) {
+            public Box standing(Launch launch, Vec3d from) {
                 var owner = launch.id < 0 ? player : mc.world.getEntityById(launch.id) instanceof EnderPearlEntity e
                         ? e.getOwner() : null;
-                return owner instanceof PlayerEntity target && target.isAlive() && mc.world.isSpaceEmpty(target,
-                        target.getDimensions(EntityPose.STANDING).getBoxAt(from));
+                if (!(owner instanceof PlayerEntity target) || !target.isAlive()) return null;
+                var body = target.getDimensions(EntityPose.STANDING).getBoxAt(from);
+                if (!PlayerPath.loaded(mc, body) || !mc.world.isSpaceEmpty(target, body)
+                        || mc.world.containsFluid(body)) return null;
+                return body;
             }
         };
         var results = new ArrayList<Prediction>();
@@ -207,6 +225,26 @@ public final class ProjectileForecast {
                 && terrain.clear(self.eye().add(offset), center) ? Risk.BLAST : Risk.NONE;
     }
 
+    // 原版珍珠传送读取 getLastRenderPos()，对应首碰线段的起点。侧壁和顶棚只给出撞击面。
+    private static Arrival arrival(Launch launch, Terrain terrain, Vec3d eye, Vec3d from, int tick) {
+        var body = terrain.standing(launch, from);
+        if (body == null) return null;
+        var shape = new Arrival(body, null, 0);
+        int visible = 0;
+        for (int i = 0; i < 8; i++) {
+            if (terrain.clear(eye, shape.corner(i).lerp(body.getCenter(), 0.01))) visible |= 1 << i;
+        }
+        if (visible == 0) return null;
+        var hit = terrain.block(from.add(0, 0.025, 0), from.add(0, -8, 0), tick);
+        Vec3d ground = null;
+        if (hit != null && hit.type() == ProjectilePath.Type.BLOCK && hit.side() == Direction.UP
+                && from.y - hit.position().y > 0.08) {
+            var surface = hit.position().add(0, 0.025, 0);
+            if (terrain.clear(eye, surface)) ground = surface;
+        }
+        return new Arrival(body, ground, visible);
+    }
+
     static Prediction solve(Launch launch, List<ProjectilePath.Body> bodies, UUID player, PlayerPath path,
                             Terrain terrain, Options options) {
         boolean pearl = launch.kind == Kind.PEARL;
@@ -250,10 +288,10 @@ public final class ProjectileForecast {
                     }
                     if (terrain.clear(path.at(0).eye(), end.lerp(from, 0.01))) nodes.add(end);
                 }
-                Vec3d teleport = pearl && visible && first.side() == Direction.UP && terrain.landing(launch, from)
-                        ? from : null;
+                var arrival = pearl && visible && first.side() == Direction.UP
+                        ? arrival(launch, terrain, path.at(0).eye(), from, t) : null;
                 return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                        end, teleport, first.time(), v.length(), risk, List.copyOf(nodes));
+                        end, first.side(), arrival, first.time(), v.length(), risk, List.copyOf(nodes));
             }
             if (!left && !launch.kind.persistent()) left = departed(launch, bodies, player, path, to, v, t + 1);
             from = to;
@@ -261,6 +299,6 @@ public final class ProjectileForecast {
         }
         if (!whole) return null;
         return new Prediction(launch.id, launch.uuid, launch.kind, launch.source, launch.origin, v.normalize().negate(),
-                null, null, nodes.size() - 1, v.length(), Risk.NONE, List.copyOf(nodes));
+                null, null, null, nodes.size() - 1, v.length(), Risk.NONE, List.copyOf(nodes));
     }
 }

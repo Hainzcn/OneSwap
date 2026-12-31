@@ -12,6 +12,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireworkRocketEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -23,7 +24,7 @@ final class PlayerPath {
     static final int HORIZON = 80;
     record Frame(Box body, Vec3d eye, Vec3d carry, Vec3d velocity, boolean grounded, boolean reliable) {
         Vec3d feet() {
-            return body.getCenter().add(0, -body.getLengthY() * 0.5, 0);
+            return body.getHorizontalCenter();
         }
     }
 
@@ -94,6 +95,18 @@ final class PlayerPath {
         cached = null;
     }
 
+    static boolean loaded(MinecraftClient mc, Box body) {
+        if (!mc.world.getWorldBorder().contains(body)) return false;
+        int maxX = ChunkSectionPos.getSectionCoord(Math.nextDown(body.maxX));
+        int maxZ = ChunkSectionPos.getSectionCoord(Math.nextDown(body.maxZ));
+        for (int x = ChunkSectionPos.getSectionCoord(body.minX); x <= maxX; x++) {
+            for (int z = ChunkSectionPos.getSectionCoord(body.minZ); z <= maxZ; z++) {
+                if (!mc.world.getChunkManager().isChunkLoaded(x, z)) return false;
+            }
+        }
+        return true;
+    }
+
     static Terrain terrain(MinecraftClient mc) {
         return new Terrain() {
             public Vec3d adjust(Box body, Vec3d step) {
@@ -101,10 +114,8 @@ final class PlayerPath {
             }
 
             public boolean known(Box body) {
-                var pos = BlockPos.ofFloored(body.getCenter().add(0, -body.getLengthY() * 0.5, 0));
-                return mc.world.getChunkManager().isChunkLoaded(pos.getX() >> 4, pos.getZ() >> 4)
-                        && mc.world.getWorldBorder().contains(pos) && !mc.world.isOutOfHeightLimit(pos)
-                        && mc.world.getFluidState(pos).isEmpty();
+                var pos = BlockPos.ofFloored(body.getHorizontalCenter());
+                return loaded(mc, body) && !mc.world.isOutOfHeightLimit(pos) && mc.world.getFluidState(pos).isEmpty();
             }
         };
     }

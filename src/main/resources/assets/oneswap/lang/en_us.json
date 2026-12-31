@@ -241,7 +241,7 @@
   "oneswap.gui.entityId": "Entity ID",
   "oneswap.gui.entityMissing": "No matching entity",
   "oneswap.gui.pearlLanding": "Pearl impacts",
-  "oneswap.gui.pearlLanding.tip": "Shows the held pearl preview and first impacts of thrown pearls. A violet square estimates the teleport position. Walls, ceilings and blocked destinations show only the impact.",
+  "oneswap.gui.pearlLanding.tip": "Violet shows your pearl and pink shows others. A ring and cross mark the hit surface. A standing box shows the estimated teleport position when space and contact allow it.",
   "oneswap.gui.incomingPaths": "Incoming paths",
   "oneswap.gui.incomingPaths.tip": "Trace visible arrows, tridents and wind charges to first impact. Grey indicates an unknown source.",
   "oneswap.gui.dangerWarning": "Projectile warnings",

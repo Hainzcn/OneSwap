@@ -241,7 +241,7 @@
   "oneswap.gui.entityId": "实体注册 ID",
   "oneswap.gui.entityMissing": "无匹配实体",
   "oneswap.gui.pearlLanding": "珍珠落点",
-  "oneswap.gui.pearlLanding.tip": "显示手持珍珠的预计路径和已投珍珠的首次碰撞。紫色小框表示推算的传送位置，侧壁、顶棚或空间不足时仅标出碰撞。",
+  "oneswap.gui.pearlLanding.tip": "紫色为本人珍珠，粉色为其他玩家的珍珠。圆环和十字标出命中面，立体框表示预计传送位置。撞墙、撞顶或空间不足时只标碰撞。",
   "oneswap.gui.incomingPaths": "来袭投掷物轨迹",
   "oneswap.gui.incomingPaths.tip": "显示可见的箭、三叉戟和风弹至首次碰撞的轨迹。灰色表示来源未确认。",
   "oneswap.gui.dangerWarning": "投掷物危险预警",

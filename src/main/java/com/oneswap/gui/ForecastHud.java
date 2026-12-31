@@ -28,6 +28,7 @@ final class ForecastHud {
     final HudLayout layout;
     final HudView view;
     private final DrawContext draw;
+    private final WorldMarkers markers;
     private final int width, height;
 
     ForecastHud(MinecraftClient mc, DrawContext draw, AimMotion.Frame frame, AimGuide.Snapshot previous, HudView view, HudLayout layout) {
@@ -38,6 +39,7 @@ final class ForecastHud {
         this.width = draw.getScaledWindowWidth();
         this.height = draw.getScaledWindowHeight();
         this.frame = frame;
+        markers = new WorldMarkers(draw, view.origin(), this::world);
         var shot = frame == null ? null : frame.current().shot();
         var prior = previous == null ? null : previous.shot();
         priorTarget = shot != null && shot.tracksFrom(prior) ? prior : null;
@@ -131,7 +133,7 @@ final class ForecastHud {
     }
 
     void landing(AirLanding landing, float progress) {
-        new WorldMarkers(draw, this::world).landing(landing, progress);
+        markers.landing(landing, progress);
     }
 
     void projectiles(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {
@@ -147,13 +149,14 @@ final class ForecastHud {
             var previous = old == null ? null : old.projectiles().get(p.uuid());
             if (previous != null && (previous.id() != p.id() || previous.kind() != p.kind()
                     || previous.direction().dotProduct(p.direction()) < 0.9)) previous = null;
-            int color = pearl ? p.source() == ProjectileForecast.Source.SELF ? 0xCE94FF : 0xF781B7
-                    : p.source() == ProjectileForecast.Source.HOSTILE ? 0xFFA568 : 0xB6B9C2;
-            var nodes = p.path();
+            if (pearl) {
+                markers.pearl(p, previous, progress);
+                continue;
+            }
+            int color = p.source() == ProjectileForecast.Source.HOSTILE ? 0xFFA568 : 0xB6B9C2;
             if (whole) {
-                path(nodes, previous == null ? List.of() : previous.path(), color, progress);
-                if (p.impact() != null && !nodes.isEmpty() && nodes.getLast().equals(p.impact())) collision(p, p.impact(), color, false);
-                if (p.teleport() != null) collision(p, p.teleport(), 0xCE94FF, true);
+                path(p.path(), previous == null ? List.of() : previous.path(), color, progress);
+                if (p.showsImpact()) collision(p, color);
             }
             if (!warn) continue;
             int danger = p.risk() == ProjectileForecast.Risk.BLAST ? 0xFFBE48 : 0xFF594E;
@@ -164,21 +167,17 @@ final class ForecastHud {
         }
     }
 
-    private void collision(ProjectileForecast.Prediction p, Vec3d position, int tint, boolean teleport) {
-        var pixel = world(position);
+    private void collision(ProjectileForecast.Prediction p, int tint) {
+        var pixel = world(p.impact());
         if (!TargetFrames.inside(pixel, width, height, 100)) return;
         layout.add(p.uuid(), HudLayout.Layer.IMPACT, p.time(),
                 List.of(HudLayout.Shape.square(pixel.x(), pixel.y(), 7)), () -> {
                     var matrix = draw.getMatrices();
                     matrix.pushMatrix();
                     matrix.translate(pixel.x(), pixel.y());
-                    if (teleport) {
-                        TargetFrames.square(draw, 6, 1, 0xE0000000 | tint);
-                    } else {
-                        matrix.rotate((float) Math.PI / 4);
-                        draw.fill(-3, 0, 4, 1, 0xE0000000 | tint);
-                        draw.fill(0, -3, 1, 4, 0xE0000000 | tint);
-                    }
+                    matrix.rotate((float) Math.PI / 4);
+                    draw.fill(-3, 0, 4, 1, 0xE0000000 | tint);
+                    draw.fill(0, -3, 1, 4, 0xE0000000 | tint);
                     matrix.popMatrix();
                 });
     }
