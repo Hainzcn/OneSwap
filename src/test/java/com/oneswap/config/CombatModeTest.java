@@ -99,7 +99,7 @@ class CombatModeTest {
                  "markerWhitelist":null,"markerBlacklist":["  ",null," minecraft:phantom ","mod:unknown"]}
                 """)).config();
         assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
-                || profile.hideTeammates || profile.ignorePassive || profile.targetHealth || profile.attackCooldown
+                || profile.hideTeammates || profile.ignorePassive || profile.targetHealth
                 || profile.pearlLanding || profile.incomingPaths || profile.dangerWarning || profile.divePreview);
         assertEquals(39, profile.smartLowHealth);
         assertEquals(40, profile.smartRecoverHealth);

@@ -32,27 +32,26 @@ class CombatVitalsTest {
         assertEquals((8 + 22) * 0.8f, CombatVitals.maceDamage(weapon, target, 8, 1, 8), 1e-6);
         assertEquals(0, CombatVitals.maceDamage(weapon, target, 0, 1, 9));
         assertTrue(ItemStack.areEqual(before, weapon));
-        assertNull(CombatVitals.of(21, 20, 0, 22, 22, 1, true, 1, null));
-        var invalid = CombatVitals.of(5, 20, 0, Float.NaN, 8, 1, true, 1, null);
+        assertNull(CombatVitals.of(21, 20, 0, 22, 22, true, 1, null));
+        var invalid = CombatVitals.of(5, 20, 0, Float.NaN, 8, true, 1, null);
         assertEquals(0, invalid.loss());
         assertFalse(invalid.lethal());
     }
 
     @Test
     void absorptionUnknownDefenseAndWeaponChangesUseFreshValues() {
-        var bar = CombatVitals.of(6, 20, 3, 11, 8, 0.1f, true, 10, null);
+        var bar = CombatVitals.of(6, 20, 3, 11, 8, true, 10, null);
         assertEquals(9, bar.loss());
         assertFalse(bar.lethal());
-        var full = CombatVitals.of(6, 20, 3, 10, 9, 1, true, 11, bar);
+        var full = CombatVitals.of(6, 20, 3, 10, 9, true, 11, bar);
         assertTrue(full.lethal());
         assertEquals(16, full.flashUntil());
-        assertEquals(16, CombatVitals.of(6, 20, 3, 10, 9, 1, true, 16, full).flashUntil());
-        var blocked = CombatVitals.of(6, 20, 0, 0, 0, 0.2f, false, 17, full);
+        assertEquals(16, CombatVitals.of(6, 20, 3, 10, 9, true, 16, full).flashUntil());
+        var blocked = CombatVitals.of(6, 20, 0, 0, 0, false, 17, full);
         assertFalse(blocked.lethal());
-        assertEquals(0.2f, blocked.cooldown());
         assertEquals(0, blocked.loss());
-        assertFalse(CombatVitals.of(5, 10, 0, 6, 5, 1, false, 22, null).lethal());
-        assertNull(CombatVitals.of(Float.NaN, 10, 0, 0, 0, 1, true, 0, null));
+        assertFalse(CombatVitals.of(5, 10, 0, 6, 5, false, 22, null).lethal());
+        assertNull(CombatVitals.of(Float.NaN, 10, 0, 0, 0, true, 0, null));
         var armored = new MaceEvaluator.Target(20, 8, 20, 0.8f);
         assertTrue(MaceEvaluator.afterArmor(15, armored, 0) < MaceEvaluator.afterArmor(15, armored, 3));
     }

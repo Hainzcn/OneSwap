@@ -582,8 +582,6 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.projectileTrail, defaults.projectileTrail, v -> cfg.projectileTrail = v);
                 toggleRow("oneswap.gui.targetHealth", "oneswap.gui.targetHealth.tip",
                         cfg.targetHealth, defaults.targetHealth, v -> cfg.targetHealth = v);
-                toggleRow("oneswap.gui.attackCooldown", "oneswap.gui.attackCooldown.tip",
-                        cfg.attackCooldown, defaults.attackCooldown, v -> cfg.attackCooldown = v);
                 toggleRow("oneswap.gui.divePreview", "oneswap.gui.divePreview.tip",
                         cfg.divePreview, defaults.divePreview, v -> cfg.divePreview = v);
                 toggleRow("oneswap.gui.pearlLanding", "oneswap.gui.pearlLanding.tip",

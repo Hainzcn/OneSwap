@@ -248,8 +248,6 @@
   "oneswap.gui.dangerWarning.tip": "Red signals a direct hit, amber a nearby wind blast. Edge bars indicate off-screen danger.",
   "oneswap.gui.targetHealth": "Health and estimated damage",
   "oneswap.gui.targetHealth.tip": "Show health for the main, assisted or recently hurt targets. Gold marks absorption and pale shading estimates damage.",
-  "oneswap.gui.attackCooldown": "Melee cooldown",
-  "oneswap.gui.attackCooldown.tip": "Show vanilla attack recovery on the sides of the current melee marker.",
   "oneswap.gui.divePreview": "Dive landing and reach",
   "oneswap.gui.divePreview.tip": "Cyan marks the glide landing. Blue shows the folded landing and reachable ground. Preview alone never folds wings.",
   "oneswap.gui.smartOffhand": "Smart offhand",

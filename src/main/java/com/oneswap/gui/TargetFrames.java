@@ -111,7 +111,7 @@ final class TargetFrames {
             var visibleTiming = smash && !cfg.divePreview ? null : timing;
             var shapes = bounds(pixel, size, locked || assisted, melee, visibleTiming, progress);
             boolean flash = vitals != null && vitals.lethal() && scene.tick() < vitals.flashUntil();
-            if (vitals != null && vitals.maximum() > 0) {
+            if (vitals != null) {
                 shapes.add(new Shape(pixel.x(), pixel.y() + size / 2 + 3, 8, 1, false));
                 if (flash) cornerBounds(shapes, pixel, size + 4, false, false);
             }
@@ -200,26 +200,14 @@ final class TargetFrames {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(pixel.x(), pixel.y());
-        if (data.cooldown() < 1) {
-            float extent = size - 2;
-            for (int sign = -1; sign <= 1; sign += 2) {
-                matrix.pushMatrix();
-                matrix.translate(sign * (size / 2 - 0.5f) - 0.5f, -extent / 2);
-                matrix.scale(1, extent * (1 - data.cooldown()));
-                draw.fill(0, 0, 1, 1, 0xD0181A22);
-                matrix.popMatrix();
-            }
-        }
-        if (data.maximum() > 0) {
-            if (flash) corners(draw, size + 4, 0xFFFCD592, false);
-            matrix.translate(-8, size / 2 + 2);
-            float scale = 16 / (data.maximum() + data.absorption());
-            float health = data.health() * scale;
-            float total = health + data.absorption() * scale;
-            bar(draw, 0, health, 0xFFDF6469);
-            bar(draw, health, total, 0xFFFFCC53);
-            bar(draw, total - data.loss() * scale, total, 0xAAFFF3E0);
-        }
+        if (flash) corners(draw, size + 4, 0xFFFCD592, false);
+        matrix.translate(-8, size / 2 + 2);
+        float scale = 16 / (data.maximum() + data.absorption());
+        float health = data.health() * scale;
+        float total = health + data.absorption() * scale;
+        bar(draw, 0, health, 0xFFDF6469);
+        bar(draw, health, total, 0xFFFFCC53);
+        bar(draw, total - data.loss() * scale, total, 0xAAFFF3E0);
         matrix.popMatrix();
     }
 

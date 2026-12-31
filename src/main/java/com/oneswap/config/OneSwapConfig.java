@@ -53,7 +53,6 @@ public final class OneSwapConfig {
     public boolean targetTrail = false;
     public boolean projectileTrail = false;
     public boolean targetHealth = false;
-    public boolean attackCooldown = false;
     public boolean divePreview = false;
     public boolean pearlLanding = false;
     public boolean incomingPaths = false;

@@ -248,8 +248,6 @@
   "oneswap.gui.dangerWarning.tip": "橙红色表示预计命中，琥珀色表示风弹可能波及。屏外危险以色块提示。",
   "oneswap.gui.targetHealth": "血量与预计伤害",
   "oneswap.gui.targetHealth.tip": "仅为主目标、辅助目标和近期受伤的可见目标显示。金色段为吸收量，浅色覆盖为预计损失。",
-  "oneswap.gui.attackCooldown": "近战冷却",
-  "oneswap.gui.attackCooldown.tip": "当前近战目标的标记框侧边显示原版攻击恢复进度。",
   "oneswap.gui.divePreview": "俯冲落点与攻击范围",
   "oneswap.gui.divePreview.tip": "青色标出滑翔落点，蓝色标出收翼落点和可触及范围。预览不执行收翼。",
   "oneswap.gui.smartOffhand": "智能副手",
