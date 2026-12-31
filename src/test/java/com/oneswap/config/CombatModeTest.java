@@ -78,6 +78,37 @@ class CombatModeTest {
     }
 
     @Test
+    void oldProfilesAndDisplaySettingsNeverAuthorizeOffhandOrAutomaticDetach() {
+        var profile = OneSwapConfig.decode(JsonParser.parseString("""
+                {"cheatsEnabled":true,"aimAssist":true,"smartLowHealth":80,"smartRecoverHealth":-3,
+                 "markerWhitelist":null,"markerBlacklist":["  ",null," minecraft:phantom ","mod:unknown"]}
+                """)).config();
+        assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
+                || profile.hideTeammates || profile.ignorePassive || profile.targetHealth || profile.attackCooldown
+                || profile.pearlLanding || profile.incomingPaths || profile.dangerWarning || profile.divePreview);
+        assertEquals(39, profile.smartLowHealth);
+        assertEquals(40, profile.smartRecoverHealth);
+        assertEquals(List.of(), profile.markerWhitelist);
+        assertEquals(List.of("minecraft:phantom", "mod:unknown"), profile.markerBlacklist);
+        for (int mask = 0; mask < 128; mask++) {
+            profile.enabled = (mask & 1) != 0;
+            profile.cheatsEnabled = (mask & 2) != 0;
+            profile.hudEnabled = (mask & 4) != 0;
+            profile.aimAssist = (mask & 8) != 0;
+            profile.elytraSwap = (mask & 16) != 0;
+            profile.assistDetach = (mask & 32) != 0;
+            profile.smartOffhand = (mask & 64) != 0;
+            profile.maceGuide = profile.divePreview = false;
+            profile.assistKeyRequired = true;
+            assertEquals((mask & 67) == 67, profile.smartActive());
+            assertEquals((mask & 63) == 63, profile.canAssistDetach(true));
+            assertFalse(profile.canAssistDetach(false));
+            profile.assistKeyRequired = false;
+            assertEquals((mask & 63) == 63, profile.canAssistDetach(false));
+        }
+    }
+
+    @Test
     void changingModesDoesNotDestroyFeaturePreferences() {
         OneSwapConfig cfg = OneSwapConfig.defaults();
         assertNormal(cfg);
@@ -162,5 +193,7 @@ class CombatModeTest {
         assertFalse(cfg.autoDiagonalPearl());
         assertFalse(cfg.autoLanding());
         assertFalse(cfg.autoRefill());
+        assertFalse(cfg.smartActive());
+        assertFalse(cfg.canAssistDetach(true));
     }
 }

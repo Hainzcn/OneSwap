@@ -239,8 +239,8 @@ public final class OneSwapClient implements ClientModInitializer {
         ReturnScheduler.poll(mc);
         DamageLedger.onClientTick(mc);
         OffhandCoordinator.tick(mc, totemPress.pressed(), projectiles);
-        AimGuide.tick(mc, projectiles);
-        AimAssist.tick(mc);
+        var window = AimGuide.tick(mc, projectiles);
+        AimAssist.tick(mc, window, detachPress.pressed() || takeoffPress.pressed() || takeoffPress.released());
     }
 
     private void pollToggleKeys(MinecraftClient mc) {
@@ -271,20 +271,12 @@ public final class OneSwapClient implements ClientModInitializer {
         }
     }
 
-    /**
-     * 按下边沿触发鞘翅脱下。
-     *
-     * <p>起飞流程里也生效：空中脱鞘翅是这套模组的核心连招（停止滑翔、下坠接重锤），
-     * 流程只是被动收尾，不弹失败提示。</p>
-     */
     private static void pollDetachKey(MinecraftClient mc) {
         if (!detachPress.pressed()) {
             return;
         }
         ElytraSwapper.Result result = ElytraSwapper.unequip(mc);
-        if (result == ElytraSwapper.Result.SWAPPED) {
-            TakeoffSequence.getInstance().onElytraRemoved(mc);
-        } else if (result == ElytraSwapper.Result.NO_SPACE) {
+        if (result == ElytraSwapper.Result.NO_SPACE) {
             Overlay.error(mc, "oneswap.elytra.noSpace");
         }
     }

@@ -23,6 +23,20 @@ class MaceReachTest {
     }
 
     @Test
+    void shallowGlideCapsFallBeforeMovingAndThrustCarriesOverIntoTheReleaseVelocity() {
+        assertEquals(1, DiveForecast.limitedFall(10, -0.4999));
+        assertEquals(10, DiveForecast.limitedFall(10, -0.5));
+        assertEquals(0.3, DiveForecast.limitedFall(0.3, -0.1));
+        var v = new Vec3d(0, -0.4, 0);
+        var first = new PlayerPath.Frame(Box.of(Vec3d.ZERO, 1, 1, 1), Vec3d.ZERO, v, v, false, true);
+        var path = new PlayerPath(first, PlayerPath.glide(x -> x, new Vec3d(0, -1, 0), 1), (b, x) -> x);
+        var release = path.at(1);
+        assertEquals(-0.4, release.carry().y, 1e-9);
+        assertEquals(-1.05, release.velocity().y, 1e-9);
+        assertEquals(-1.05, path.at(2).carry().y, 1e-9);
+    }
+
+    @Test
     void cylinderUsesNearestHorizontalEdgeAndRelativeMotion() {
         var reach = descent(10, -1);
         assertTrue(reach.inCylinder(BODY.offset(3.5, -40, 0), Vec3d.ZERO));

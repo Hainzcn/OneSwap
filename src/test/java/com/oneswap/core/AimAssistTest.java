@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.oneswap.core.AimAssist.Action.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AimAssistTest {
@@ -120,21 +121,76 @@ class AimAssistTest {
         assertFalse(focus.matches(57, A));
     }
 
+    private static final AimAssist.Focus SMASH = new AimAssist.Focus(AimAssist.Mode.SMASH, A, 1);
+    private static final DiveForecast.Window WINDOW = new DiveForecast.Window(A, 1, 0, 2, 6);
+
     @Test
     void exactlyOneStrikePerDescentAndNeverDuringGlideOrOutsideReach() {
         var descent = new AimAssist.Descent();
         descent.update(true);
-        assertFalse(descent.ready(true, true));
-        assertFalse(descent.ready(false, false));
-        assertTrue(descent.ready(false, true));
-        descent.strike();
+        assertEquals(NONE, descent.decide(1, SMASH, null, false, false, true, true, true, true));
+        assertEquals(NONE, descent.decide(2, SMASH, null, false, false, false, false, true, false));
+        assertEquals(STRIKE, descent.decide(3, SMASH, null, false, false, false, false, true, true));
+        descent.finish();
         for (int i = 0; i < 10; i++) {
             descent.update(true);
-            assertFalse(descent.ready(false, true));
+            assertEquals(NONE, descent.decide(4 + i, SMASH, null, false, true, false, false, true, true));
         }
         descent.update(false);
         descent.update(true);
-        assertTrue(descent.ready(false, true));
+        assertEquals(STRIKE, descent.decide(20, SMASH, null, false, false, false, false, true, true));
+    }
+
+    @Test
+    void automaticDetachRequiresPermissionWeaponAndAnImmediateWindowForTheSameSmashFocus() {
+        var descent = new AimAssist.Descent();
+        var later = new DiveForecast.Window(A, 1, 1, 2, 8);
+        var other = new AimAssist.Focus(AimAssist.Mode.SMASH, A, 2);
+        var bow = new AimAssist.Focus(AimAssist.Mode.BOW, A, 1);
+        assertEquals(NONE, descent.decide(1, null, WINDOW, false, true, true, true, true, true));
+        assertEquals(NONE, descent.decide(2, bow, WINDOW, false, true, true, true, true, true));
+        assertEquals(NONE, descent.decide(3, SMASH, WINDOW, false, false, true, true, true, true));
+        assertEquals(NONE, descent.decide(4, SMASH, WINDOW, false, true, true, true, false, true));
+        assertEquals(NONE, descent.decide(5, SMASH, WINDOW, false, true, true, false, true, true));
+        assertEquals(NONE, descent.decide(6, other, WINDOW, false, true, true, true, true, true));
+        assertEquals(NONE, descent.decide(7, SMASH, later, false, true, true, true, true, true));
+        assertEquals(NONE, descent.decide(8, SMASH, null, false, true, true, true, true, true));
+        assertEquals(DETACH, descent.decide(9, SMASH, WINDOW, false, true, true, true, true, true));
+    }
+
+    @Test
+    void oneFoldThenOneClickWaitsForGlideExitAndActualReach() {
+        var d = new AimAssist.Descent();
+        var events = new ArrayList<AimAssist.Action>();
+        for (int tick = 0; tick < 12; tick++) {
+            var action = d.decide(tick, SMASH, WINDOW, false, true, tick < 3, tick == 0, true, tick != 3);
+            if (action != NONE) events.add(action);
+            if (tick < 4) assertNotEquals(STRIKE, action);
+        }
+        assertEquals(List.of(DETACH, STRIKE), events);
+    }
+
+    @Test
+    void lossCorrectionManualOverrideOrTimeoutEndsTheDescentWithoutAnotherAttempt() {
+        for (int reason = 0; reason < 10; reason++) {
+            var d = new AimAssist.Descent();
+            assertEquals(DETACH, d.decide(10, SMASH, WINDOW, false, true, true, true, true, false));
+            if (reason == 0) d.finish();
+            var target = switch (reason) {
+                case 1 -> null;
+                case 2 -> new AimAssist.Focus(AimAssist.Mode.SMASH, B, 1);
+                case 3 -> new AimAssist.Focus(AimAssist.Mode.SMASH, A, 4);
+                default -> SMASH;
+            };
+            int tick = reason == 8 ? 17 : reason == 9 ? 16 : 11;
+            assertEquals(NONE, d.decide(tick, target, null, reason == 4, reason != 5, reason == 9,
+                    reason == 6, reason != 7, true));
+            assertEquals(NONE, d.decide(tick + 1, SMASH, WINDOW, false, true, true, true, true, true));
+            assertEquals(NONE, d.decide(tick + 2, SMASH, null, false, true, false, false, true, true));
+        }
+        var manual = new AimAssist.Descent();
+        assertEquals(NONE, manual.decide(0, SMASH, WINDOW, true, true, true, true, true, false));
+        assertEquals(NONE, manual.decide(1, SMASH, null, false, true, false, false, true, true));
     }
 
     @Test

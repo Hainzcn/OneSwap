@@ -29,6 +29,7 @@ public final class DiveForecast {
     private final PlayerPath glide;
     private final double threshold;
     private final int last;
+    private final double[] fall = new double[LIMIT + 1];
     private final Branch[] branches = new Branch[LIMIT + 1];
     private final Vec3d landing;
 
@@ -36,6 +37,7 @@ public final class DiveForecast {
         this.mc = mc;
         this.threshold = Math.max(1.5, threshold);
         glide = PlayerPath.of(mc);
+        fall[0] = mc.player.fallDistance;
         int end = 0;
         Vec3d ground = null;
         for (int t = 1; t <= LIMIT; t++) {
@@ -46,10 +48,22 @@ public final class DiveForecast {
                 break;
             }
             if (frame.carry().y >= 0 || glide.at(0).feet().y - frame.feet().y > TargetScan.RANGE) break;
+            fall[t] = limitedFall(fall[t - 1], glide.at(t - 1).velocity().y) - frame.carry().y;
             end = t;
         }
         landing = ground;
         last = end;
+    }
+
+    // LivingEntity.tickGliding 在移动和检查鞘翅之前调用 Entity.limitFallDistance。
+    static double limitedFall(double fall, double verticalVelocity) {
+        return verticalVelocity > -0.5 ? Math.min(fall, 1) : fall;
+    }
+
+    boolean reliable(Window window, LivingEntity target) {
+        var estimate = TargetTrack.get(mc, target).estimate();
+        return branch(window.detachIn()).landing != null && !estimate.snap()
+                && estimate.spread(window.enter()) <= mc.player.getEntityInteractionRange() * 0.5;
     }
 
     Window solve(LivingEntity target) {
@@ -94,7 +108,7 @@ public final class DiveForecast {
             if (t >= EQUIP_TICKS) eyes.add(frame.eye());
         }
         if (eyes.isEmpty()) return branches[wait] = new Branch(null, ground, null);
-        double drop = player.fallDistance + glide.at(0).feet().y - (eyes.getFirst().y - height);
+        double drop = limitedFall(fall[wait], release.velocity().y) + feet.y - (eyes.getFirst().y - height);
         var reach = new MaceReach(eyes, player.getEntityInteractionRange(), threshold - drop);
         return branches[wait] = new Branch(reach, ground, eyes.getLast());
     }

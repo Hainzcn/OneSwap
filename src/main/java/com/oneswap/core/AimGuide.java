@@ -1,5 +1,6 @@
 package com.oneswap.core;
 
+import com.oneswap.OneSwapClient;
 import com.oneswap.config.LandingMode;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
@@ -112,7 +113,8 @@ public final class AimGuide {
         var locks = TargetLock.current(mc);
         RangedShot shot = cfg.arrowGuide ? RangedShot.equipped(mc.player) : null;
         var mode = AimAssist.mode(mc, cfg);
-        var descent = new MaceWindow(mc, cfg);
+        var descent = new MaceWindow(mc, cfg, mode == AimAssist.Mode.SMASH
+                && cfg.canAssistDetach(OneSwapClient.assistKeyDown()));
         boolean freeSmash = AimAssist.freeSmash(mode, cfg);
         var candidates = TargetScan.collect(mc, cfg, current, intent.priority(mc), locks, budget.ordinary(),
                 shot != null || mode != null && !freeSmash, freeSmash, descent);

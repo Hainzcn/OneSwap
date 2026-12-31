@@ -44,6 +44,7 @@ public final class OneSwapConfig {
     public int aimThickness = 1;
     public boolean redThroughWalls = false;
     public boolean aimAssist = false;
+    public boolean assistDetach = false;
     public boolean assistKeyRequired = true;
     public int assistAngle = 5;
     public boolean aimStats = false;
@@ -93,6 +94,10 @@ public final class OneSwapConfig {
 
     public boolean assistActive(boolean keyDown) {
         return cheatsActive() && hudEnabled && aimAssist && (!assistKeyRequired || keyDown);
+    }
+
+    public boolean canAssistDetach(boolean keyDown) {
+        return assistActive(keyDown) && assistDetach && elytraSwap;
     }
 
     public boolean autoWindCharge() {

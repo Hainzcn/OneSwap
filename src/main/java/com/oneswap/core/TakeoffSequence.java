@@ -101,18 +101,6 @@ public final class TakeoffSequence {
     }
 
     /**
-     * 胸甲槽空了（R 把鞘翅脱了下来）。
-     *
-     * <p>不管流程走到哪一步都直接收场，也不弹失败提示——脱鞘翅是玩家主动选择的连招。
-     * 护航会话与副手已在 {@link ElytraSwapper#unequip} 里先一步收掉。</p>
-     */
-    public void onElytraRemoved(MinecraftClient mc) {
-        if (phase != Phase.IDLE) {
-            clearFlow();
-        }
-    }
-
-    /**
      * 松开边沿：点按（还在等待）照旧只结束等待。
      *
      * <p>长按模式下松手就是这一趟的终点：起飞已经开始且没锁定过，就换回胸甲 / 脱下鞘翅；
@@ -342,7 +330,7 @@ public final class TakeoffSequence {
         if (result == ElytraSwapper.Result.NO_SPACE) {
             Overlay.error(mc, "oneswap.elytra.noSpace");
         }
-        clearFlow();
+        if (result != ElytraSwapper.Result.SWAPPED) clearFlow();
     }
 
     /** 流程失败：提示一次并把状态清干净，不留下半截的注入。 */

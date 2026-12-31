@@ -263,5 +263,7 @@
   "oneswap.gui.smartShield": "允许准备盾牌",
   "oneswap.gui.smartShield.tip": "附近有近战威胁或即将被投掷物直接命中时准备盾牌。不会自动举盾。",
   "oneswap.gui.smartFirework": "允许护航借用烟花",
-  "oneswap.gui.smartFirework.tip": "智能副手开启时，允许已有的起飞、右键和疾跑护航借用烟花。紧急图腾优先。"
+  "oneswap.gui.smartFirework.tip": "智能副手开启时，允许已有的起飞、右键和疾跑护航借用烟花。紧急图腾优先。",
+  "oneswap.gui.assistDetach": "砸击辅助自动收翼",
+  "oneswap.gui.assistDetach.tip": "仅在作弊模式、辅助瞄准和鞘翅切换均生效且已锁定砸击目标时尝试一次。取消辅助不会重新穿回鞘翅。"
 }

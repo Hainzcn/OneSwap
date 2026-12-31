@@ -6,7 +6,6 @@ import com.oneswap.core.OffhandState.Need;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 
 import java.util.List;
@@ -89,6 +88,10 @@ public final class OffhandCoordinator {
     }
 
     static boolean allowsAutomaticDetach(MinecraftClient mc) {
+        return !state.settling() && allowsFollowUp(mc);
+    }
+
+    static boolean allowsFollowUp(MinecraftClient mc) {
         return !pendingEmergency && !state.paused() && detached != mc.player.age && !busy(mc);
     }
 
@@ -159,8 +162,7 @@ public final class OffhandCoordinator {
 
     private static boolean fallRisk(MinecraftClient mc, OneSwapConfig cfg, double health) {
         var p = mc.player;
-        if (p.isGliding() || !MaceWindow.descending(p) || !MaceWindow.canFall(p) || p.isInCreativeMode()
-                || p.hasStatusEffect(StatusEffects.SLOW_FALLING) || p.hasStatusEffect(StatusEffects.LEVITATION)) return false;
+        if (p.isGliding() || !MaceWindow.descending(p) || !MaceWindow.canFall(p) || p.isInCreativeMode()) return false;
         var path = PlayerPath.of(mc);
         for (int t = 1; t <= 10; t++) {
             var f = path.at(t);

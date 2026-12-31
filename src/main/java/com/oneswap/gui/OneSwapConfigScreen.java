@@ -414,6 +414,8 @@ public final class OneSwapConfigScreen extends Screen {
                         cfg.cheatsEnabled, defaults.cheatsEnabled, v -> cfg.cheatsEnabled = v);
                 toggleRow("oneswap.gui.aimAssist", "oneswap.gui.aimAssist.tip",
                         cfg.aimAssist, defaults.aimAssist, v -> cfg.aimAssist = v);
+                toggleRow("oneswap.gui.assistDetach", "oneswap.gui.assistDetach.tip",
+                        cfg.assistDetach, defaults.assistDetach, v -> cfg.assistDetach = v);
                 toggleRow("oneswap.gui.assistKeyRequired", "oneswap.gui.assistKeyRequired.tip",
                         cfg.assistKeyRequired, defaults.assistKeyRequired, v -> cfg.assistKeyRequired = v);
                 intSliderRow("oneswap.gui.assistAngle", "oneswap.gui.assistAngle.tip", "oneswap.unit.degrees",

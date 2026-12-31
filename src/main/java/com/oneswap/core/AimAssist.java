@@ -3,8 +3,11 @@ package com.oneswap.core;
 import com.oneswap.OneSwapClient;
 import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 
 import java.util.Comparator;
@@ -27,19 +30,68 @@ public final class AimAssist {
         }
     }
 
+    enum Action { NONE, DETACH, STRIKE }
+
+    private record Equipment(int slot, ItemStack weapon, ItemStack chest) {
+        static Equipment capture(PlayerEntity player) {
+            return new Equipment(player.getInventory().getSelectedSlot(), player.getMainHandStack().copy(),
+                    player.getEquippedStack(EquipmentSlot.CHEST).copy());
+        }
+
+        boolean matches(PlayerEntity player) {
+            return slot == player.getInventory().getSelectedSlot() && ItemStack.areEqual(weapon, player.getMainHandStack())
+                    && ItemStack.areEqual(chest, player.getEquippedStack(EquipmentSlot.CHEST));
+        }
+    }
+
+    /** 自动收翼后只允许原目标在本次下降的预计窗口内接受一次辅助单击。 */
     static final class Descent {
-        private boolean attacked;
+        private boolean finished;
+        private Focus waiting;
+        private int sentAt;
+        private int deadline;
+        private Equipment equipment;
 
         void update(boolean falling) {
-            if (!falling) attacked = false;
+            if (!falling) {
+                finished = false;
+                waiting = null;
+                equipment = null;
+            }
         }
 
-        void strike() {
-            attacked = true;
+        void finish() {
+            finished = true;
+            waiting = null;
+            equipment = null;
         }
 
-        boolean ready(boolean gliding, boolean inReach) {
-            return !attacked && !gliding && inReach;
+        Action decide(int tick, Focus target, DiveForecast.Window window, boolean manual, boolean automatic,
+                      boolean gliding, boolean equipped, boolean prepared, boolean reachable) {
+            if (finished) return Action.NONE;
+            if (manual && (automatic || waiting != null)) {
+                finish();
+                return Action.NONE;
+            }
+            if (waiting != null) {
+                if (!waiting.equals(target) || !automatic || !prepared || equipped || tick > deadline
+                        || gliding && tick - sentAt > 5) {
+                    finish();
+                    return Action.NONE;
+                }
+                if (tick <= sentAt || gliding || !reachable) return Action.NONE;
+                finish();
+                return Action.STRIKE;
+            }
+            if (target == null || target.mode != Mode.SMASH) return Action.NONE;
+            if (!gliding) return reachable ? Action.STRIKE : Action.NONE;
+            if (!automatic || !equipped || !prepared || window == null || window.detachIn() != 0
+                    || !target.matches(window.entityId(), window.target())
+                    || window.enter() < DiveForecast.EQUIP_TICKS || window.exit() < window.enter()) return Action.NONE;
+            waiting = target;
+            sentAt = tick;
+            deadline = tick + (int) Math.ceil(window.exit());
+            return Action.DETACH;
         }
     }
 
@@ -53,20 +105,20 @@ public final class AimAssist {
 
     public static void onAttack(PlayerEntity player) {
         if (player == MinecraftClient.getInstance().player && MaceWindow.descending(player)) {
-            descent.strike();
+            descent.finish();
         }
     }
 
     public static boolean active(MinecraftClient mc, OneSwapConfig cfg) {
         return cfg.assistActive(OneSwapClient.assistKeyDown()) && CombatScene.active(mc)
-                && mc.isWindowFocused() && mc.interactionManager != null;
+                && mc.isWindowFocused() && !mc.isPaused() && mc.interactionManager != null;
     }
 
     static Mode mode(MinecraftClient mc, OneSwapConfig cfg) {
         if (!active(mc, cfg)) return null;
         var player = mc.player;
         if (player.isUsingItem()) return player.getActiveItem().isOf(Items.BOW) ? Mode.BOW : null;
-        if (descent.attacked || !MaceWindow.descending(player) || !MaceWindow.canFall(player)) return null;
+        if (descent.finished || !MaceWindow.descending(player) || !MaceWindow.canFall(player)) return null;
         var held = player.getMainHandStack();
         var hand = WeaponScanner.kindOf(held);
         boolean rocket = player.isGliding() && held.isOf(Items.FIREWORK_ROCKET);
@@ -151,11 +203,45 @@ public final class AimAssist {
         CombatInteraction.withLook(mc.player, HotbarUse.Aim.toward(aim.solution().direction()), original);
     }
 
-    public static void tick(MinecraftClient mc) {
-        descent.update(mc.player != null && MaceWindow.descending(mc.player));
+    private static boolean prepared(MinecraftClient mc, OneSwapConfig cfg, LivingEntity target) {
+        var player = mc.player;
+        var stack = player.getMainHandStack();
+        var hand = WeaponScanner.kindOf(stack);
+        if (mc.interactionManager.isBreakingBlock() || mc.options.attackKey.isPressed()
+                || !stack.isItemEnabled(mc.world.getEnabledFeatures()) || player.isBelowMinimumAttackCharge(stack, 0)
+                || hand != WeaponKind.MACE && !hand.isSwordOrAxe() || !MaceWindow.hasWeapon(player, cfg, hand)) return false;
+        if (descent.waiting != null) {
+            return descent.equipment != null && descent.equipment.matches(player)
+                    && OffhandCoordinator.allowsFollowUp(mc);
+        }
+        return OffhandCoordinator.allowsAutomaticDetach(mc) && ProjectilePath.clear(mc, player.getEyePos(),
+                target.getBoundingBox().getCenter(), target);
+    }
+
+    public static void tick(MinecraftClient mc, DiveForecast.Window window, boolean manualArmor) {
+        var player = mc.player;
+        boolean falling = player != null && MaceWindow.descending(player);
+        descent.update(falling);
+        if (!falling || descent.finished) return;
+        var cfg = OneSwapConfig.get();
         var target = resolve(mc, Mode.SMASH);
-        if (target == null) return;
-        if (!descent.ready(mc.player.isGliding(), reachable(mc, target))) return;
-        SwapController.getInstance().assistedClick(mc, target);
+        var focus = target == null ? null : AimGuide.current().assist();
+        boolean automatic = cfg.canAssistDetach(OneSwapClient.assistKeyDown());
+        boolean ready = automatic && target != null && (descent.waiting != null || window != null && window.detachIn() == 0)
+                && prepared(mc, cfg, target);
+        boolean inReach = target != null && !player.isGliding() && reachable(mc, target)
+                && (descent.waiting == null || player.getPose() == EntityPose.STANDING && MaceEvaluator.canSmash(player, cfg));
+        switch (descent.decide(player.age, focus, window, manualArmor, automatic, player.isGliding(),
+                ElytraSwapper.wears(player), ready, inReach)) {
+            case DETACH -> {
+                if (ElytraSwapper.unequip(mc) == ElytraSwapper.Result.SWAPPED) {
+                    descent.equipment = Equipment.capture(player);
+                } else {
+                    descent.finish();
+                }
+            }
+            case STRIKE -> SwapController.getInstance().assistedClick(mc, target);
+            case NONE -> { }
+        }
     }
 }

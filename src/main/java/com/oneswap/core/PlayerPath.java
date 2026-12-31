@@ -25,6 +25,10 @@ final class PlayerPath {
     @FunctionalInterface
     interface Motion {
         Vec3d step(Vec3d velocity, int tick);
+
+        default Vec3d afterMove(Vec3d velocity, int tick) {
+            return velocity;
+        }
     }
 
     interface Terrain {
@@ -110,7 +114,15 @@ final class PlayerPath {
     static Motion glide(UnaryOperator<Vec3d> physics, Vec3d look, int boostTicks) {
         // 观测速度已含本刻烟花推力。滑翔在移动前计算，下一次推力在移动后生效。
         Vec3d thrust = look.multiply(0.85);
-        return (v, tick) -> physics.apply(tick > 1 && tick <= boostTicks + 1 ? v.multiply(0.5).add(thrust) : v);
+        return new Motion() {
+            public Vec3d step(Vec3d velocity, int tick) {
+                return physics.apply(velocity);
+            }
+
+            public Vec3d afterMove(Vec3d velocity, int tick) {
+                return tick <= boostTicks ? velocity.multiply(0.5).add(thrust) : velocity;
+            }
+        };
     }
 
     Frame at(int tick) {
@@ -124,7 +136,8 @@ final class PlayerPath {
             if (descending && step.y >= 0) return null;
             if (prior.grounded && step.y < 0) step = step.multiply(1, 0, 1);
             if (!prior.reliable || step.lengthSquared() < 1e-12 && prior.grounded) {
-                frames.add(prior);
+                frames.add(prior.reliable && prior.carry.lengthSquared() > 0
+                        ? new Frame(prior.body, prior.eye, Vec3d.ZERO, Vec3d.ZERO, true, true) : prior);
                 continue;
             }
             boolean known = terrain.known(prior.body.offset(step));
@@ -132,6 +145,7 @@ final class PlayerPath {
             boolean grounded = move.y > step.y + 1e-6 || prior.grounded && step.y == 0;
             Vec3d next = new Vec3d(move.x == step.x ? step.x : 0,
                     move.y == step.y ? step.y : 0, move.z == step.z ? step.z : 0);
+            if (known && !grounded) next = motion.afterMove(next, frames.size());
             frames.add(new Frame(prior.body.offset(move), prior.eye.add(move),
                     grounded ? move.multiply(1, 0, 1) : move, next, grounded, known));
         }

@@ -263,5 +263,7 @@
   "oneswap.gui.smartShield": "Prepare shield",
   "oneswap.gui.smartShield.tip": "Equip a shield for nearby melee threats or predicted direct hits. Blocking remains manual.",
   "oneswap.gui.smartFirework": "Borrow escort rockets",
-  "oneswap.gui.smartFirework.tip": "Let existing takeoff, use-key and sprint escorts borrow rockets while smart offhand is active. Emergency totems take priority."
+  "oneswap.gui.smartFirework.tip": "Let existing takeoff, use-key and sprint escorts borrow rockets while smart offhand is active. Emergency totems take priority.",
+  "oneswap.gui.assistDetach": "Fold wings for smash assist",
+  "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra."
 }

@@ -62,22 +62,18 @@ public final class ElytraSwapper {
         return sourceIndex < 0 ? Result.NO_ELYTRA : swapInto(mc, ctx, sourceIndex);
     }
 
-    /**
-     * R 点按：脱下鞘翅。背包里有胸甲就换胸甲，没有就把鞘翅放进空背包格。
-     *
-     * <p>动手之前先让烟花会话把副手还回来：烟花是从主背包某一格换进副手的，副手原本为空时
-     * 那一格此刻正好是空的，而下面的落点选择找的正是「主背包第一个空格」。顺序反过来，
-     * 鞘翅会占掉那一格。</p>
-     */
+    /** 收翼必须先归还烟花，防止鞘翅占用原借位槽。成功后统一结束起飞流程。 */
     public static Result unequip(MinecraftClient mc) {
         Prepared ctx = prepare(mc);
         if (ctx == null || !isElytra(ctx.worn())) {
             return Result.BLOCKED;
         }
-        if (!OffhandCoordinator.beforeDetach(mc)) return Result.BLOCKED;
+        if (!ctx.handler().getSlot(ctx.chestSlot()).canTakeItems(ctx.player())
+                || !OffhandCoordinator.beforeDetach(mc)) return Result.BLOCKED;
         int sourceIndex = find(ctx.inventory(), ElytraSwapper::isChestplate);
-        // 背包里一件胸甲都没有：R 退化成「脱」，把身上这件鞘翅放回背包
-        return sourceIndex < 0 ? takeOffToInventory(mc, ctx) : swapInto(mc, ctx, sourceIndex);
+        Result result = sourceIndex < 0 ? takeOffToInventory(mc, ctx) : swapInto(mc, ctx, sourceIndex);
+        if (result == Result.SWAPPED) TakeoffSequence.getInstance().reset();
+        return result;
     }
 
     /**
@@ -187,7 +183,7 @@ public final class ElytraSwapper {
         int candidates = 0;
         for (int index = 0; index < PlayerInventory.MAIN_SIZE; index++) {
             ItemStack stack = inventory.getStack(index);
-            if (!isElytra(stack)) {
+            if (OffhandCoordinator.reserved(index) || !isElytra(stack)) {
                 continue;
             }
             candidates++;

@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Items;
@@ -75,13 +76,15 @@ public final class MaceWindow {
     private final Approach approach;
     private final boolean tracking;
     private final boolean armed;
+    private final boolean assistDive;
     private MaceReach reach;
 
-    MaceWindow(MinecraftClient mc, OneSwapConfig cfg) {
+    MaceWindow(MinecraftClient mc, OneSwapConfig cfg, boolean assistDive) {
         this.mc = mc;
         this.cfg = cfg;
         var player = mc.player;
-        boolean needed = cfg.maceGuide || player.isGliding() && cfg.divePreview;
+        this.assistDive = assistDive;
+        boolean needed = cfg.maceGuide || player.isGliding() && (cfg.divePreview || assistDive);
         tracking = timeline.update(needed && canFall(player) && descending(player));
         WeaponKind hand = tracking ? WeaponScanner.kindOf(player.getMainHandStack()) : WeaponKind.OTHER;
         armed = tracking && hasWeapon(player, cfg, hand);
@@ -93,7 +96,9 @@ public final class MaceWindow {
     }
 
     static boolean canFall(ClientPlayerEntity player) {
-        return !player.isTouchingWater() && !player.isInLava() && !player.hasVehicle() && !player.getAbilities().flying && !player.isClimbing();
+        return !player.isTouchingWater() && !player.isInLava() && !player.hasVehicle()
+                && !player.getAbilities().flying && !player.isClimbing()
+                && !player.hasStatusEffect(StatusEffects.SLOW_FALLING) && !player.hasStatusEffect(StatusEffects.LEVITATION);
     }
 
     public static void recordAttack() {
@@ -120,7 +125,7 @@ public final class MaceWindow {
         boolean ready = false;
         var windows = new HashMap<UUID, Timing>();
         boolean available = !player.isUsingItem() && !SwapController.getInstance().holdsInventory();
-        var dive = tracking && player.isGliding() && (reach != null || cfg.divePreview)
+        var dive = tracking && player.isGliding() && (reach != null || cfg.divePreview || assistDive && assist != null)
                 ? new DiveForecast(mc, cfg.fallThreshold) : null;
         DiveForecast.Window assisted = null, display = null;
         for (var a : candidates) {
@@ -132,7 +137,7 @@ public final class MaceWindow {
             if (available && dive != null) {
                 var option = dive.solve(e);
                 if (option != null) {
-                    if (selected) assisted = option;
+                    if (selected && assistDive && dive.reliable(option, e)) assisted = option;
                     if (display == null || a.actual() || option.detachIn() < display.detachIn()) display = option;
                     window = new MaceReach.Window(option.detachIn(), option.exit());
                 }
@@ -178,7 +183,7 @@ public final class MaceWindow {
         }
     }
 
-    private static boolean hasWeapon(ClientPlayerEntity player, OneSwapConfig cfg, WeaponKind source) {
+    static boolean hasWeapon(ClientPlayerEntity player, OneSwapConfig cfg, WeaponKind source) {
         if (source == WeaponKind.MACE) {
             return true;
         }
@@ -189,7 +194,8 @@ public final class MaceWindow {
         PlayerInventory inventory = player.getInventory();
         int end = cfg.inventoryMaceSwap ? PlayerInventory.MAIN_SIZE : PlayerInventory.HOTBAR_SIZE;
         for (int i = 0; i < end; i++) {
-            if (inventory.getStack(i).isOf(Items.MACE)) {
+            if (inventory.getStack(i).isOf(Items.MACE) && !OffhandCoordinator.reserved(i)
+                    && inventory.getStack(i).isItemEnabled(player.getEntityWorld().getEnabledFeatures())) {
                 return true;
             }
         }
