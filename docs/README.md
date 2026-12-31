@@ -6,6 +6,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 
 - [PvP 技巧与适用范围](pvp-techniques.md)记录调研来源、适用版本和失败边界。
 - [战斗提示](combat-hud.md)说明重锤时机、投掷与落地瞄点、攻击意图识别、主次瞄点、出手虚线、战斗威胁感知、中键锁定与辅助瞄准。
+- [双圈预警与威胁动效](combat-threat-arcs.md)记录出手关联、实弹风险、方向提示与离线关键帧。
 - [战斗标注框状态机](combat-marker-state-machine.md)记录框内符号、威胁记忆、生物蓄力和单次攻击伤害下界的验收结果。
 - [多目标战斗 HUD 开发计划](combat-hud-plan.md)记录红名规则、穿墙显示边界、多目标预测、代码重构与验证结果。
 - [战斗预测与界面升级计划](combat-prediction-plan.md)记录运动预测、标记过滤、纵深选敌、投掷物预览、智能副手和辅助收翼的实施与验证结果。
@@ -27,7 +28,7 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 | 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `ThrowController`、`OffhandCoordinator`、`AimAssist`、`SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
 | 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`AttackSignals`、`ThreatAwareness`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceReach`、`MaceWindow`、`DiveForecast`、`AirLanding`、`PlayerPath`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimModel`、`AimSolution`、`AimField`、`AimGuide`、`TargetScan`、`HudView`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath`、`ProjectileForecast`、`IncomingAim`、`MobShot`、`ShotHistory`、`MarkerPolicy`、`CombatVitals` |
 | 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`OffhandState`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`HotbarUse`、`CombatInteraction`、`PearlTracker` |
-| 配置与界面 | JSON 配置、设置页、触发名单编辑、HUD 与世界标记 | `OneSwapConfig`、`OneSwapConfigScreen`、`FilterScreen`、`HudLayout`、`CombatFrame`、`CombatHud`、`ThreatArcs`、`TargetFrames`、`ForecastHud`、`WorldOverlay`、`WorldMarkers`、`WorldLines`、`AimMotion`、`AimStyle`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
+| 配置与界面 | JSON 配置、设置页、触发名单编辑、HUD 与世界标记 | `OneSwapConfig`、`OneSwapConfigScreen`、`FilterScreen`、`HudLayout`、`CombatFrame`、`CombatHud`、`ThreatArcs`、`ThreatMotion`、`TargetFrames`、`ForecastHud`、`WorldOverlay`、`WorldMarkers`、`WorldLines`、`AimMotion`、`AimStyle`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
 
 OneSwap 只在客户端运行。秒切会利用原版客户端交互和服务端包顺序；背包物品交换通过原版槽位操作发给服务端。普通模式默认启用。作弊模式中的临时朝向仅在单次交互内生效，交互结束即恢复。
 
