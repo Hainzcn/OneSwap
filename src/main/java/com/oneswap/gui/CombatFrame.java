@@ -36,11 +36,11 @@ record CombatFrame(CombatScene scene, CombatScene old, float progress, AimProjec
             var entity = mc.world.getEntityById(mark.id());
             if (!mark.shown(cfg) || !mark.matches(mc, entity)) continue;
             var center = entity.getBoundingBox().getCenter().add(entity.getLerpedPos(progress).subtract(entity.getEntityPos()));
-            var mode = assist != null && assist.matches(mark.id(), mark.uuid()) ? assist.mode() : null;
-            var prior = old == null || mark.primary() && priorTarget == null ? null : old.byId().get(mark.id());
-            var point = mode == null && cfg.arrowGuide && cfg.targetTrail && mark.visible()
+            var mode = assist == null ? null : mark.details().assist();
+            var prior = old == null || mark.details().primary() && priorTarget == null ? null : old.byId().get(mark.id());
+            var point = cfg.arrowGuide && cfg.targetTrail
                     ? prediction(mark, prior, progress) : null;
-            boolean locked = mark.visible() && scene.locks().contains(mark.uuid()) && TargetLock.contains(mark.uuid());
+            boolean locked = mark.details().locked() && TargetLock.contains(mark.uuid());
             targets.add(new Target(mark, center, point, mode, locked));
         }
         var projectiles = new ArrayList<Projectile>(scene.projectiles().size());
@@ -56,10 +56,10 @@ record CombatFrame(CombatScene scene, CombatScene old, float progress, AimProjec
     }
 
     static Vec3d prediction(Mark mark, Mark prior, float progress) {
-        if (mark.timing() != null) return null;
-        Vec3d point = mark.predicted();
-        if (point == null || prior == null || prior.primary() != mark.primary() || prior.predicted() == null
-                || !prior.uuid().equals(mark.uuid()) || prior.predicted().squaredDistanceTo(point) >= 4) return point;
-        return prior.predicted().lerp(point, progress);
+        Vec3d point = mark.details().predicted();
+        if (point == null || prior == null || prior.details().primary() != mark.details().primary()
+                || !prior.uuid().equals(mark.uuid())) return point;
+        var from = prior.details().predicted();
+        return from == null || from.squaredDistanceTo(point) >= 4 ? point : from.lerp(point, progress);
     }
 }

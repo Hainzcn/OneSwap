@@ -1,11 +1,10 @@
 package com.oneswap.gui;
 
-import com.oneswap.core.AimAssist;
 import com.oneswap.core.AimSolution;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.MaceWindow;
-import com.oneswap.core.ThreatAwareness.BowWarning;
-import com.oneswap.core.ThreatAwareness.Tint;
+import com.oneswap.core.ThreatAwareness.State;
+import com.oneswap.gui.TargetFrames.Scale;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
@@ -18,20 +17,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TargetFramesTest {
     private CombatScene.Mark mark(int uuid, double x) {
-        return new CombatScene.Mark(17, new UUID(0, uuid), 0xffffff, Tint.NONE, false, true, false,
-                false, false, false, new Vec3d(x, 0, 3), null);
+        return frame(uuid, State.NONE, true, new Vec3d(x, 0, 3), null);
     }
 
-    @Test
-    void onlyTheCurrentAssistedMarkerGetsAGreenTriangle() {
-        var first = new UUID(0, 1);
-        var other = new UUID(0, 2);
-        for (var mode : AimAssist.Mode.values()) {
-            var focus = new AimAssist.Focus(mode, first, 12);
-            assertEquals(0xFF60FF87, TargetFrames.indicatorColor(0xFF425A, focus.matches(12, first)));
-            assertEquals(0xFFFF425A, TargetFrames.indicatorColor(0xFF425A, focus.matches(13, other)));
-            assertEquals(0xFFFFD65A, TargetFrames.indicatorColor(0xFFD65A, focus.matches(12, other)));
-        }
+    private CombatScene.Mark frame(int id, State state, boolean visible, Vec3d point, MaceWindow.Timing timing) {
+        int base = state.red() ? 0xFF425A : 0xFFFFFF;
+        int rgb = !state.red() && state.warned() ? 0xFFD65A : base;
+        var style = new CombatScene.Style(base, rgb, state.red() || state.aiming(), 5, CombatScene.Glyph.NONE, null, 0);
+        return new CombatScene.Mark(id, new UUID(0, id), state, true, visible,
+                new CombatScene.Details(false, false, false, false, point, timing, false, null, null), style);
     }
 
     @Test
@@ -63,33 +57,29 @@ class TargetFramesTest {
     }
 
     @Test
-    void meleeTriggersImmediatelyAtAnyHoverStateAndKeepsIdentityOpacity() {
-        for (float size : new float[] {5, 6, 7, 9}) {
-            for (boolean hover : new boolean[] {false, true}) {
-                assertEquals(9, TargetFrames.innerSize(size, hover, true, 0));
-                assertEquals(9, TargetFrames.innerSize(size, hover, true, 1));
-            }
-        }
+    void animationHonorsDurationsAndSnapsToMeleeEvenDuringShrink() {
+        var normal = Scale.transition(null, 1, 7, false, 0);
+        assertEquals(6, normal.size(35_000_000));
+        assertEquals(7, normal.size(70_000_000));
+        var fast = Scale.transition(null, 1, 7, true, 0);
+        assertEquals(7, fast.size(50_000_000));
+        var shrink = Scale.transition(fast, 1, 5, false, 50_000_000);
+        assertEquals(6, shrink.size(100_000_000));
+        assertEquals(5, shrink.size(150_000_000));
+        var smash = Scale.transition(shrink, 1, 9, false, 70_000_000);
+        assertEquals(9, smash.size(70_000_000));
+        assertEquals(7, Scale.transition(smash, 1, 5, false, 80_000_000).size(130_000_000));
+        assertEquals(5, Scale.transition(smash, 2, 7, false, 80_000_000).size(80_000_000));
         assertEquals(153, TargetFrames.opacity(9, false));
         assertEquals(255, TargetFrames.opacity(9, true));
-        assertEquals(7, TargetFrames.innerSize(9, true, false, 1));
-        assertEquals(5, TargetFrames.innerSize(9, false, false, 1));
-        assertEquals(6, TargetFrames.innerSize(5, true, false, 0.5f));
         assertEquals(77, TargetFrames.opacity(5, false));
-    }
-
-    @Test
-    void meleeStaysOnTheBodyEvenWhenARangedPredictionExists() {
-        var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, Tint.NONE, false, true, false,
-                false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 6, 4, false, false, false, 0));
-        assertNull(CombatFrame.prediction(target, mark(1, 4), 0.5f));
     }
 
     @Test
     void leadBringsCornersToTheFrameWithoutGivingAReadySignal() {
         assertEquals(32, TargetFrames.outerSize(1));
         assertEquals(21.5, TargetFrames.outerSize(0.5));
-        float inner = TargetFrames.innerSize(5, false, true, 0);
+        float inner = Scale.transition(null, 1, 9, false, 0).size(0);
         float size = TargetFrames.outerSize(0);
         assertEquals(inner + 2, size);
         for (int i = 1; i <= 100; i++) {
@@ -136,7 +126,7 @@ class TargetFramesTest {
         var id = new UUID(0, 7);
         var aim = new AimSolution(new Vec3d(0, 0, 1), 0.03, 1, 0);
         var guide = new CombatScene.Guide(Vec3d.ZERO, aim, 0);
-        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), Map.of(), null, List.of());
+        var old = new CombatScene(1, 1, null, List.of(), Map.of(), null, null, Map.of(id, guide), Set.of(), null, true, Map.of(), Map.of(), null, List.of());
         assertEquals(0x59BCF774, AimStyle.tint(0, 0));
         assertEquals(0xFF74F7BC, AimStyle.tint(1, 1));
         for (int i = 0; i <= 20; i++) {
@@ -187,68 +177,50 @@ class TargetFramesTest {
     }
 
     @Test
-    void lethalCornersOccupyOnlyTheirLinesAndUnreachableTargetsKeepOnlyInnerMark() {
-        var corners = new java.util.ArrayList<HudLayout.Shape>();
-        var center = new AimProjection.Pixel(50, 50);
-        TargetFrames.cornerBounds(corners, center, 13, false);
-        assertTrue(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(44, 44, 1))));
-        assertFalse(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(50, 44, 1))));
-        var absent = TargetFrames.bounds(center, 5, false, false, null, 0);
-        assertEquals(List.of(HudLayout.Shape.square(50, 50, 5)), absent);
-    }
-
-    private CombatScene.Mark archer(int ticks) {
-        return new CombatScene.Mark(17, new UUID(2, 1), 0xFFD65A, new BowWarning(ticks), true, true,
-                false, false, false, false, null, null);
+    void memoryBlendsToVisibleBaseOrIndependentRedAndFadesOnlyExtraVisibility() {
+        var fade = new State(false, 1, null);
+        var red = new State(true, 1, null);
+        for (float size : new float[]{5, 7, 9}) {
+            var visible = frame(1, fade, true, null, null);
+            var hidden = frame(1, fade, false, null, null);
+            int base = TargetFrames.opacity(size, false) << 24 | 0xFFFFFF;
+            assertEquals(base, TargetFrames.frameColor(visible, size, 1, false));
+            assertEquals(0, TargetFrames.frameColor(hidden, size, 1, false) >>> 24);
+            assertEquals(0xFFFF425A, TargetFrames.frameColor(frame(1, red, true, null, null), size, 1, false));
+            var hiddenRed = frame(1, red, false, null, null);
+            assertEquals(0xFFFF425A, TargetFrames.frameColor(hiddenRed, size, 1, true));
+            assertEquals(0, TargetFrames.frameColor(hiddenRed, size, 1, false) >>> 24);
+        }
     }
 
     @Test
-    void exclamationReplacesTheInnerSquareAndNeverRevealsItWhileFading() {
-        var warning = archer(200);
-        assertEquals(HudLayout.Layer.YELLOW, TargetFrames.priority(warning, false, false));
-        assertEquals(HudLayout.Layer.LOCK, TargetFrames.priority(warning, false, true));
-        for (float size : new float[]{5, 5.5f, 7, 9}) {
-            for (boolean locked : List.of(false, true)) {
-                var symbol = TargetFrames.symbol(warning, size, locked, 0);
-                assertTrue(symbol.exclamation());
-                assertEquals(size, symbol.size());
-                assertEquals(0xFFFFD65A, symbol.color());
-                assertEquals(0x80FFD65A, TargetFrames.symbol(archer(5), size, locked, 0).color());
-                var faded = TargetFrames.symbol(archer(1), size, locked, 1);
-                assertTrue(faded.exclamation());
-                assertEquals(0, faded.color() >>> 24);
-            }
-        }
-        assertFalse(TargetFrames.symbol(mark(1, 0), 5, false, 0).exclamation());
-        for (var tint : List.of(Tint.RED, Tint.YELLOW)) {
-            var existing = new CombatScene.Mark(3, new UUID(0, 3), 0xFF425A, tint, tint == Tint.RED, true,
-                    false, false, false, false, null, null);
-            assertFalse(TargetFrames.symbol(existing, 7, true, 0).exclamation());
-        }
+    void fillChangesOnlyAfterEightyPercentAndBecomesOpaqueAtReady() {
+        assertEquals(0x59FFFFFF, TargetFrames.fillColor(0));
+        assertEquals(0x59FFFFFF, TargetFrames.fillColor(0.8f));
+        assertTrue((TargetFrames.fillColor(0.9f) >>> 24) > 89);
+        assertTrue((TargetFrames.fillColor(0.999f) >>> 24) <= 204);
+        assertEquals(0xFFFFD65A, TargetFrames.fillColor(1));
     }
 
     @Test
     void warningReservesTheSameHitAreaAsASquareAndLeavesRoomForTheLockTip() {
         var point = new AimProjection.Pixel(100, 50);
         for (float size : new float[]{5, 7, 9}) {
-            var symbol = TargetFrames.symbol(archer(200), size, true, 0);
-            var occupied = TargetFrames.bounds(point, symbol.size(), true, size == 9, null, 0);
+            var occupied = TargetFrames.bounds(point, size, true, size == 9, null, 0);
             assertEquals(2, occupied.size());
             assertEquals(HudLayout.Shape.square(100, 50, size), occupied.getFirst());
             assertFalse(occupied.getFirst().intersects(occupied.getLast()));
-            assertTrue(TargetFrames.intersectsCursor(new AimProjection.Pixel(100 + size / 2, 50), symbol.size(), 200, 100));
+            assertTrue(TargetFrames.intersectsCursor(new AimProjection.Pixel(100 + size / 2, 50), size, 200, 100));
             assertFalse(TargetFrames.intersectsCursor(new AimProjection.Pixel(100 + size / 2 + 0.1f, 50),
-                    symbol.size(), 200, 100));
+                    size, 200, 100));
         }
     }
 
     @Test
     void redMarkersDisplaceWarningsWhichDisplaceOrdinaryMarkers() {
         var layout = new HudLayout();
-        var yellow = new CombatScene.Mark(2, new UUID(0, 2), 0xFFD65A, Tint.YELLOW, false, true, false,
-                false, false, false, null, null);
-        var red = new CombatScene.Mark(3, new UUID(0, 3), 0xFF425A, Tint.RED, false, true, false,
-                false, false, false, null, null);
+        var yellow = frame(2, new State(false, 200, null), true, null, null);
+        var red = frame(3, State.RED, true, null, null);
         assertEquals(HudLayout.Layer.YELLOW, TargetFrames.priority(yellow, false, false));
         var drawn = new java.util.ArrayList<Integer>();
         var box = List.of(HudLayout.Shape.square(40, 40, 5));
@@ -267,8 +239,7 @@ class TargetFramesTest {
 
     @Test
     void actualAndImminentWindowsPrecedeLocksAndOrdinaryEnemyMarks() {
-        var imminent = new CombatScene.Mark(1, new UUID(2, 1), 1, Tint.NONE, false, true, false, false, false,
-                false, null, new MaceWindow.Timing(4, 6, 4, false, false, true, 0));
+        var imminent = frame(1, State.NONE, true, null, new MaceWindow.Timing(4, 6, 4, false, false, true, 0));
         assertEquals(HudLayout.Layer.IMMINENT, TargetFrames.priority(imminent, false, false));
         assertEquals(HudLayout.Layer.ASSIST, TargetFrames.priority(imminent, true, true));
         assertTrue(HudLayout.Layer.IMMINENT.compareTo(HudLayout.Layer.LOCK) < 0);

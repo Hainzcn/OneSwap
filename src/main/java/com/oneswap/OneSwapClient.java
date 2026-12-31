@@ -168,6 +168,7 @@ public final class OneSwapClient implements ClientModInitializer {
         totemPress = new Press(register("key.oneswap.totem", GLFW.GLFW_KEY_G, category));
         ClientEntityEvents.ENTITY_LOAD.register(PearlTracker::onLoad);
         ClientEntityEvents.ENTITY_LOAD.register(ProjectileForecast::onLoad);
+        ClientEntityEvents.ENTITY_UNLOAD.register(ThreatAwareness::onUnload);
 
         WorldRenderEvents.END_MAIN.register(WorldOverlay::render);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR,

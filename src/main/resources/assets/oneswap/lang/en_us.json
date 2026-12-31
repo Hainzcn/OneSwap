@@ -208,7 +208,7 @@
   "oneswap.gui.assistAngle": "Aim assist angle",
   "oneswap.gui.assistAngle.tip": "Maximum angle between the crosshair and the target hitbox for bows and key-triggered falling attacks.",
   "oneswap.gui.redThroughWalls": "Show enemies through walls",
-  "oneswap.gui.redThroughWalls.tip": "Shows obscured red markers and red player outlines with cheats and combat HUD enabled. Incoming shots are calculated independently.",
+  "oneswap.gui.redThroughWalls.tip": "With cheats enabled, show red enemy boxes and red player outlines through walls. Threat awareness controls bow warnings separately.",
   "oneswap.gui.aimWidth": "Aim diamond width",
   "oneswap.gui.aimWidth.tip": "Sets the maximum width of bow and wind charge diamonds in GUI pixels (4–24). Narrower hit or intercept margins shrink the marker.",
   "oneswap.gui.aimThickness": "Aim line thickness",
@@ -247,7 +247,7 @@
   "oneswap.gui.dangerWarning": "Projectile warnings",
   "oneswap.gui.dangerWarning.tip": "Red warns of a direct hit and amber of nearby wind bursts, fireball explosions or potion splashes. The final approach and off-screen direction remain visible with incoming paths off.",
   "oneswap.gui.targetHealth": "Health and estimated damage",
-  "oneswap.gui.targetHealth.tip": "Show health for the main, assisted or recently hurt targets. Gold marks absorption and pale shading estimates damage.",
+  "oneswap.gui.targetHealth.tip": "Show visible targets’ health, gold absorption and estimated loss. A white X appears if the next hit can kill even at minimum damage. It becomes a cutout at full charge. Warnings take priority.",
   "oneswap.gui.airLanding": "Airborne landing",
   "oneswap.gui.airLanding.tip": "A translucent cyan square marks your landing on the current course. It appears while gliding or after falling more than 1.5 blocks.",
   "oneswap.gui.smartOffhand": "Smart offhand",
@@ -265,7 +265,7 @@
   "oneswap.gui.assistDetach": "Fold wings for smash assist",
   "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra.",
   "oneswap.gui.incomingAim": "Ranged shot previews",
-  "oneswap.gui.incomingAim.tip": "Only previews shots from players and ranged mobs sustaining aim at you. The entire dashed line turns red for a predicted direct hit. Previews never trigger automatic defense.",
+  "oneswap.gui.incomingAim.tip": "Preview shots after 10 ticks of player aim or 2 ticks of aimed mob preparation. Only threatening mob paths appear. Predicted direct hits turn the entire line red. Previews never trigger automatic defense.",
   "oneswap.gui.threatAwareness": "Threat awareness",
-  "oneswap.gui.threatAwareness.tip": "Yellow arcs and mob markers indicate aim. Red indicates an attack. After 0.5 seconds of bow aim, a yellow exclamation mark replaces the player box and stays visible through walls for 10 seconds. Aim tolerance narrows with distance. Red markers take priority."
+  "oneswap.gui.threatAwareness.tip": "Yellow arcs indicate aim and red arcs indicate attacks. After 0.5 seconds of bow aim, an exclamation mark appears inside the box in the same color. It disappears when aim ends. The box remains visible through walls for 10 seconds. Mob charge fills the box from below. An exclamation mark indicates unknown progress."
 }

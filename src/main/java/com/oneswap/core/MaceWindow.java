@@ -149,7 +149,7 @@ public final class MaceWindow {
             }
             if (!cfg.maceGuide || window == null) continue;
             var prior = previous != null && previous.tick() == player.age - 1 ? previous.byId().get(e.getId()) : null;
-            Timing last = prior != null && prior.uuid().equals(a.id()) ? prior.timing() : null;
+            Timing last = prior != null && prior.uuid().equals(a.id()) ? prior.details().timing() : null;
             Timing timing = approach.timing(window, e.isBlocking(), a.actual(), last);
             windows.put(a.id(), timing);
             if (armed && a.enemy() && a.actual() && !player.isGliding() && timing.inRange()) {

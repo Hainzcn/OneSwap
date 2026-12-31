@@ -1,10 +1,14 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.CombatScene.Glyph;
+import com.oneswap.core.ThreatAwareness.Charge;
+import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -158,16 +162,92 @@ class CombatSceneTest {
     }
 
     private CombatScene.Mark player(boolean visible, boolean full) {
-        return new CombatScene.Mark(1, FIRST, 0xFF425A, ThreatAwareness.Tint.RED, true, visible, full,
-                false, false, false, null, null);
+        return CombatScene.compose(1, FIRST, TargetScan.Kind.FRIEND, State.RED, true, visible,
+                new CombatScene.Details(full, false, false, false, null, null, false, null, null));
+    }
+
+    private CombatScene.Mark combined(State state, boolean visible, boolean melee) {
+        var timing = melee ? new MaceWindow.Timing(0, 2, 4, false, true, false, 0) : null;
+        return CombatScene.compose(1, FIRST, state.bowTicks() > 0 ? TargetScan.Kind.FRIEND : TargetScan.Kind.MONSTER,
+                state, state.bowTicks() > 0, visible, new CombatScene.Details(true, true, true, true, LOOK, timing, melee,
+                melee ? AimAssist.Mode.SMASH : null, new CombatVitals(3, 20, 0, 3, true)));
     }
 
     @Test
-    void onlyTheBowSymbolPassesThroughWallsWithoutGrantingAnOutline() {
+    void alertWinsOverLethalAndChargeSharesTheFrameWithAWhiteOrCutoutCross() {
+        for (boolean red : new boolean[]{false, true}) {
+            var archer = combined(new State(red, 200, null), true, false);
+            assertEquals(Glyph.ALERT, archer.style().glyph());
+            assertEquals(red ? 0xFF425A : 0xFFD65A, archer.style().rgb());
+            var remembered = combined(new State(red, 199, null), true, false);
+            assertEquals(Glyph.CROSS, remembered.style().glyph());
+            assertEquals(archer.style().rgb(), remembered.style().rgb());
+            var unknown = combined(new State(red, 0, Charge.UNKNOWN), true, false);
+            assertEquals(Glyph.ALERT, unknown.style().glyph());
+            assertNull(unknown.style().fill());
+            for (float progress : new float[]{0, 0.5f, 0.99f, 1}) {
+                var state = new State(red, 0, Charge.at(0, progress));
+                var mob = combined(state, true, false);
+                assertEquals(progress == 1 ? Glyph.CUTOUT : Glyph.CROSS, mob.style().glyph());
+                assertEquals(progress, mob.style().fill().to());
+                assertEquals(7, mob.style().size());
+                assertEquals(red ? 0xFF425A : 0xFFD65A, mob.style().rgb());
+            }
+        }
+        var smash = combined(State.RED, true, true);
+        assertEquals(9, smash.style().size());
+        assertEquals(Glyph.CROSS, smash.style().glyph());
+        assertEquals(0xFF60FF87, smash.style().tip());
+        assertNotNull(smash.details().timing());
+        assertNull(smash.details().predicted());
+    }
+
+    @Test
+    void visibleLockUsesIdentityTipAndNeverGrantsRedOrThreatPermissions() {
+        for (var kind : TargetScan.Kind.values()) {
+            var details = new CombatScene.Details(false, false, false, false, LOOK, null, true, null, null);
+            var locked = CombatScene.compose(1, FIRST, kind, State.NONE, false, true, details);
+            assertEquals(kind == TargetScan.Kind.MONSTER ? 0xFFFF425A : 0xFFFFD65A, locked.style().tip());
+            assertFalse(locked.red());
+            assertFalse(locked.state().warned());
+            assertEquals(7, locked.style().size());
+            var hidden = CombatScene.compose(1, FIRST, kind, State.NONE, false, false, details);
+            assertFalse(hidden.shown(OneSwapConfig.defaults()));
+            var warning = new State(false, 0, Charge.at(0, 0.5f));
+            var aiming = CombatScene.compose(1, FIRST, kind, warning, false, true, details);
+            assertEquals(locked.style().tip(), aiming.style().tip());
+            assertEquals(0xFFD65A, aiming.style().rgb());
+        }
+    }
+
+    @Test
+    void obscuredMarkersDiscardEveryInteractionAndOnlyRetainCurrentPlayerAlerts() {
         var cfg = OneSwapConfig.defaults();
-        var tag = new ThreatAwareness.BowWarning(100);
-        var hidden = new CombatScene.Mark(1, FIRST, 0xFFD65A, tag, true, false, false,
-                false, false, false, null, null);
+        cfg.cheatsEnabled = true;
+        for (boolean walls : new boolean[]{true, false}) {
+            cfg.redThroughWalls = walls;
+            for (var state : List.of(new State(true, 200, null), new State(true, 1, null),
+                    State.RED, new State(true, 0, Charge.at(0, 0.9f)), new State(true, 0, Charge.UNKNOWN))) {
+                var mark = combined(state, false, true);
+                assertEquals(walls || state.bowTicks() > 0, mark.shown(cfg));
+                assertEquals(state.bowTicks() == 200 ? Glyph.ALERT : Glyph.NONE, mark.style().glyph());
+                assertEquals(state.bowTicks() == 200 ? 7 : 5, mark.style().size());
+                assertNull(mark.details().vitals());
+                assertNull(mark.style().fill());
+                assertNull(mark.details().predicted());
+                assertNull(mark.details().timing());
+                assertNull(mark.details().assist());
+                assertFalse(mark.details().hover() || mark.details().locked() || mark.details().recent() || mark.details().primary());
+                assertEquals(0, mark.style().tip());
+                assertEquals(walls && mark.player() ? 0xFFFF425A : 123, CombatScene.color(cfg, mark, true, 123));
+            }
+        }
+    }
+
+    @Test
+    void bowMemoryPassesThroughWallsWithoutGrantingAnOutline() {
+        var cfg = OneSwapConfig.defaults();
+        var hidden = combined(new State(false, 100, null), false, false);
         int vanilla = 0xFF123456;
         for (int mask = 0; mask < 32; mask++) {
             cfg.enabled = (mask & 1) != 0;
@@ -177,8 +257,8 @@ class CombatSceneTest {
             cfg.redThroughWalls = (mask & 16) != 0;
             assertEquals((mask & 7) == 7, hidden.shown(cfg));
             assertEquals(vanilla, CombatScene.color(cfg, hidden, false, vanilla));
-            assertFalse(MarkerPolicy.displayed(cfg, ThreatAwareness.Tint.NONE, false));
-            assertFalse(MarkerPolicy.displayed(cfg, ThreatAwareness.Tint.YELLOW, false));
+            assertFalse(MarkerPolicy.displayed(cfg, State.NONE, false));
+            assertFalse(MarkerPolicy.displayed(cfg, new State(false, 0, Charge.UNKNOWN), false));
         }
     }
 

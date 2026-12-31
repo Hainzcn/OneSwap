@@ -1,9 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.core.ThreatAwareness.BowWarning;
-import com.oneswap.core.ThreatAwareness.Tag;
-import com.oneswap.core.ThreatAwareness.Tint;
+import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.Tameable;
@@ -14,8 +12,8 @@ import net.minecraft.registry.Registries;
 final class MarkerPolicy {
     private MarkerPolicy() {}
 
-    record Relation(boolean teammate, boolean ownPet, boolean passive, Tag tag, boolean manual) {
-        boolean red() { return tag == Tint.RED; }
+    record Relation(boolean teammate, boolean ownPet, boolean passive, State state, boolean manual) {
+        boolean red() { return state.red(); }
 
         boolean shown(OneSwapConfig cfg, LivingEntity entity, boolean explicit) {
             return shown(cfg, Registries.ENTITY_TYPE.getId(entity.getType()).toString(), explicit);
@@ -33,19 +31,16 @@ final class MarkerPolicy {
         boolean manual = !team && e instanceof PlayerEntity p && EnemyMarks.preferred(p);
         boolean ownPet = cfg.ignorePets && e instanceof Tameable pet && pet.getOwner() == mc.player;
         boolean passive = cfg.ignorePassive && !(e instanceof PlayerEntity) && TargetScan.classify(e) == TargetScan.Kind.FRIEND;
-        Tag tag = Tint.NONE;
-        if (!team) {
-            boolean red = e instanceof PlayerEntity ? manual || cfg.hostilePlayerTracking
-                    && DamageLedger.INSTANCE.hostile(e.getUuid()) : DamageLedger.INSTANCE.attackedBy(e.getUuid());
-            if (red) tag = Tint.RED;
-            else if (cfg.threatAwareness) tag = ThreatAwareness.INSTANCE.tag(e.getUuid(), e.getId(), mc.player.age);
-        }
-        return new Relation(team, ownPet, passive, tag, manual);
+        boolean red = !team && (e instanceof PlayerEntity ? manual || cfg.hostilePlayerTracking
+                && DamageLedger.INSTANCE.hostile(e.getUuid()) : DamageLedger.INSTANCE.attackedBy(e.getUuid()));
+        State threat = team || !cfg.threatAwareness ? State.NONE
+                : ThreatAwareness.INSTANCE.state(e.getUuid(), e.getId(), mc.player.age);
+        return new Relation(team, ownPet, passive, threat.withRed(red), manual);
     }
 
-    static boolean displayed(OneSwapConfig cfg, Tag tag, boolean visible) {
-        if (tag instanceof BowWarning) return cfg.hudActive() && cfg.threatAwareness;
-        return visible || tag == Tint.RED && cfg.showHiddenEnemies();
+    static boolean displayed(OneSwapConfig cfg, State state, boolean visible) {
+        return cfg.hudActive() && (visible || state.red() && cfg.showHiddenEnemies()
+                || state.bowTicks() > 0 && cfg.threatAwareness);
     }
 
     static boolean allowed(MinecraftClient mc, LivingEntity e, boolean explicit) {

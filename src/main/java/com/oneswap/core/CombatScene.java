@@ -1,8 +1,8 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.core.ThreatAwareness.Tag;
-import com.oneswap.core.ThreatAwareness.Tint;
+import com.oneswap.core.ThreatAwareness.Charge;
+import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -22,22 +22,62 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
                           Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, IncomingAim> aims,
-                          Map<UUID, CombatVitals> vitals, AirLanding landing, List<ThreatAwareness.Cue> threats) {
+                          AirLanding landing, List<ThreatAwareness.Cue> threats) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
-    public record Mark(int id, UUID uuid, int rgb, Tag tag, boolean player, boolean visible,
-                       boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
-                       MaceWindow.Timing timing) {
-        public boolean red() { return tag == Tint.RED; }
+    public enum Glyph { NONE, ALERT, CROSS, CUTOUT }
+
+    public record Style(int baseRgb, int rgb, boolean solid, int size, Glyph glyph, Charge fill, int tip) {}
+
+    /** 需要真实视线的提示共用同一份资格，穿墙时不保留任何交互信息。 */
+    public record Details(boolean fullView, boolean hover, boolean recent, boolean primary,
+                          Vec3d predicted, MaceWindow.Timing timing, boolean locked, AimAssist.Mode assist,
+                          CombatVitals vitals) {
+        static final Details HIDDEN = new Details(false, false, false, false, null, null, false, null, null);
+
+        public Details {
+            if (timing != null || assist != null) predicted = null;
+        }
+    }
+
+    public record Mark(int id, UUID uuid, State state, boolean player, boolean visible, Details details, Style style) {
+        public boolean red() { return state.red(); }
 
         public boolean shown(OneSwapConfig cfg) {
-            return MarkerPolicy.displayed(cfg, tag, visible);
+            return MarkerPolicy.displayed(cfg, state, visible);
         }
 
         public boolean matches(MinecraftClient mc, Entity e) {
-            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (tag == Tint.NONE || !mc.player.isTeammate(e));
+            if (!TargetScan.renderable(mc, e) || !uuid.equals(e.getUuid())) return false;
+            boolean opponent = red() || state.warned() || details.locked || details.assist != null
+                    || details.vitals != null && details.vitals.lethal();
+            return !opponent || !mc.player.isTeammate(e);
         }
+    }
 
+    static Mark compose(int id, UUID uuid, TargetScan.Kind kind, State state, boolean player, boolean visible,
+                        Details details) {
+        if (!visible) {
+            state = new State(state.red(), state.bowTicks(), null);
+            details = Details.HIDDEN;
+        }
+        int base = identity(kind, state.red(), details.locked);
+        int rgb = !state.red() && state.warned() ? 0xFFD65A : base;
+        boolean solid = state.red() || details.locked || state.aiming();
+        var preparation = state.preparation();
+        boolean alert = state.aiming() && (preparation == null || preparation.to() < 0);
+        Charge fill = alert ? null : preparation;
+        Glyph glyph;
+        if (alert) glyph = Glyph.ALERT;
+        else if (details.vitals == null || !details.vitals.lethal()) glyph = Glyph.NONE;
+        else glyph = fill != null && fill.to() == 1 ? Glyph.CUTOUT : Glyph.CROSS;
+
+        boolean melee = details.timing != null || details.assist == AimAssist.Mode.SMASH;
+        boolean enlarged = details.hover || details.recent || details.locked || details.assist != null
+                || state.aiming() || glyph != Glyph.NONE;
+        int tip = details.assist != null ? 0xFF60FF87 : details.locked ? 0xFF000000 | base : 0;
+        var style = new Style(base, rgb, solid, melee ? 9 : enlarged ? 7 : 5, glyph, fill, tip);
+        return new Mark(id, uuid, state, player, visible, details, style);
     }
 
     static CombatScene publish(MinecraftClient mc, long session, AimGuide.Snapshot prompt,
@@ -63,11 +103,11 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                     && (e == first ? visibleHit != null : Targeting.unobstructed(mc, e));
             Guide guide = leads.get(a.id());
             Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : guide == null ? null : guide.point();
-            boolean locked = a.visible() && locks.contains(a.id());
-            int rgb = identity(a.kind(), a.tag(), locked);
-            var mark = new Mark(e.getId(), a.id(), rgb, a.tag(), player, a.visible(), full, a.hovered(),
-                    a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
-                    primary, point, windows.get(a.id()));
+            var mode = assist != null && assist.matches(e.getId(), a.id()) ? assist.mode() : null;
+            var details = new Details(full, a.hovered(),
+                    AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0, primary, point, windows.get(a.id()),
+                    locks.contains(a.id()), mode, vitals.get(a.id()));
+            var mark = compose(e.getId(), a.id(), a.kind(), a.state(), player, a.visible(), details);
             list.add(mark);
             byId.put(e.getId(), mark);
         }
@@ -75,13 +115,12 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         for (var projectile : observation.projectiles()) paths.put(projectile.uuid(), projectile);
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
-                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), vitals, landing,
+                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), observation.aims(), landing,
                 ThreatAwareness.INSTANCE.snapshot(mc.player.age));
     }
 
-    static int identity(TargetScan.Kind kind, Tag tag, boolean locked) {
-        if (tag == Tint.RED) return 0xFF425A;
-        if (tag != Tint.NONE) return 0xFFD65A;
+    static int identity(TargetScan.Kind kind, boolean red, boolean locked) {
+        if (red) return 0xFF425A;
         if (locked) return kind == TargetScan.Kind.MONSTER ? 0xFF425A : 0xFFD65A;
         return switch (kind) {
             case NEUTRAL -> 0xFFD65A;
@@ -98,7 +137,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         if (prompt == null || prompt.shot() == null) return prompt;
         var shot = prompt.shot();
         var target = byId.get(shot.entityId());
-        return cfg.arrowGuide && target != null && target.matches(mc, mc.world.getEntityById(shot.entityId()))
+        return cfg.arrowGuide && target != null && target.visible && target.matches(mc, mc.world.getEntityById(shot.entityId()))
                 ? prompt : null;
     }
 
@@ -114,8 +153,8 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
     }
 
     static int color(OneSwapConfig cfg, Mark mark, boolean hit, int vanilla) {
-        if (hit && cfg.arrowGuide) return 0xFF60FF87;
-        return mark != null && mark.red() && mark.player && (mark.fullView || cfg.showHiddenEnemies())
+        if (hit && cfg.arrowGuide && (mark == null || mark.visible)) return 0xFF60FF87;
+        return mark != null && mark.red() && mark.player && (mark.details.fullView || cfg.showHiddenEnemies())
                 ? 0xFFFF425A : vanilla;
     }
 

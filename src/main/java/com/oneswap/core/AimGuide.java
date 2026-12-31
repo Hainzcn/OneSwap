@@ -128,7 +128,7 @@ public final class AimGuide {
         AttackMemory.INSTANCE.prune(tick);
         var locks = TargetLock.current(mc);
         var mode = AimAssist.mode(mc, cfg);
-        RangedShot shot = cfg.arrowGuide || cfg.targetHealth && mode == AimAssist.Mode.BOW
+        RangedShot shot = cfg.arrowGuide || cfg.targetHealth
                 ? RangedShot.equipped(mc.player) : null;
         var descent = new MaceWindow(mc, cfg, mode == AimAssist.Mode.SMASH
                 && cfg.canAssistDetach(OneSwapClient.assistKeyDown()));
@@ -145,11 +145,11 @@ public final class AimGuide {
         } else {
             clearPreview();
         }
-        var ranged = intent.update(mc, cfg, candidates, locks, bowTarget != null || cfg.arrowGuide ? shot : null,
+        var ranged = intent.update(mc, cfg, candidates, locks, shot,
                 pearl == null, bowTarget, current, budget);
         Snapshot prompt = pearl != null ? pearl : ranged.prompt();
         if (prompt == null && !mace.ready()) prompt = landing(mc, cfg);
-        var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace(), current);
+        var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace());
         previous = current;
         current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist,
                 budget.lines(), observation, vitals, AirLanding.predict(mc, cfg, current));

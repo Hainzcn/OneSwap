@@ -182,8 +182,8 @@ public final class ProjectileForecast {
 
     private static void released(MinecraftClient mc, LivingEntity owner, Kind kind, ProjectileEntity shot) {
         var key = ShotHistory.Key.of(owner, kind);
-        if (ShotHistory.INSTANCE.release(key, shot.getEntityPos(), shot.getVelocity(), mc.player.age - shot.age)
-                && OneSwapConfig.get().threatAwareness) ThreatAwareness.record(mc, owner, true);
+        if (ShotHistory.INSTANCE.release(key, shot.getUuid(), shot.getEntityPos(), shot.getVelocity(), mc.player.age - shot.age)
+                && OneSwapConfig.get().threatAwareness) ThreatAwareness.attack(mc, owner);
     }
 
     /** 贴身射击可能在首次刻末采集前就被格挡或移除，加载时同步交接出手状态并核验第一段。 */
@@ -201,7 +201,7 @@ public final class ProjectileForecast {
         if (!firstStepReaches(launch, mc.player.getBoundingBox())) return;
         var bodies = obstacles(mc, ProjectilePath.bodies(mc, Set.of(), other -> true), launch, owner);
         var result = solve(launch, bodies, mc.player.getUuid(), PlayerPath.of(mc), terrain(mc), SENSE_ONLY);
-        if (result != null && result.aimedAtSelf()) ThreatAwareness.record(mc, owner, true);
+        if (result != null && result.aimedAtSelf()) ThreatAwareness.attack(mc, owner);
     }
 
     static boolean firstStepReaches(Launch launch, Box target) {
@@ -220,10 +220,12 @@ public final class ProjectileForecast {
         boolean hud = CombatScene.active(mc);
         var options = options(cfg, hud);
         boolean previews = hud && cfg.incomingAim;
-        boolean observeAim = previews || options.sense;
+        boolean observeAim = ShotHistory.INSTANCE.begin(mc.player.age, options.sense, previews, key -> {
+            var actor = mc.world.getEntityById(key.id());
+            return TargetScan.eligible(mc, actor) && actor.getUuid().equals(key.uuid()) && !mc.player.isTeammate(actor);
+        });
         if (!options.active() && !observeAim) return Observation.EMPTY;
         List<LivingEntity> actors = observeAim ? new ArrayList<>() : List.of();
-        if (observeAim) ShotHistory.INSTANCE.prune(mc.player.age);
         var player = mc.player;
         Vec3d eye = player.getEyePos();
         var launches = new ArrayList<Launch>();
@@ -285,7 +287,7 @@ public final class ProjectileForecast {
             var result = solve(launch, bodies, player.getUuid(), path, terrain, detail);
             if (result == null) continue;
             if (options.sense && launch.source != Source.SELF && result.threatensSelf()) {
-                ThreatAwareness.record(mc, owner instanceof LivingEntity ? owner : projectile, true);
+                ThreatAwareness.attack(mc, owner instanceof LivingEntity ? owner : projectile);
             }
             if (!result.path().isEmpty() || result.credible()) results.add(result);
         }
@@ -305,7 +307,6 @@ public final class ProjectileForecast {
             if (options.sense && result.threatensSelf()) {
                 ShotHistory.INSTANCE.prepare(ShotHistory.Key.of(draw.shooter(), launch.kind),
                         launch.origin, launch.velocity, player.age);
-                if (draw.shooter() instanceof MobEntity mob) ThreatAwareness.record(mc, mob, false);
             }
             if (show) {
                 var aim = IncomingAim.from(draw.held(), result);

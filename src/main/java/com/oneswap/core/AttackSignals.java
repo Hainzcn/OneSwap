@@ -48,6 +48,10 @@ public final class AttackSignals {
 
     private AttackSignals() {}
 
+    static void forget(UUID uuid) {
+        swings.remove(uuid);
+    }
+
     static void clear() {
         swings.clear();
         sounds.clear();
@@ -61,7 +65,7 @@ public final class AttackSignals {
         if (source instanceof ProjectileEntity shot) source = shot.getOwner();
         DamageLedger.damage(mc, packet.entityId(), source);
         if (packet.entityId() == mc.player.getId() && source instanceof LivingEntity && ThreatAwareness.active(mc)) {
-            ThreatAwareness.record(mc, source, true);
+            ThreatAwareness.attack(mc, source);
         }
     }
 
@@ -90,7 +94,7 @@ public final class AttackSignals {
             return;
         }
         if (confirmed) {
-            ThreatAwareness.record(mc, actor, true);
+            ThreatAwareness.attack(mc, actor);
         } else if (!actor.isUsingItem()) {
             swings.put(actor.getUuid(), new Swing(actor.getUuid(), actor.getId(), actor.getEntityPos(),
                     mc.player.age, actor instanceof PlayerEntity));
@@ -139,7 +143,7 @@ public final class AttackSignals {
         for (var swing : paired(tick, swings, sounds)) {
             var entity = mc.world.getEntityById(swing.id);
             if (entity instanceof LivingEntity && swing.uuid.equals(entity.getUuid())) {
-                ThreatAwareness.record(mc, entity, true);
+                ThreatAwareness.attack(mc, entity);
             }
         }
     }

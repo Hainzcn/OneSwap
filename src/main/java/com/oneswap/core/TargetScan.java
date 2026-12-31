@@ -1,8 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.core.ThreatAwareness.Tag;
-import com.oneswap.core.ThreatAwareness.Tint;
+import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
@@ -28,13 +27,13 @@ final class TargetScan {
     static final int RANGE = 96;
 
     enum Kind { FRIEND, NEUTRAL, MONSTER }
-    record Candidate(UUID id, LivingEntity entity, Kind kind, boolean enemy, boolean manual, Tag tag,
+    record Candidate(UUID id, LivingEntity entity, Kind kind, boolean enemy, boolean manual, State state,
                      double distance, double angle, boolean visible, boolean hovered, boolean actual, boolean meleeCandidate) {
-        boolean red() { return tag == Tint.RED; }
+        boolean red() { return state.red(); }
         boolean automatic() { return enemy && (red() || kind == Kind.MONSTER); }
     }
 
-    private record Entry(LivingEntity entity, Kind kind, boolean enemy, boolean manual, Tag tag,
+    private record Entry(LivingEntity entity, Kind kind, boolean enemy, boolean manual, State state,
                          double distance, boolean priority, boolean meleeCandidate) {
         static final Comparator<Entry> ORDER = Comparator.comparingInt(Entry::tier)
                 .thenComparingDouble(Entry::distance).thenComparingInt(a -> a.entity.getId());
@@ -132,12 +131,12 @@ final class TargetScan {
                 hovered = e;
             }
             double distance = self.distanceTo(e);
-            boolean priority = relation.tag() != Tint.NONE || meleeCandidate || held || recent || e == actual || point != null;
+            boolean priority = red || relation.state().warned() || meleeCandidate || held || recent || e == actual || point != null;
             if (!priority && distance > 32 && previous != null && (e.getId() + self.age) % 4 != 0) {
                 var prior = previous.byId().get(e.getId());
                 if (prior == null || !prior.uuid().equals(e.getUuid())) continue;
             }
-            var entry = new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, relation.tag(), distance, priority, meleeCandidate);
+            var entry = new Entry(e, enemy ? classify(e) : Kind.FRIEND, enemy, manual, relation.state(), distance, priority, meleeCandidate);
             if (priority) {
                 entries.add(entry);
             } else if (nearestOrdinary.size() < probeLimit) {
@@ -157,15 +156,15 @@ final class TargetScan {
         int probes = 0;
         for (Entry a : entries) {
             var e = a.entity;
-            boolean priority = a.tag != Tint.NONE || a.meleeCandidate || e == actual || e == hovered
+            boolean priority = a.state.red() || a.state.warned() || a.meleeCandidate || e == actual || e == hovered
                     || e.getUuid().equals(focus) || locks.contains(e.getUuid());
             if (!priority && (ordinary >= ordinaryLimit || ++probes > probeLimit)) continue;
             var box = e.getBoundingBox();
             boolean visible = e == hovered || Targeting.open(mc, eye, box.getCenter());
-            if (!MarkerPolicy.displayed(cfg, a.tag, visible)) continue;
+            if (!MarkerPolicy.displayed(cfg, a.state, visible)) continue;
             if (!priority) ordinary++;
             double angle = !measureAngle || !visible || !a.enemy ? 180 : e == hovered ? 0 : Targeting.angle(eye, look, box);
-            result.add(new Candidate(e.getUuid(), e, a.kind, a.enemy, a.manual, a.tag, a.distance,
+            result.add(new Candidate(e.getUuid(), e, a.kind, a.enemy, a.manual, a.state, a.distance,
                     angle, visible, hovered == e, actual == e, a.meleeCandidate));
         }
         return result;

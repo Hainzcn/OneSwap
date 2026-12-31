@@ -61,6 +61,25 @@ public final class SwapController {
         return handled ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
     }
 
+    /** 只读当前可执行的武器路径。队列交接、选槽和背包交换均留给实际攻击。 */
+    ItemStack previewWeapon(MinecraftClient mc, Entity target, boolean assisted) {
+        var player = mc.player;
+        var held = player.getMainHandStack();
+        if (mc.interactionManager == null || mc.interactionManager.isBreakingBlock() || holdsInventory()
+                || ReturnScheduler.pending() || player.isRiding() || player.isUsingItem() || player.isUsingRiptide()
+                || !assisted && mc.attackCooldown > 0
+                || !held.isItemEnabled(mc.world.getEnabledFeatures()) || player.isBelowMinimumAttackCharge(held, 0)) {
+            return ItemStack.EMPTY;
+        }
+        var cfg = OneSwapConfig.get();
+        var plan = MeleePlan.choose(player, target, cfg);
+        if (plan == null) return !assisted && lungePlan(mc, cfg) != null ? ItemStack.EMPTY : held;
+        if (plan.action() != MeleePlan.Action.MACE || plan.origin() != player.getInventory().getSelectedSlot()
+                || !PlayerInventory.isValidHotbarIndex(plan.slot())
+                && !InventorySwapper.canSwapWithHotbar(mc, player, plan.slot(), plan.origin())) return ItemStack.EMPTY;
+        return player.getInventory().getStack(plan.slot());
+    }
+
     private static MeleePlan meleePlan(MinecraftClient mc, OneSwapConfig cfg) {
         return mc.crosshairTarget instanceof EntityHitResult hit ? MeleePlan.choose(mc.player, hit.getEntity(), cfg) : null;
     }

@@ -208,7 +208,7 @@
   "oneswap.gui.assistAngle": "辅助瞄准角度",
   "oneswap.gui.assistAngle.tip": "射箭和按键触发下落攻击时，视线与目标碰撞箱之间允许的最大夹角。",
   "oneswap.gui.redThroughWalls": "红名穿墙",
-  "oneswap.gui.redThroughWalls.tip": "仅在作弊模式和战斗提示开启时显示被遮挡的红名方框及红名玩家轮廓。此项不影响来袭弹道计算。",
+  "oneswap.gui.redThroughWalls.tip": "作弊模式下允许红名方框和红名玩家轮廓隔墙显示。拉弓威胁框由战斗威胁感知单独控制。",
   "oneswap.gui.aimWidth": "瞄准框宽度",
   "oneswap.gui.aimWidth.tip": "射箭和接珠菱形的最大宽度为 4–24 个界面像素。实际宽度随命中或拦截容差缩小。",
   "oneswap.gui.aimThickness": "瞄准框线宽",
@@ -247,7 +247,7 @@
   "oneswap.gui.dangerWarning": "投掷物危险预警",
   "oneswap.gui.dangerWarning.tip": "红色表示实弹预计直击，琥珀色表示风弹、火球或药水可能波及。轨迹关闭时仍可提示危险末段和屏外来向。",
   "oneswap.gui.targetHealth": "血量与预计伤害",
-  "oneswap.gui.targetHealth.tip": "仅为主目标、辅助目标和近期受伤的可见目标显示。金色段为吸收量，浅色覆盖为预计损失。",
+  "oneswap.gui.targetHealth.tip": "显示可见目标的生命、金色吸收量和预计损失。下一击保守伤害足够时显示白色 X，满蓄力时镂空。叹号优先。",
   "oneswap.gui.airLanding": "空中落点预测",
   "oneswap.gui.airLanding.tip": "青蓝色半透明方块表示按当前运动预计的落点。滑翔时显示，普通下落时累计跌距超过 1.5 格才显示。",
   "oneswap.gui.smartOffhand": "智能副手",
@@ -265,7 +265,7 @@
   "oneswap.gui.assistDetach": "砸击辅助自动收翼",
   "oneswap.gui.assistDetach.tip": "仅在作弊模式、辅助瞄准和鞘翅切换均生效且已锁定砸击目标时尝试一次。取消辅助不会重新穿回鞘翅。",
   "oneswap.gui.incomingAim": "远程出手预览",
-  "oneswap.gui.incomingAim.tip": "只预览持续瞄准本人的玩家和远程生物的出手弹道。虚线预计直击本人时整条变红。预览不触发自动防御。",
+  "oneswap.gui.incomingAim.tip": "玩家持续瞄准 10 刻、远程生物准备并瞄准 2 刻后预览。生物虚线只显示可能威胁本人的弹道。预计直击时整条变红。预览不触发自动防御。",
   "oneswap.gui.threatAwareness": "战斗威胁感知",
-  "oneswap.gui.threatAwareness.tip": "黄弧和黄色生物标记表示被瞄准，红色表示遭到攻击。玩家拉弓持续瞄准 0.5 秒后，黄色叹号替代方框，可隔墙显示，保留 10 秒。距离越远，允许的偏角越小。红名优先。"
+  "oneswap.gui.threatAwareness.tip": "黄弧表示瞄准，红弧表示攻击。玩家持续拉弓瞄准 0.5 秒后，黄框或红框内显示同色叹号。瞄准结束立即撤下叹号，威胁框可隔墙保留 10 秒。生物蓄力从下向上填充，进度不明时显示叹号。"
 }

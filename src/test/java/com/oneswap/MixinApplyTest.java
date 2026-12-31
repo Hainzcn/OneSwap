@@ -4,6 +4,8 @@ import com.oneswap.mixin.ClientPlayerInteractionManagerAccessor;
 import com.oneswap.mixin.InGameHudAccessor;
 import com.oneswap.mixin.LivingEntityAccessor;
 import com.oneswap.mixin.MinecraftClientAccessor;
+import net.minecraft.Bootstrap;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
@@ -15,11 +17,14 @@ import org.spongepowered.asm.mixin.MixinEnvironment;
 
 import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MixinApplyTest {
     @Test
     void clientTargetsApplyToTheMappedGameClasses() {
+        SharedConstants.createGameVersion();
+        Bootstrap.initialize();
         MixinEnvironment.getCurrentEnvironment().audit();
         for (var handler : new String[]{"oneswap$onSwing", "oneswap$onCombatSound", "oneswap$onEntityStatus",
                 "oneswap$captureEntityDamage"}) {
@@ -34,6 +39,7 @@ class MixinApplyTest {
         assertTrue(MinecraftClientAccessor.class.isAssignableFrom(MinecraftClient.class));
         assertTrue(InGameHudAccessor.class.isAssignableFrom(InGameHud.class));
         assertTrue(LivingEntityAccessor.class.isAssignableFrom(LivingEntity.class));
+        assertNotNull(LivingEntityAccessor.oneswap$getPotionSwirls());
         assertTrue(ClientPlayerInteractionManagerAccessor.class.isAssignableFrom(ClientPlayerInteractionManager.class));
     }
 }

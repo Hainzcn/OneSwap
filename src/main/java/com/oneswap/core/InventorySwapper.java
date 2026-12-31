@@ -188,16 +188,22 @@ public final class InventorySwapper {
      */
     public static boolean swapWithHotbar(MinecraftClient mc, ClientPlayerEntity player,
                                          int inventoryIndex, int hotbarSlot) {
+        int screenSlot = hotbarSource(player, inventoryIndex, hotbarSlot);
+        return screenSlot >= 0 && swapWithHand(mc, player, player.playerScreenHandler, screenSlot, hotbarSlot);
+    }
+
+    static boolean canSwapWithHotbar(MinecraftClient mc, ClientPlayerEntity player, int inventoryIndex, int hotbarSlot) {
+        int slot = hotbarSource(player, inventoryIndex, hotbarSlot);
+        return slot >= 0 && canSwapWithHand(mc, player, player.playerScreenHandler, slot, hotbarSlot);
+    }
+
+    private static int hotbarSource(ClientPlayerEntity player, int inventoryIndex, int hotbarSlot) {
         if (inventoryIndex < PlayerInventory.HOTBAR_SIZE || inventoryIndex >= PlayerInventory.MAIN_SIZE
                 || !PlayerInventory.isValidHotbarIndex(hotbarSlot)) {
-            return false;
+            return -1;
         }
         PlayerScreenHandler handler = player.playerScreenHandler;
-        if (player.currentScreenHandler != handler) {
-            return false;
-        }
-        int screenSlot = SlotLookup.screenSlot(handler, player.getInventory(), inventoryIndex);
-        return screenSlot >= 0 && swapWithHand(mc, player, handler, screenSlot, hotbarSlot);
+        return player.currentScreenHandler == handler ? SlotLookup.screenSlot(handler, player.getInventory(), inventoryIndex) : -1;
     }
 
     /** 将指定屏幕槽与副手交换；必要时通知 IPN 忽略本次变更。 */
@@ -258,8 +264,7 @@ public final class InventorySwapper {
         }
     }
 
-    /** SWAP 执行后检查客户端两格均已换位。服务端仍可能随后修正。 */
-    private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
+    private static boolean canSwapWithHand(MinecraftClient mc, ClientPlayerEntity player,
                                         ScreenHandler handler, int screenSlot, int handIndex) {
         if (mc.interactionManager == null || player.currentScreenHandler != handler
                 || !handler.getCursorStack().isEmpty() || !SlotLookup.validSlot(handler, screenSlot)) {
@@ -270,11 +275,17 @@ public final class InventorySwapper {
         if (source.inventory == inventory && source.getIndex() == handIndex) {
             return false;
         }
+        return SlotLookup.canExchange(source, player, source.getStack(), inventory.getStack(handIndex));
+    }
+
+    /** SWAP 执行后检查客户端两格均已换位。服务端仍可能随后修正。 */
+    private static boolean swapWithHand(MinecraftClient mc, ClientPlayerEntity player,
+                                        ScreenHandler handler, int screenSlot, int handIndex) {
+        if (!canSwapWithHand(mc, player, handler, screenSlot, handIndex)) return false;
+        PlayerInventory inventory = player.getInventory();
+        Slot source = handler.getSlot(screenSlot);
         ItemStack sourceBefore = source.getStack().copy();
         ItemStack handBefore = inventory.getStack(handIndex).copy();
-        if (!SlotLookup.canExchange(source, player, sourceBefore, handBefore)) {
-            return false;
-        }
         if (ItemStack.areEqual(sourceBefore, handBefore)) {
             return true;
         }

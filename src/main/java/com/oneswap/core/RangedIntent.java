@@ -44,7 +44,8 @@ final class RangedIntent {
         int tick = mc.player.age;
         var memory = AttackMemory.INSTANCE;
         Set<UUID> displayed = weapon == null || current == null ? Set.of() : current.guides().keySet();
-        var pool = aiming ? focus.shortlist(candidates, locks, memory, tick, displayed) : List.<TargetScan.Candidate>of();
+        var pool = bowTarget == null && (aiming || cfg.targetHealth)
+                ? focus.shortlist(candidates, locks, memory, tick, displayed) : List.<TargetScan.Candidate>of();
         var ids = bowTarget != null ? Set.of(bowTarget.getUuid())
                 : pool.stream().map(TargetScan.Candidate::id).collect(Collectors.toSet());
         var projectile = shot.projectile();

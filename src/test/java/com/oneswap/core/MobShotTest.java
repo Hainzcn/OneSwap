@@ -7,6 +7,9 @@ import com.oneswap.core.ProjectileForecast.Prediction;
 import com.oneswap.core.ProjectileForecast.Risk;
 import com.oneswap.core.ProjectileForecast.Source;
 import com.oneswap.core.ProjectileForecast.Terrain;
+import com.oneswap.core.ThreatAwareness.Charge;
+import com.oneswap.core.RangedShot.Weapon;
+import net.minecraft.util.Hand;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -239,14 +242,14 @@ class MobShotTest {
             assertEquals(100, samples);
         }
         for (int t = 4; t <= 14; t++) {
-            history.prune(t);
+            history.begin(t, true, false, key -> true);
             assertTrue(history.sampleMob(SHOOTER, 4, t));
-            assertEquals(t == 14, history.focused(shooter, null, t, 0, 0, 12));
+            assertEquals(t >= 6, history.focused(shooter, null, t, 0, 0, 12));
         }
         assertFalse(history.focused(shooter, null, 15, 0, 0, -12));
         assertFalse(history.sampleMob(SHOOTER, 4, 17));
         assertFalse(history.focused(shooter, null, 20, 0, 0, 12));
-        history.prune(22);
+        history.begin(22, true, false, key -> true);
         assertFalse(history.sampleMob(SHOOTER, 4, 22));
     }
 
@@ -255,9 +258,9 @@ class MobShotTest {
         var history = new ShotHistory();
         var ghast = new ShotHistory.Key(SHOOTER, 2, Kind.FIREBALL, false);
         for (int t = 0; t < 20; t++) assertFalse(history.focused(ghast, null, t, 2, 0, 64));
-        for (int t = 20; t < 30; t++) assertFalse(history.focused(ghast, null, t, 1, 0, 64));
+        for (int t = 28; t < 30; t++) assertFalse(history.focused(ghast, null, t, 1, 0, 64));
         assertFalse(history.focused(ghast, null, 30, 2, 0, 64));
-        for (int t = 31; t <= 41; t++) assertEquals(t == 41, history.focused(ghast, null, t, 1, 0, 64));
+        for (int t = 31; t <= 41; t++) assertEquals(t >= 33, history.focused(ghast, null, t, 1, 0, 64));
         assertTrue(history.focused(ghast, null, 42, 2, 0, 64));
         assertFalse(history.focused(ghast, null, 43, 2.2f, 0, 64));
     }
@@ -266,12 +269,109 @@ class MobShotTest {
     void blazeBurstKeepsFocusButStillRequiresTheShotInterval() {
         var history = new ShotHistory();
         var blaze = new ShotHistory.Key(SHOOTER, 2, Kind.SMALL_FIREBALL, false);
-        for (int t = 0; t <= 10; t++) assertEquals(t == 10, history.focused(blaze, null, t, 0, 0, 18));
-        history.release(blaze, EYE, LOOK, 10);
+        for (int t = 0; t <= 10; t++) assertEquals(t >= 2, history.focused(blaze, null, t, 0, 0, 18));
+        history.release(blaze, UUID.randomUUID(), EYE, LOOK, 10);
         for (int t = 11; t < 16; t++) {
             assertTrue(history.focused(blaze, null, t, 0, 0, 18));
             assertEquals(t >= 13, history.ready(blaze, t));
         }
         assertFalse(history.focused(blaze, null, 17, 0, 0, 18));
+    }
+    private Charge observe(ShotHistory history, MobShot.Action action, int tick) {
+        var key = new ShotHistory.Key(SHOOTER, 2, action.kind(), false);
+        return history.observeMob(key, action, tick, 0, 0, 10);
+    }
+
+    private MobShot.Action arrow(Weapon weapon, Hand hand, int ticks, boolean loaded) {
+        return new MobShot.Action(Kind.ARROW, new RangedShot.Held(weapon, hand, ticks),
+                weapon == Weapon.BOW ? 20 : 15, loaded);
+    }
+
+    @Test
+    void lateSamplesPreserveObservedDrawAndLoadingCompletionDoesNotLoop() {
+        var history = new ShotHistory();
+        for (int t = 0; t < 75; t++) {
+            var charge = observe(history, arrow(Weapon.BOW, Hand.MAIN_HAND, 8 + t, false), t);
+            if (t < 2) assertNull(charge);
+            else assertEquals(Math.min(1, (8 + t) / 20f), charge.to());
+        }
+        assertNull(observe(history, arrow(Weapon.BOW, Hand.MAIN_HAND, 1, false), 75));
+        for (int t = 76; t < 130; t++) {
+            boolean loaded = t >= 91;
+            var draw = arrow(Weapon.CROSSBOW, Hand.MAIN_HAND, loaded ? 0 : t - 76, loaded);
+            var charge = observe(history, draw, t);
+            if (t < 78) assertNull(charge);
+            else assertEquals(Math.min(1, (t - 76) / 15f), charge.to());
+        }
+        assertNull(observe(history, arrow(Weapon.CROSSBOW, Hand.OFF_HAND, 0, true), 130));
+        assertNull(observe(history, arrow(Weapon.CROSSBOW, Hand.MAIN_HAND, 0, false), 131));
+    }
+
+    @Test
+    void everyFireballStartsAFreshIntervalUntilTheThirdEndsTheVolley() {
+        var history = new ShotHistory();
+        var blaze = new ShotHistory.Key(SHOOTER, 2, Kind.SMALL_FIREBALL, false);
+        var action = new MobShot.Action(Kind.SMALL_FIREBALL, null, 60, false);
+        for (int t = 0; t <= 60; t++) {
+            var charge = observe(history, action, t);
+            if (t < 2) assertNull(charge);
+            else assertEquals(t / 60f, charge.to());
+        }
+        for (int t = 61; t <= 75; t++) {
+            if (t % 6 == 1) {
+                var projectile = UUID.randomUUID();
+                history.release(blaze, projectile, EYE, LOOK, t);
+                assertFalse(history.release(blaze, projectile, EYE, LOOK, t + 1));
+            }
+            var charge = observe(history, action, t);
+            if (t % 6 == 1 || t >= 73) assertNull(charge);
+            else assertEquals((t - 1) % 6 / 6f, charge.to());
+        }
+        assertNull(observe(history, action, 77));
+        assertNull(observe(history, action, 78));
+        assertEquals(2 / 60f, observe(history, action, 79).to());
+    }
+
+    @Test
+    void shortActionsCancelWithoutCrossingRecoveryOrAChangeOfTarget() {
+        var history = new ShotHistory();
+        var ghast = new MobShot.Action(Kind.FIREBALL, null, 20, false);
+        for (int t = 0; t < 9; t++) {
+            var charge = observe(history, ghast, t);
+            if (t < 2) assertNull(charge);
+            else assertEquals((11 + t) / 20f, charge.to());
+        }
+        var breeze = new MobShot.Action(Kind.BREEZE, null, 15, false);
+        var key = new ShotHistory.Key(SHOOTER, 2, Kind.BREEZE, false);
+        assertNull(observe(history, breeze, 9));
+        assertNull(observe(history, breeze, 10));
+        assertEquals(2 / 15f, observe(history, breeze, 11).to());
+        assertNull(history.observeMob(key, breeze, 12, 180, 0, 10));
+        assertNull(observe(history, breeze, 13));
+        for (int t = 14; t < 28; t++) observe(history, breeze, t);
+        assertEquals(1, observe(history, breeze, 28).to());
+        history.release(key, UUID.randomUUID(), EYE, LOOK, 29);
+        for (int t = 29; t <= 33; t++) assertNull(observe(history, breeze, t));
+    }
+
+    @Test
+    void continuousTridentUseNeedsARealThrowAndWitchNeedsARecentPotion() {
+        var history = new ShotHistory();
+        var trident = new MobShot.Action(Kind.TRIDENT, new RangedShot.Held(Weapon.TRIDENT, Hand.MAIN_HAND, 47), 40, false);
+        for (int t = 0; t <= 10; t++) {
+            assertEquals(t < 2 ? null : Charge.UNKNOWN, observe(history, trident, t));
+        }
+        history.release(new ShotHistory.Key(SHOOTER, 2, Kind.TRIDENT, false), UUID.randomUUID(), EYE, LOOK, 11);
+        assertNull(observe(history, trident, 11));
+        for (int t = 12; t <= 51; t++) assertEquals((t - 11) / 40f, observe(history, trident, t).to());
+        assertEquals(Charge.UNKNOWN, observe(history, trident, 52));
+        var witch = new MobShot.Action(Kind.POTION, null, 0, false);
+        assertNull(observe(history, witch, 53));
+        history.release(new ShotHistory.Key(SHOOTER, 2, Kind.POTION, false), UUID.randomUUID(), EYE, LOOK, 54);
+        for (int t = 54; t <= 117; t++) {
+            assertEquals(t >= 101 && t <= 116 ? Charge.UNKNOWN : null, observe(history, witch, t));
+        }
+        history.clear();
+        assertNull(observe(history, witch, 108));
     }
 }

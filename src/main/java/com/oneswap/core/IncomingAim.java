@@ -53,16 +53,16 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
                 var held = RangedShot.held(player);
                 if (held == null) continue;
                 var key = ShotHistory.Key.of(player, kind(held));
-                if (!ShotHistory.INSTANCE.ready(key, mc.player.age) || !ShotHistory.INSTANCE.focused(key, held,
+                if (!ShotHistory.INSTANCE.focused(key, held,
                         mc.player.age, player.getHeadYaw(), mc.player.getX() - player.getX(),
-                        mc.player.getZ() - player.getZ())) continue;
-                if (sense && held.weapon() == RangedShot.Weapon.BOW) ThreatAwareness.record(mc, player, false);
+                        mc.player.getZ() - player.getZ()) || !ShotHistory.INSTANCE.ready(key, mc.player.age)) continue;
+                if (sense && held.weapon() == RangedShot.Weapon.BOW) ThreatAwareness.aim(mc, player, ThreatAwareness.Charge.UNKNOWN);
                 var arrow = held.shot(player).projectile();
                 if (arrow.speed() <= 0) continue;
                 var velocity = arrow.initialVelocity(ThreatAwareness.look(player));
                 draws.add(new Draw(actor, held, launch(actor, key.kind(), arrow.origin(), velocity)));
             } else if (actor instanceof MobEntity mob) {
-                var kind = MobShot.aimedAt(mob, mc.player);
+                var kind = MobShot.aimedAt(mc, mob, sense);
                 if (kind == null) continue;
                 var shot = MobShot.predict(mob, kind, mc.player);
                 if (shot.velocity().lengthSquared() < 1e-8) continue;
@@ -88,7 +88,10 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
         if (!(mc.world.getEntityById(id) instanceof LivingEntity actor) || !uuid.equals(actor.getUuid())
                 || !TargetScan.eligible(mc, actor) || mc.player.isTeammate(actor)) return false;
         if (!ShotHistory.INSTANCE.ready(ShotHistory.Key.of(actor, kind), mc.player.age)) return false;
-        if (actor instanceof MobEntity mob) return MobShot.action(mob) == kind;
+        if (actor instanceof MobEntity mob) {
+            var action = MobShot.action(mob);
+            return action != null && action.kind() == kind;
+        }
         if (!(actor instanceof PlayerEntity player)) return false;
         var now = RangedShot.held(player);
         return now != null && now.continues(held);

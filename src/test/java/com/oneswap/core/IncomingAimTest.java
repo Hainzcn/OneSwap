@@ -122,6 +122,41 @@ class IncomingAimTest {
     }
 
     @Test
+    void eitherConsumerKeepsObservationButOnlyAwarenessKeepsAttackEvidence() {
+        for (int mask = 0; mask < 16; mask++) {
+            var cfg = com.oneswap.config.OneSwapConfig.defaults();
+            cfg.threatAwareness = (mask & 1) != 0;
+            cfg.incomingAim = (mask & 2) != 0;
+            cfg.targetHealth = (mask & 4) != 0;
+            cfg.redThroughWalls = (mask & 8) != 0;
+            var history = confirmed();
+            history.prepare(ARCHER, EYE, LOOK, 10);
+            boolean active = history.begin(11, ProjectileForecast.options(cfg, true).sense(), cfg.incomingAim, key -> true);
+            assertEquals((mask & 3) != 0, active);
+            assertEquals(active, history.focused(ARCHER, BOW, 11, 0, 0, 10));
+            assertEquals(cfg.threatAwareness, history.release(ARCHER, UUID.randomUUID(), EYE, LOOK, 11));
+        }
+        var history = confirmed();
+        history.prepare(ARCHER, EYE, LOOK, 10);
+        history.begin(11, true, true, key -> false);
+        assertFalse(history.focused(ARCHER, BOW, 11, 0, 0, 10));
+        assertFalse(history.release(ARCHER, UUID.randomUUID(), EYE, LOOK, 11));
+    }
+
+    @Test
+    void unloadAndReloadBetweenTicksCannotReuseTheSameIdentity() {
+        var history = confirmed();
+        history.prepare(ARCHER, EYE, LOOK, 10);
+        var witch = new ShotHistory.Key(SHOOTER, 1, Kind.POTION, false);
+        history.release(witch, UUID.randomUUID(), EYE, LOOK, 10);
+        assertTrue(history.ready(witch, 55));
+        history.forget(SHOOTER);
+        assertFalse(history.ready(witch, 55));
+        assertFalse(history.focused(ARCHER, BOW, 11, 0, 0, 10));
+        assertFalse(history.release(ARCHER, UUID.randomUUID(), EYE, LOOK, 11));
+    }
+
+    @Test
     void dwellRequiresTheSameIdentityWeaponHandAndUninterruptedCharge() {
         var sameId = new ShotHistory.Key(SELF, ARCHER.id(), Kind.ARROW, true);
         var respawn = new ShotHistory.Key(SHOOTER, 2, Kind.ARROW, true);
@@ -135,7 +170,7 @@ class IncomingAimTest {
         }
         assertFalse(confirmed().focused(ARCHER, BOW, 12, 0, 0, 10));
         var history = confirmed();
-        history.release(ARCHER, EYE, LOOK, 10);
+        history.release(ARCHER, UUID.randomUUID(), EYE, LOOK, 10);
         assertFalse(history.focused(ARCHER, BOW, 11, 0, 0, 10));
         history = confirmed();
         history.clear();
@@ -254,7 +289,7 @@ class IncomingAimTest {
         var history = new ShotHistory();
         var bow = new ShotHistory.Key(SHOOTER, 1, IncomingAim.kind(BOW), true);
         assertTrue(history.ready(bow, 30));
-        assertFalse(history.release(bow, EYE, LOOK, 30));
+        assertFalse(history.release(bow, UUID.randomUUID(), EYE, LOOK, 30));
         assertFalse(history.ready(bow, 32));
         assertTrue(history.ready(bow, 33));
         assertTrue(history.ready(new ShotHistory.Key(SHOOTER, 1, Kind.TRIDENT, true), 30));
@@ -262,10 +297,10 @@ class IncomingAimTest {
         assertTrue(history.ready(new ShotHistory.Key(SHOOTER, 2, Kind.ARROW, true), 30));
         var witch = new ShotHistory.Key(SHOOTER, 3, Kind.POTION, false);
         assertFalse(history.ready(witch, 29));
-        assertFalse(history.release(witch, EYE, LOOK, 30));
+        assertFalse(history.release(witch, UUID.randomUUID(), EYE, LOOK, 30));
         assertFalse(history.ready(witch, 74));
         assertTrue(history.ready(witch, 75));
-        history.prune(93);
+        history.begin(93, true, false, key -> true);
         assertFalse(history.ready(witch, 93));
         history.clear();
         assertTrue(history.ready(bow, 30));
@@ -279,17 +314,17 @@ class IncomingAimTest {
         var drift = LOOK.rotateY((float) Math.toRadians(7));
         book.prepare(mob, EYE, LOOK, 5);
         book.prepare(player, EYE, LOOK, 5);
-        assertTrue(book.release(mob, EYE, drift, 7));
-        assertFalse(book.release(mob, EYE, drift, 7));
-        assertFalse(book.release(player, EYE, drift, 7));
+        assertTrue(book.release(mob, UUID.randomUUID(), EYE, drift, 7));
+        assertFalse(book.release(mob, UUID.randomUUID(), EYE, drift, 7));
+        assertFalse(book.release(player, UUID.randomUUID(), EYE, drift, 7));
         book.prepare(mob, EYE, LOOK, 10);
-        assertFalse(book.release(mob, EYE.add(0, 0, 3), LOOK, 11));
+        assertFalse(book.release(mob, UUID.randomUUID(), EYE.add(0, 0, 3), LOOK, 11));
         book.prepare(mob, EYE, LOOK, 14);
-        assertFalse(book.release(mob, EYE, LOOK.negate(), 14));
+        assertFalse(book.release(mob, UUID.randomUUID(), EYE, LOOK.negate(), 14));
         book.prepare(mob, EYE, LOOK, 20);
-        assertFalse(book.release(mob, EYE, LOOK, 23));
+        assertFalse(book.release(mob, UUID.randomUUID(), EYE, LOOK, 23));
         book.prepare(player, EYE, LOOK, 30);
-        assertTrue(book.release(player, EYE, LOOK, 31));
+        assertTrue(book.release(player, UUID.randomUUID(), EYE, LOOK, 31));
     }
 
     @Test

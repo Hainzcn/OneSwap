@@ -1,6 +1,10 @@
 package com.oneswap.core;
 
 import com.oneswap.core.ProjectileForecast.Kind;
+import com.oneswap.core.RangedShot.Held;
+import com.oneswap.core.RangedShot.Weapon;
+import com.oneswap.core.ThreatAwareness.Charge;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.mob.AbstractSkeletonEntity;
 import net.minecraft.entity.mob.BlazeEntity;
@@ -14,7 +18,9 @@ import net.minecraft.entity.mob.PiglinEntity;
 import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
@@ -36,45 +42,74 @@ final class MobShot {
         };
     }
 
-    static Kind aimedAt(MobEntity mob, PlayerEntity self) {
+    record Action(Kind kind, Held held, int duration, boolean loaded) {
+        Charge charge(int tick, int since, int shots, int lastShot) {
+            int elapsed = tick - since;
+            if (shots > 0 && tick <= lastShot) return null;
+            return switch (kind) {
+                case ARROW -> Charge.at(since, loaded ? 1 : Math.max(elapsed, held.ticks()) / (float) duration);
+                case SMALL_FIREBALL -> shots == 0 ? Charge.at(since, elapsed / (float) duration)
+                        : shots < 3 ? Charge.at(lastShot, (tick - lastShot) / 6f) : null;
+                // 张口只同步第 11 至 19 刻。第 20 刻出手时同步撤销张口。
+                case FIREBALL -> Charge.at(since, (11 + Math.min(elapsed, 8)) / (float) duration);
+                case BREEZE -> Charge.at(since, elapsed / (float) duration);
+                // 举戟贯穿整段攻击，不能用物品使用时间推断首次投掷。
+                case TRIDENT -> shots > 0 && tick - lastShot <= duration
+                        ? Charge.at(lastShot, (tick - lastShot) / (float) duration) : Charge.UNKNOWN;
+                case POTION -> Charge.UNKNOWN;
+                default -> throw new IllegalArgumentException(kind.name());
+            };
+        }
+    }
+
+    static Kind aimedAt(MinecraftClient mc, MobEntity mob, boolean sense) {
         var action = action(mob);
-        // 恶魂只在蓄力第 11 至 19 刻张口，朝向可早于动作稳定。
-        var kind = mob instanceof GhastEntity ? Kind.FIREBALL : action;
-        if (kind == null || self.isCreative() || mob.isConnectedThroughVehicle(self)) return null;
+        var self = mc.player;
+        if (action == null || self.isCreative() || mob.isConnectedThroughVehicle(self)) return null;
+        var kind = action.kind;
         double dx = self.getX() - mob.getX(), dz = self.getZ() - mob.getZ();
         double dy = (kind == Kind.BREEZE ? self.getY() : self.getEyeY()) - mob.getEyeY();
         if (!inRange(kind, mob.getPitch(), dx, dy, dz)) return null;
         var key = ShotHistory.Key.of(mob, kind);
-        boolean ready = ShotHistory.INSTANCE.ready(key, self.age);
-        if (kind == Kind.POTION && !ready) return null;
         float yaw = kind == Kind.FIREBALL ? mob.getYaw() : mob.getHeadYaw();
-        if (!ShotHistory.INSTANCE.focused(key, null, self.age, yaw, dx, dz)) return null;
-        return ready ? action : null;
+        var charge = ShotHistory.INSTANCE.observeMob(key, action, self.age, yaw, dx, dz);
+        if (charge == null) return null;
+        if (sense) ThreatAwareness.aim(mc, mob, charge);
+        return ShotHistory.INSTANCE.ready(key, self.age) ? kind : null;
     }
 
-    static Kind action(MobEntity mob) {
+    static Action action(MobEntity mob) {
         if (mob instanceof AbstractSkeletonEntity || mob instanceof IllusionerEntity) {
-            return mob.isAttacking() && mob.isUsingItem() && mob.getActiveItem().isOf(Items.BOW) ? Kind.ARROW : null;
+            return using(mob, Weapon.BOW);
         }
-        if (mob instanceof PillagerEntity pillager) {
-            return crossbow(mob, pillager.isCharging()) ? Kind.ARROW : null;
-        }
-        if (mob instanceof PiglinEntity piglin) {
-            return crossbow(mob, piglin.getActivity() == PiglinActivity.CROSSBOW_CHARGE) ? Kind.ARROW : null;
-        }
-        if (mob instanceof DrownedEntity) {
-            return mob.isAttacking() && mob.isUsingItem() && mob.getActiveItem().isOf(Items.TRIDENT) ? Kind.TRIDENT : null;
-        }
-        if (mob instanceof BlazeEntity blaze && blaze.isOnFire()) return Kind.SMALL_FIREBALL;
-        if (mob instanceof GhastEntity ghast && ghast.isShooting()) return Kind.FIREBALL;
-        if (mob instanceof BreezeEntity && mob.getPose() == EntityPose.SHOOTING) return Kind.BREEZE;
-        if (mob instanceof WitchEntity witch && !witch.isDrinking()) return Kind.POTION;
+        if (mob instanceof PillagerEntity pillager) return crossbow(mob, pillager.isCharging());
+        if (mob instanceof PiglinEntity piglin) return crossbow(mob, piglin.getActivity() == PiglinActivity.CROSSBOW_CHARGE);
+        if (mob instanceof DrownedEntity) return using(mob, Weapon.TRIDENT);
+        if (mob instanceof BlazeEntity blaze && blaze.isOnFire()) return new Action(Kind.SMALL_FIREBALL, null, 60, false);
+        if (mob instanceof GhastEntity ghast && ghast.isShooting()) return new Action(Kind.FIREBALL, null, 20, false);
+        if (mob instanceof BreezeEntity && mob.getPose() == EntityPose.SHOOTING) return new Action(Kind.BREEZE, null, 15, false);
+        if (mob instanceof WitchEntity witch && !witch.isDrinking()) return new Action(Kind.POTION, null, 0, false);
         return null;
     }
 
-    private static boolean crossbow(MobEntity mob, boolean charging) {
-        return (charging && mob.isHolding(Items.CROSSBOW))
-                || RangedShot.loadedArrow(mob.getMainHandStack()) || RangedShot.loadedArrow(mob.getOffHandStack());
+    private static Action using(MobEntity mob, Weapon weapon) {
+        var item = weapon == Weapon.BOW ? Items.BOW : Items.TRIDENT;
+        if (!mob.isAttacking() || !mob.isUsingItem() || !mob.getActiveItem().isOf(item)
+                || !mob.getStackInHand(mob.getActiveHand()).isOf(item)) return null;
+        var held = new Held(weapon, mob.getActiveHand(), mob.getItemUseTime());
+        return new Action(IncomingAim.kind(held), held, weapon == Weapon.BOW ? 20 : 40, false);
+    }
+
+    private static Action crossbow(MobEntity mob, boolean charging) {
+        Hand hand = mob.isUsingItem() ? mob.getActiveHand()
+                : mob.getMainHandStack().isOf(Items.CROSSBOW) ? Hand.MAIN_HAND : Hand.OFF_HAND;
+        var stack = mob.getStackInHand(hand);
+        if (!stack.isOf(Items.CROSSBOW)) return null;
+        boolean loaded = RangedShot.loadedArrow(stack);
+        if (!loaded && !charging) return null;
+        int ticks = mob.isUsingItem() ? mob.getItemUseTime() : 0;
+        return new Action(Kind.ARROW, new Held(Weapon.CROSSBOW, hand, ticks),
+                Math.max(1, CrossbowItem.getPullTime(stack, mob)), loaded);
     }
 
     static boolean inRange(Kind kind, float pitch, double dx, double dy, double dz) {

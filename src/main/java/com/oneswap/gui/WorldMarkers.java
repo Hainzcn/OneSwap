@@ -49,7 +49,7 @@ final class WorldMarkers {
             }
             if (scene.lines()) {
                 for (var target : sample.targets()) {
-                    if (target.mark().primary() || target.predicted() == null) continue;
+                    if (target.mark().details().primary() || target.predicted() == null) continue;
                     strokes.add(new Stroke(List.of(target.center(), target.predicted()), true, 0x9972DDFF, Fade.NONE));
                 }
             }

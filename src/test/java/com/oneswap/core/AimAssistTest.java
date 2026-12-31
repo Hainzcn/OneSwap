@@ -1,7 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
-import com.oneswap.core.ThreatAwareness.Tint;
+import com.oneswap.core.ThreatAwareness.State;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ class AimAssistTest {
     private static final UUID B = new UUID(0, 2);
 
     private TargetScan.Candidate candidate(UUID id, boolean enemy, boolean red, boolean visible, double angle) {
-        return new TargetScan.Candidate(id, null, TargetScan.Kind.MONSTER, enemy, false, red ? Tint.RED : Tint.NONE,
+        return new TargetScan.Candidate(id, null, TargetScan.Kind.MONSTER, enemy, false, red ? State.RED : State.NONE,
                 12, angle, visible, false, false, false);
     }
 
@@ -33,7 +33,7 @@ class AimAssistTest {
     @Test
     void alertYellowGrantsNeitherHostilityNorAutomaticAim() {
         var warned = new TargetScan.Candidate(A, null, TargetScan.Kind.FRIEND, true, false,
-                new ThreatAwareness.BowWarning(200), 2, 0, true, true, true, false);
+                new State(false, 200, null), 2, 0, true, true, true, false);
         assertFalse(warned.automatic());
         assertFalse(warned.red());
         assertNull(aim(List.of(warned), null, A, 5));
