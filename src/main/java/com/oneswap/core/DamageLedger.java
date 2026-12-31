@@ -61,6 +61,7 @@ public final class DamageLedger {
             reset();
             return;
         }
+        if (mc.isPaused()) return;
         INSTANCE.sample(INSTANCE.now + 1, self.getHealth(), self.getAbsorptionAmount(), cfg.hostilePlayerTracking);
         ThreatTracker.tick(INSTANCE.now, cfg.crowdAwareness);
     }

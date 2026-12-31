@@ -78,6 +78,21 @@ class CombatModeTest {
     }
 
     @Test
+    void entityListsUseTheSameIdsOnDiskAndInTheEditor() {
+        var entries = List.of(" phantom ", "minecraft:phantom", "other:phantom", "other:missing", "INVALID", "");
+        var expected = List.of("minecraft:phantom", "other:phantom", "other:missing", "INVALID");
+        assertEquals(expected, OneSwapConfig.markerEntries(entries));
+        var cfg = OneSwapConfig.decode(JsonParser.parseString("""
+                {"markerOnly":true,"markerWhitelist":[" phantom ","minecraft:phantom","other:phantom",
+                "other:missing","INVALID",null,""],"markerBlacklist":["slime"],"spearBlacklist":["phantom"]}
+                """)).config();
+        assertEquals(expected, cfg.markerWhitelist);
+        assertEquals(List.of("minecraft:slime"), cfg.markerBlacklist);
+        assertTrue(cfg.spearBlacklist.contains("phantom"));
+        assertTrue(cfg.markerOnly);
+    }
+
+    @Test
     void oldProfilesAndDisplaySettingsNeverAuthorizeOffhandOrAutomaticDetach() {
         var profile = OneSwapConfig.decode(JsonParser.parseString("""
                 {"cheatsEnabled":true,"aimAssist":true,"smartLowHealth":80,"smartRecoverHealth":-3,

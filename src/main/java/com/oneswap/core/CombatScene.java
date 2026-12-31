@@ -84,7 +84,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
     }
 
     public static boolean active(MinecraftClient mc) {
-        return OneSwapConfig.get().hudActive() && !mc.options.hudHidden && mc.currentScreen == null
+        return OneSwapConfig.get().hudActive() && !mc.options.hudHidden && !mc.isPaused() && mc.currentScreen == null
                 && mc.world != null && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()
                 && mc.getCameraEntity() == mc.player;
     }

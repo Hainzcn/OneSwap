@@ -111,7 +111,7 @@ public final class AimAssist {
 
     public static boolean active(MinecraftClient mc, OneSwapConfig cfg) {
         return cfg.assistActive(OneSwapClient.assistKeyDown()) && CombatScene.active(mc)
-                && mc.isWindowFocused() && !mc.isPaused() && mc.interactionManager != null;
+                && mc.isWindowFocused() && mc.interactionManager != null;
     }
 
     static Mode mode(MinecraftClient mc, OneSwapConfig cfg) {

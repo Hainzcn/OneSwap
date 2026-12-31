@@ -115,7 +115,7 @@ final class MaceEvaluator {
             if (OffhandCoordinator.reserved(slot) || !stack.isOf(Items.MACE)) {
                 continue;
             }
-            float damage = expectedDamage(stack, ctx);
+            float damage = expectedDamage(stack, ctx.base, ctx.state.smash() ? ctx.fall : 0, ctx.target);
             Candidate candidate = new Candidate(slot, tier(stack, ctx, damage), damage);
             if (candidate.outranks(best)) {
                 best = candidate;
@@ -139,14 +139,11 @@ final class MaceEvaluator {
         return TIER_PLAIN;
     }
 
-    /** 按原版重锤加成、密度、护甲与破甲规则估算实际伤害。 */
-    static float expectedDamage(ItemStack stack, Context ctx) {
-        float raw = ctx.base();
-        if (ctx.state().smash()) {
-            raw += smashBonus(ctx.fall())
-                    + 0.5F * WeaponScanner.level(stack, Enchantments.DENSITY) * (float) ctx.fall();
-        }
-        return afterArmor(raw, ctx.target, WeaponScanner.level(stack, Enchantments.BREACH));
+    /** 基础伤害已包含攻击冷却。原版在其后才加入重锤跌距加成。 */
+    static float expectedDamage(ItemStack stack, float base, double smashFall, Target target) {
+        float raw = base + smashBonus(smashFall);
+        if (smashFall > 0) raw += 0.5F * WeaponScanner.level(stack, Enchantments.DENSITY) * (float) smashFall;
+        return afterArmor(raw, target, WeaponScanner.level(stack, Enchantments.BREACH));
     }
 
     static float afterArmor(float raw, Target target, int breach) {
@@ -167,13 +164,8 @@ final class MaceEvaluator {
         return (float) (22.0 + (fall - 8.0));
     }
 
-    /**
-     * 秒切瞬间自身的攻击力。
-     *
-     * <p>取属性值而不是物品修饰符：它已经把力量效果与武器底子算进来了。几把候选锤的底子相同，
-     * 所以这个近似只影响破甲项的绝对值，不改变排序方向。</p>
-     */
-    static float baseAttackDamage(PlayerEntity player) {
+    // 1.21.11 选槽包只更新索引，装备属性在实体刻更新。攻击另从实际武器读取跌距加成。
+    private static float baseAttackDamage(PlayerEntity player) {
         double value = player.getAttributeValue(EntityAttributes.ATTACK_DAMAGE);
         return value > 1.0 ? (float) value : 1.0F;
     }

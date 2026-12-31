@@ -32,7 +32,8 @@ public final class PearlTracker {
         }
 
         PearlBallistics.Pearl estimate() {
-            if (pearl == null || pearl.isRemoved() || pearl.isTouchingWater() || pearl.getVelocity().lengthSquared() < 1e-6) {
+            if (pearl == null || pearl.isRemoved() || pearl.isTouchingWater() || pearl.isInLava()
+                    || pearl.getVelocity().lengthSquared() < 1e-6) {
                 return null;
             }
             int lead = Math.clamp(elapsed() - pearl.age, 0, SYNC_LIMIT);
@@ -67,10 +68,8 @@ public final class PearlTracker {
     }
 
     public static void tick(MinecraftClient mc) {
-        tick++;
-        if (current == null) {
-            return;
-        }
+        if (current == null) return;
+        if (!mc.isPaused()) tick++;
         EnderPearlEntity pearl = current.entity();
         if (!OneSwapConfig.get().enabled || mc.player == null || current.elapsed() > 60
                 || (pearl == null ? current.elapsed() > SYNC_LIMIT

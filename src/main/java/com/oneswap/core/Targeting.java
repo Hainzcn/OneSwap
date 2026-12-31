@@ -41,6 +41,7 @@ final class Targeting {
     }
 
     record Hits(Set<UUID> ids, LivingEntity nearest) {}
+    record Contact(Vec3d point, boolean body) {}
 
     /** 前排实体不截断后排候选。投影标注框可能已偏离当前碰撞箱。 */
     static Hits crosshairHits(MinecraftClient mc, Set<UUID> frames) {
@@ -60,10 +61,10 @@ final class Targeting {
         for (var e : candidates) {
             if (!e.canHit() || player.isTeammate(e)) continue;
             var box = e.getBoundingBox();
-            var point = hitPoint(eye, end, box, frames.contains(e.getUuid()));
-            if (point == null || !TargetScan.renderable(mc, e) || !open(mc, eye, point)) continue;
-            boolean body = box.contains(eye) || box.raycast(eye, end).isPresent();
-            if (!MarkerPolicy.allowed(mc, e, body || TargetLock.contains(e.getUuid()))) continue;
+            var hit = contact(eye, end, box, frames.contains(e.getUuid()));
+            if (hit == null || !TargetScan.renderable(mc, e)
+                    || !MarkerPolicy.allowed(mc, e, hit.body() || TargetLock.contains(e.getUuid()))
+                    || !open(mc, eye, hit.point())) continue;
             hits.add(e.getUuid());
             double distance = box.squaredMagnitude(eye);
             if (distance < best) {
@@ -74,9 +75,10 @@ final class Targeting {
         return new Hits(hits, nearest);
     }
 
-    static Vec3d hitPoint(Vec3d eye, Vec3d end, Box box, boolean frame) {
-        if (box.contains(eye)) return eye;
-        return box.raycast(eye, end).orElseGet(() -> frame ? box.getCenter() : null);
+    static Contact contact(Vec3d eye, Vec3d end, Box box, boolean frame) {
+        var point = box.contains(eye) ? eye : box.raycast(eye, end).orElse(null);
+        if (point != null) return new Contact(point, true);
+        return frame ? new Contact(box.getCenter(), false) : null;
     }
 
     static boolean opponent(PlayerEntity observer, Entity target) {

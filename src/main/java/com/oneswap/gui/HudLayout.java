@@ -54,12 +54,15 @@ final class HudLayout {
     void render() {
         entries.sort(priority);
         shown.clear();
+        int visible = 0;
         for (Entry entry : entries) {
             if (blocked(entry)) continue;
             for (Shape s : entry.shapes) visit(s, entry.key.id, true);
             shown.add(entry.key);
-            entry.draw.run();
+            entries.set(visible++, entry);
         }
+        // 连线不占格。按入选顺序逆向绘制，保证低优先级连线处于主瞄点下方。
+        for (int i = visible - 1; i >= 0; i--) entries.get(i).draw.run();
         entries.clear();
         cells.clear();
     }

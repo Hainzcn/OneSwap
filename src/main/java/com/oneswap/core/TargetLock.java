@@ -52,7 +52,7 @@ public final class TargetLock {
         return Set.copyOf(selected);
     }
 
-    private void cancel() {
+    void cancel() {
         emptyPress = null;
         initial = null;
         player = null;
@@ -68,6 +68,13 @@ public final class TargetLock {
                 && mc.mouse.isCursorLocked() && mc.isWindowFocused();
     }
 
+    static void suspend() {
+        var cfg = OneSwapConfig.get();
+        if (cfg.hudActive() && cfg.targetLock) INSTANCE.cancel();
+        else INSTANCE.clear();
+        EnemyMarks.cancelPress();
+    }
+
     public static void press(MinecraftClient mc, Set<UUID> frames) {
         var cfg = OneSwapConfig.get();
         if (!accepts(mc, cfg)) return;
@@ -81,15 +88,18 @@ public final class TargetLock {
     public static void drag(MinecraftClient mc, Set<UUID> frames) {
         if (INSTANCE.initial == null) return;
         var cfg = OneSwapConfig.get();
-        if (!accepts(mc, cfg) || !cfg.targetLock) return;
-        INSTANCE.sample(Targeting.crosshairHits(mc, frames).ids());
+        if (!accepts(mc, cfg)) {
+            suspend();
+            return;
+        }
+        if (cfg.targetLock) INSTANCE.sample(Targeting.crosshairHits(mc, frames).ids());
     }
 
     public static void release(MinecraftClient mc) {
         if (INSTANCE.initial == null) return;
         var cfg = OneSwapConfig.get();
         if (!accepts(mc, cfg)) {
-            INSTANCE.cancel();
+            suspend();
             return;
         }
         var target = !INSTANCE.sweep && cfg.enemyMarks && INSTANCE.player != null

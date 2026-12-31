@@ -1,8 +1,6 @@
 package com.oneswap.gui;
 
 import com.oneswap.config.OneSwapConfig;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
 import com.oneswap.core.TriggerFilter;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -10,16 +8,18 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** 名单编辑界面；编辑使用工作副本，保存后才写回配置。 */
+/** 标记名单和长矛触发名单共用工作副本编辑器，只有保存才会写回配置。 */
 public final class FilterScreen extends Screen {
-    private static final int DIALOG_WIDTH = 400;
+    private static final int MAX_WIDTH = 400;
     private static final int PADDING = 10;
     /** 标题占位高度；列表从这里往下开始。 */
     private static final int HEADER_HEIGHT = 32;
@@ -51,6 +51,7 @@ public final class FilterScreen extends Screen {
     private int dialogLeft;
     private int dialogTop;
     private int dialogHeight;
+    private int dialogWidth;
     private int listX;
     private int listY;
     private int listWidth;
@@ -72,12 +73,15 @@ public final class FilterScreen extends Screen {
 
     private boolean valid(String value) {
         if (!entities) return TriggerFilter.isValidEntry(value);
-        Identifier id = Identifier.tryParse(value);
+        Identifier id = Identifier.tryParse(value.strip());
         return id != null && Registries.ENTITY_TYPE.containsId(id);
     }
 
     private void searchBar() {
-        var search = new TextFieldWidget(textRenderer, listX, listY - 23, 142, 19, Text.empty());
+        int searchWidth = Math.min(142, listWidth * 2 / 5);
+        var search = new TextFieldWidget(textRenderer, listX, listY - 23, searchWidth, 19,
+                Text.translatable("oneswap.gui.entitySearch"));
+        search.setMaxLength(MAX_LENGTH);
         search.setPlaceholder(Text.translatable("oneswap.gui.entitySearch"));
         search.setText(query);
         search.setChangedListener(this::search);
@@ -87,7 +91,7 @@ public final class FilterScreen extends Screen {
             if (!entries.contains(id)) entries.add(id);
             ensureVisible(entries.indexOf(id));
             rebuildLater();
-        }).dimensions(listX + 144, listY - 23, listWidth - 186, 19).build());
+        }).dimensions(listX + searchWidth + 2, listY - 23, listWidth - searchWidth - 44, 19).build());
         for (int delta : new int[] {-1, 1}) {
             addDrawableChild(ButtonWidget.builder(Text.literal(delta < 0 ? "‹" : "›"), b -> {
                 if (matches.isEmpty()) return;
@@ -124,19 +128,16 @@ public final class FilterScreen extends Screen {
     @Override
     protected void init() {
         this.dialogHeight = Math.max(160, this.height - 90);
-        this.dialogLeft = (this.width - DIALOG_WIDTH) / 2;
+        this.dialogWidth = Math.min(MAX_WIDTH, this.width - 12);
+        this.dialogLeft = (this.width - this.dialogWidth) / 2;
         this.dialogTop = Math.max(6, (this.height - this.dialogHeight) / 2);
         this.listX = this.dialogLeft + PADDING;
         this.listY = this.dialogTop + HEADER_HEIGHT + (entities ? 20 : 0);
-        this.listWidth = DIALOG_WIDTH - PADDING * 2;
+        this.listWidth = this.dialogWidth - PADDING * 2;
         this.listHeight = this.dialogTop + this.dialogHeight - listY - FOOTER_HEIGHT;
 
         rebuild();
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // 控件构建
-    // ═══════════════════════════════════════════════════════════════
 
     private void rebuild() {
         this.clearChildren();
@@ -268,7 +269,7 @@ public final class FilterScreen extends Screen {
         Text saveText = Text.translatable("oneswap.gui.save");
         int cancelWidth = this.textRenderer.getWidth(cancelText) + 20;
         int saveWidth = this.textRenderer.getWidth(saveText) + 24;
-        int saveX = this.dialogLeft + DIALOG_WIDTH - PADDING - saveWidth;
+        int saveX = this.dialogLeft + this.dialogWidth - PADDING - saveWidth;
         int cancelX = saveX - 4 - cancelWidth;
 
         addDrawableChild(ButtonWidget.builder(cancelText, b -> exitToParent())
@@ -278,10 +279,6 @@ public final class FilterScreen extends Screen {
                 .dimensions(saveX, y, saveWidth, height)
                 .build());
     }
-
-    // ═══════════════════════════════════════════════════════════════
-    // 列表操作（只改工作副本，重建延后一帧）
-    // ═══════════════════════════════════════════════════════════════
 
     private void insertAfter(int index) {
         int at = Math.min(this.entries.size(), index + 1);
@@ -332,10 +329,6 @@ public final class FilterScreen extends Screen {
         this.pendingRebuild = true;
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // 渲染
-    // ═══════════════════════════════════════════════════════════════
-
     /** 与主设置界面一致：纯深色遮罩，不模糊。 */
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -355,7 +348,7 @@ public final class FilterScreen extends Screen {
     }
 
     private void drawDialog(DrawContext context) {
-        int right = this.dialogLeft + DIALOG_WIDTH;
+        int right = this.dialogLeft + this.dialogWidth;
         int bottom = this.dialogTop + this.dialogHeight;
         context.fill(this.dialogLeft, this.dialogTop, right, bottom, 0xF0101010);
 
@@ -393,10 +386,6 @@ public final class FilterScreen extends Screen {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // 输入事件
-    // ═══════════════════════════════════════════════════════════════
-
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         return this.scrollBar.mouseClicked(click.x(), click.y(), click.button())
@@ -427,17 +416,10 @@ public final class FilterScreen extends Screen {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // 收尾：保存 / 取消
-    // ═══════════════════════════════════════════════════════════════
-
     /** 「保存」：工作副本写回配置并落盘，然后回父界面。 */
     private void saveAndClose() {
         destination.clear();
-        for (var entry : OneSwapConfig.filterEntries(entries)) {
-            Identifier id = entities ? Identifier.tryParse(entry) : null;
-            destination.add(id == null ? entry : id.toString());
-        }
+        destination.addAll(entities ? OneSwapConfig.markerEntries(entries) : OneSwapConfig.filterEntries(entries));
         OneSwapConfig.get().save();
         exitToParent();
     }

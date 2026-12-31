@@ -178,7 +178,21 @@ class TargetFramesTest {
         layout.add(new UUID(2, 3), HudLayout.Layer.NORMAL, 0, List.of(HudLayout.Shape.square(58, 50, 5)), () -> visible.add(3));
         layout.add(primary, HudLayout.Layer.PRIMARY, 0, List.of(HudLayout.Shape.square(50, 50, 6)), () -> visible.add(2));
         layout.render();
-        assertEquals(List.of(1, 2, 3), visible);
+        assertEquals(List.of(3, 2, 1), visible);
+    }
+
+    @Test
+    void lethalCornersOccupyOnlyTheirLinesAndUnreachableWindowsHaveGaps() {
+        var corners = new java.util.ArrayList<HudLayout.Shape>();
+        var center = new AimProjection.Pixel(50, 50);
+        TargetFrames.cornerBounds(corners, center, 13, false, false);
+        assertTrue(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(44, 44, 1))));
+        assertFalse(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(50, 44, 1))));
+        var absent = new MaceWindow.Timing(Double.POSITIVE_INFINITY, 2, false, false, true, 1);
+        var dashed = TargetFrames.bounds(center, 9, false, true, absent, 0);
+        assertTrue(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(35, 34.5f, 0.5f))));
+        assertFalse(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(36.5f, 34.5f, 0.5f))));
+        assertTrue(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(38, 34.5f, 0.5f))));
     }
 
     @Test

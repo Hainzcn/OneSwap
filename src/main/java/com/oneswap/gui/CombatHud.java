@@ -27,7 +27,7 @@ public final class CombatHud {
     }
 
     public static Set<UUID> frameHits() {
-        return TARGETS.frameHits();
+        return TARGETS.frameHits(AimGuide.current());
     }
 
     public static void reset() {

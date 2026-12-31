@@ -4,7 +4,10 @@ import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.item.MaceItem;
 
 import java.util.HashMap;
 import java.util.List;
@@ -16,12 +19,19 @@ public record CombatVitals(float health, float maximum, float absorption, float 
                            float cooldown, boolean lethal, int flashUntil) {
     static CombatVitals of(float hp, float max, float absorption, float estimate, float lower, float cooldown,
                            boolean reliable, int tick, CombatVitals prior) {
-        if (!(hp > 0 && max > 0 && absorption >= 0) || !Float.isFinite(hp + max + absorption)) return null;
+        if (!(hp > 0 && hp <= max && absorption >= 0) || !Float.isFinite(hp + max + absorption)) return null;
         float total = hp + absorption;
-        boolean lethal = reliable && lower >= total;
+        if (!Float.isFinite(estimate)) estimate = 0;
+        boolean lethal = reliable && Float.isFinite(lower) && lower >= total && estimate >= lower;
         int until = !lethal ? 0 : prior != null && prior.lethal ? prior.flashUntil : tick + 5;
         return new CombatVitals(hp, max, absorption, Math.clamp(estimate, 0, total),
                 Math.clamp(cooldown, 0, 1), lethal, until);
+    }
+
+    static float maceDamage(ItemStack mace, MaceEvaluator.Target target, float attack, float cooldown, double smashFall) {
+        if (attack <= 0) return 0;
+        float base = attack * (0.2f + 0.8f * cooldown * cooldown);
+        return MaceEvaluator.expectedDamage(mace, base, smashFall, target) * target.reduction();
     }
 
     static Map<UUID, CombatVitals> sample(MinecraftClient mc, OneSwapConfig cfg, List<TargetScan.Candidate> targets,
@@ -55,17 +65,21 @@ public record CombatVitals(float health, float maximum, float absorption, float 
                 float reduction = target.reduction();
                 double speed = trace.impactSpeed();
                 expected = MaceEvaluator.afterArmor((float) shot.damage(speed), target, 0) * reduction;
-                lower = MaceEvaluator.afterArmor(shot.minimumDamage(speed), target, 0) * reduction;
+                var motion = TargetTrack.current(e, player.age);
+                if (motion != null && !motion.estimate().snap()) {
+                    lower = MaceEvaluator.afterArmor(shot.minimumDamage(speed), target, 0) * reduction;
+                }
             } else if (possible && melee && !player.isGliding() && player.canInteractWithEntity(e, 0)
                     && ProjectilePath.clear(mc, player.getEyePos(), e.getBoundingBox().getCenter(), e)) {
                 var plan = MeleePlan.choose(player, e, cfg);
                 var weapon = plan != null && plan.action() == MeleePlan.Action.MACE
                         ? player.getInventory().getStack(plan.slot()) : player.getMainHandStack();
-                if (weapon.isOf(Items.MACE)) {
+                if (weapon.isOf(Items.MACE) && weapon.isItemEnabled(mc.world.getEnabledFeatures())
+                        && !player.isBelowMinimumAttackCharge(weapon, 0)) {
                     var target = MaceEvaluator.Target.of(e, MaceEvaluator.Damage.MELEE);
-                    var context = new MaceEvaluator.Context(MaceEvaluator.stateOf(player, cfg), player.fallDistance,
-                            MaceEvaluator.baseAttackDamage(player) * (0.2f + 0.8f * cooldown * cooldown), target, false);
-                    expected = MaceEvaluator.expectedDamage(weapon, context) * target.reduction();
+                    double fall = MaceItem.shouldDealAdditionalDamage(player) ? player.fallDistance : 0;
+                    expected = maceDamage(weapon, target, (float) player.getAttributeValue(EntityAttributes.ATTACK_DAMAGE),
+                            cooldown, fall);
                     if (cooldown >= 1 && player.getMainHandStack().isOf(Items.MACE)) lower = expected;
                 }
             }
@@ -80,7 +94,8 @@ public record CombatVitals(float health, float maximum, float absorption, float 
     private static boolean knownDefense(LivingEntity e) {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             var stack = e.getEquippedStack(slot);
-            if (stack.isOf(Items.TOTEM_OF_UNDYING) || stack.hasEnchantments() && slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND) return false;
+            if (stack.isOf(Items.TOTEM_OF_UNDYING) || stack.hasEnchantments()
+                    && slot != EquipmentSlot.MAINHAND && slot != EquipmentSlot.OFFHAND) return false;
         }
         return true;
     }

@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
 import com.oneswap.OneSwapClient;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.util.Identifier;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -424,6 +426,17 @@ public final class OneSwapConfig {
         return result;
     }
 
+    /** 未安装的模组实体仍保留注册 ID，避免跨整合包使用同一配置时丢失条目。 */
+    public static List<String> markerEntries(List<String> entries) {
+        if (entries == null) return new ArrayList<>();
+        var result = new LinkedHashSet<String>();
+        for (String entry : filterEntries(entries)) {
+            var id = Identifier.tryParse(entry);
+            result.add(id == null ? entry : id.toString());
+        }
+        return new ArrayList<>(result);
+    }
+
     /** 当前生效的名单。{@link #normalize()} 保证两份名单都不为 null。 */
     public List<String> activeSpearFilter() {
         return this.spearFilterMode == SpearFilterMode.WHITELIST ? this.spearWhitelist : this.spearBlacklist;
@@ -536,8 +549,8 @@ public final class OneSwapConfig {
      * 所以这里统一兜一层：模式空 → 黑名单，名单空 → 各自的默认值。</p>
      */
     private void normalize() {
-        markerBlacklist = markerBlacklist == null ? new ArrayList<>() : filterEntries(markerBlacklist);
-        markerWhitelist = markerWhitelist == null ? new ArrayList<>() : filterEntries(markerWhitelist);
+        markerBlacklist = markerEntries(markerBlacklist);
+        markerWhitelist = markerEntries(markerWhitelist);
         if (this.spearFilterMode == null) {
             this.spearFilterMode = SpearFilterMode.BLACKLIST;
         }

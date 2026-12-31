@@ -37,8 +37,8 @@ final class TargetFrames {
     private long timestamp;
     private long session = -1;
 
-    Set<UUID> frameHits() {
-        return hitsView;
+    Set<UUID> frameHits(CombatScene scene) {
+        return scene != null && session == scene.session() ? hitsView : Set.of();
     }
 
     void reset() {
@@ -108,15 +108,17 @@ final class TargetFrames {
             var layer = priority(mark, assisted, locked);
             double order = timing != null && Double.isFinite(timing.enter()) ? timing.enter() : 0;
             var vitals = scene.vitals().get(mark.uuid());
-            boolean hideTiming = smash && !cfg.divePreview;
-            var shapes = bounds(pixel, size, locked || assisted, melee, hideTiming ? null : timing, progress);
+            var visibleTiming = smash && !cfg.divePreview ? null : timing;
+            var shapes = bounds(pixel, size, locked || assisted, melee, visibleTiming, progress);
+            boolean flash = vitals != null && vitals.lethal() && scene.tick() < vitals.flashUntil();
             if (vitals != null && vitals.maximum() > 0) {
                 shapes.add(new Shape(pixel.x(), pixel.y() + size / 2 + 3, 8, 1, false));
+                if (flash) cornerBounds(shapes, pixel, size + 4, false, false);
             }
             hud.layout.add(mark.uuid(), layer, order, shapes, () -> {
                 if (projected && !mark.primary() && scene.lines()) hud.segment(current, pixel, 0x9972DDFF, false);
-                paint(draw, mark, pixel, size, assisted, locked, melee, hideTiming, progress);
-                if (vitals != null) vitals(draw, pixel, size, vitals, scene.tick());
+                paint(draw, mark, pixel, size, assisted, locked, melee, visibleTiming, progress);
+                if (vitals != null) vitals(draw, pixel, size, vitals, flash);
             });
         }
         animation.keySet().retainAll(active);
@@ -144,20 +146,32 @@ final class TargetFrames {
         shapes.add(Shape.square(x, y, size));
         if (tip) shapes.add(new Shape(x + 0.5f, y - (melee ? 8.5f : 7.5f), 2.5f, 1.5f, false));
         if (timing != null) {
-            float outer = timing.signal(progress) ? CLOSED : outerSize(timing.opening(progress));
-            float length = timing.signal(progress) ? outer / 2 : Math.min(5, (int) (outer / 3));
-            for (int i = 0; i < 4; i++) {
-                int a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1;
-                shapes.add(new Shape(x + a * (outer - length) / 2, y + b * (outer - 1) / 2, length / 2, 0.5f, false));
-                shapes.add(new Shape(x + a * (outer - 1) / 2, y + b * (outer - length) / 2, 0.5f, length / 2, false));
-            }
+            boolean closed = timing.signal(progress);
+            cornerBounds(shapes, p, closed ? CLOSED : outerSize(timing.opening(progress)), closed,
+                    !Double.isFinite(timing.enter()));
         }
         return shapes;
     }
 
+    private static int cornerLength(float size) {
+        return Math.min(5, (int) (size / 3));
+    }
+
+    static void cornerBounds(List<Shape> shapes, AimProjection.Pixel p, float size, boolean closed, boolean dashed) {
+        float length = closed ? size / 2 : cornerLength(size);
+        for (int i = 0; i < 4; i++) {
+            int a = (i & 1) == 0 ? -1 : 1, b = (i & 2) == 0 ? -1 : 1;
+            for (float start = 0; start < length; start += dashed ? 3 : length) {
+                float span = dashed ? Math.min(2, length - start) : length;
+                float offset = (size - span) / 2 - start;
+                shapes.add(new Shape(p.x() + a * offset, p.y() + b * (size - 1) / 2, span / 2, 0.5f, false));
+                shapes.add(new Shape(p.x() + a * (size - 1) / 2, p.y() + b * offset, 0.5f, span / 2, false));
+            }
+        }
+    }
+
     private static void paint(DrawContext draw, Mark mark, AimProjection.Pixel pixel, float size, boolean assisted,
-                              boolean locked, boolean melee, boolean smash, float progress) {
-        var timing = mark.timing();
+                              boolean locked, boolean melee, MaceWindow.Timing timing, float progress) {
         int alpha = opacity(size, mark.red() || locked);
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
@@ -170,33 +184,34 @@ final class TargetFrames {
             draw.fill(-1, tip - 2, 2, tip - 1, color);
             draw.fill(0, tip - 1, 1, tip, color);
         }
-        if (timing != null && !smash) {
+        if (timing != null) {
             if (timing.signal(progress)) {
                 square(draw, CLOSED, 1, signalColor(timing));
             } else {
-                int tint = Double.isFinite(timing.enter()) ? 0xDA000000 : 0x66000000;
-                corners(draw, outerSize(timing.opening(progress)), tint | mark.rgb());
+                boolean dashed = !Double.isFinite(timing.enter());
+                int tint = dashed ? 0x66000000 : 0xDA000000;
+                corners(draw, outerSize(timing.opening(progress)), tint | mark.rgb(), dashed);
             }
         }
         matrix.popMatrix();
     }
 
-    private static void vitals(DrawContext draw, AimProjection.Pixel pixel, float size, CombatVitals data, int tick) {
+    private static void vitals(DrawContext draw, AimProjection.Pixel pixel, float size, CombatVitals data, boolean flash) {
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(pixel.x(), pixel.y());
         if (data.cooldown() < 1) {
             float extent = size - 2;
-            for (int sign : new int[]{-1, 1}) {
+            for (int sign = -1; sign <= 1; sign += 2) {
                 matrix.pushMatrix();
-                matrix.translate(sign * (size / 2 - 0.5f) - 0.5f, extent / 2);
-                matrix.scale(1, -extent * (1 - data.cooldown()));
+                matrix.translate(sign * (size / 2 - 0.5f) - 0.5f, -extent / 2);
+                matrix.scale(1, extent * (1 - data.cooldown()));
                 draw.fill(0, 0, 1, 1, 0xD0181A22);
                 matrix.popMatrix();
             }
         }
         if (data.maximum() > 0) {
-            if (data.lethal() && tick < data.flashUntil()) corners(draw, size + 4, 0xFFFCD592);
+            if (flash) corners(draw, size + 4, 0xFFFCD592, false);
             matrix.translate(-8, size / 2 + 2);
             float scale = 16 / (data.maximum() + data.absorption());
             float health = data.health() * scale;
@@ -274,14 +289,17 @@ final class TargetFrames {
         }
     }
 
-    private static void corners(DrawContext draw, float size, int color) {
+    private static void corners(DrawContext draw, float size, int color, boolean dashed) {
         var matrix = draw.getMatrices();
-        int length = Math.min(5, (int) (size / 3));
+        int length = cornerLength(size);
         for (int i = 0; i < 4; i++) {
             matrix.pushMatrix();
             matrix.translate(-size / 2, -size / 2);
-            draw.fill(0, 0, length, 1, color);
-            draw.fill(0, 1, 1, length, color);
+            for (int start = 0; start < length; start += dashed ? 3 : length) {
+                int end = dashed ? Math.min(start + 2, length) : length;
+                draw.fill(start, 0, end, 1, color);
+                draw.fill(0, Math.max(1, start), 1, end, color);
+            }
             matrix.popMatrix();
             matrix.rotate((float) Math.PI / 2);
         }

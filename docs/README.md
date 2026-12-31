@@ -7,9 +7,9 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 - [PvP 技巧与适用范围](pvp-techniques.md)记录调研来源、适用版本和失败边界。
 - [战斗提示](combat-hud.md)说明重锤时机、投掷与落地瞄点、攻击意图识别、主次瞄点、出手虚线、中键锁定与辅助瞄准。
 - [多目标战斗 HUD 开发计划](combat-hud-plan.md)记录红名规则、穿墙显示边界、多目标预测、代码重构与验证结果。
-- [战斗预测与界面升级计划](combat-prediction-plan.md)列出运动预测、接珠瞄点、标记过滤、纵深选敌、战斗界面、投掷物预览、智能副手和辅助收翼的后续工作。
+- [战斗预测与界面升级计划](combat-prediction-plan.md)记录运动预测、标记过滤、纵深选敌、投掷物预览、智能副手和辅助收翼的实施与验证结果。
 - [战斗模式与时序](combat-modes.md)说明普通模式、作弊模式和原版交互边界。
-- [实施计划](combat-expansion-plan.md)和[开发记录](combat-implementation.md)记录本轮工作。
+- [实施计划](combat-expansion-plan.md)和[开发记录](combat-implementation.md)记录早期战斗扩展。
 
 - [重锤与长矛秒切](combat-swap.md)：攻击分派、武器选择、触发名单和回切。
 - [鞘翅烟花助推与护航](fireworks.md)：右键滑翔护航、F 键一键起飞及副手恢复。
@@ -23,13 +23,13 @@ OneSwap 是一个 Fabric 客户端模组，围绕攻击时武器切换、长矛�
 | 层 | 职责 | 入口 |
 |---|---|---|
 | 客户端接入 | 注册按键、采样按键边沿、tick 与断线事件、提示行 | `OneSwapClient`、`Overlay` |
-| 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `ThrowController`、`AimAssist`、`SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
-| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceReach`、`MaceWindow`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimModel`、`AimSolution`、`AimField`、`AimGuide`、`TargetScan`、`HudView`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath` |
-| 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`HotbarUse`、`CombatInteraction`、`PearlTracker` |
-| 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`SpearFilterScreen`、`CombatHud`、`TargetFrames`、`ForecastHud`、`AimMotion`、`AimStyle`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
+| 输入/攻击编排 | 决定当前输入交给原版还是切换逻辑，换算八向突进方向 | `ThrowController`、`OffhandCoordinator`、`AimAssist`、`SwapController`、`MeleePlan`、`ShieldSlam`、`LungeDirection`、`JumpInjection`、各 mixin |
+| 功能策略 | 搜索武器、评估重锤候选、判断威胁、执行装备和烟花流程 | `WeaponScanner`、`MaceEvaluator`、`DamageLedger`、`ThreatTracker`、`ElytraSwapper`、`GlideFirework`、`TakeoffSequence`、`LandingAssist`、`LandingPhysics`、`MaceReach`、`MaceWindow`、`DiveForecast`、`PlayerPath`、`TotemRefill`、`PearlCatch`、`PearlAim`、`PearlBallistics`、`ArrowAim`、`ArrowBallistics`、`RangedShot`、`MotionFilter`、`TargetTrack`、`AimModel`、`AimSolution`、`AimField`、`AimGuide`、`TargetScan`、`HudView`、`RangedIntent`、`AimFocus`、`AttackMemory`、`TargetLock`、`SecondaryAim`、`CombatScene`、`HudBudget`、`Targeting`、`EnemyMarks`、`ProjectilePath`、`ProjectileForecast`、`MarkerPolicy`、`CombatVitals` |
+| 状态与协议 | 同步快捷栏、执行背包槽操作、判定槽位、延迟回切 | `SlotSwitcher`、`OffhandState`、`InventorySwapper`、`SlotLookup`、`ReturnScheduler`、`CursorGuard`、`HotbarUse`、`CombatInteraction`、`PearlTracker` |
+| 配置与界面 | JSON 配置、设置页与触发名单编辑 | `OneSwapConfig`、`OneSwapConfigScreen`、`FilterScreen`、`HudLayout`、`CombatHud`、`TargetFrames`、`ForecastHud`、`AimMotion`、`AimStyle`、`OneEuroFilter`、`HeatTextures`、`AimProjection` |
 
 OneSwap 只在客户端运行。秒切会利用原版客户端交互和服务端包顺序；背包物品交换通过原版槽位操作发给服务端。普通模式默认启用。作弊模式中的临时朝向仅在单次交互内生效，交互结束即恢复。
 
 ## 运行版本
 
-当前工程配置面向 Minecraft 1.21.11、Fabric Loader 0.20.1、Fabric API 0.141.6+1.21.11，Java 21 或更高版本。具体依赖约束见 `gradle.properties` 与 `fabric.mod.json`。
+当前工程配置面向 Minecraft 1.21.11、Fabric Loader 0.20.1、Fabric API 0.141.6+1.21.11，Yarn 1.21.11+build.6，Java 21。具体依赖约束见 `gradle.properties` 与 `fabric.mod.json`。

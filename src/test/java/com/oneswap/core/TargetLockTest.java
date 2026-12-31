@@ -19,10 +19,16 @@ class TargetLockTest {
         var front = new Box(-1, -1, 3, 1, 1, 4);
         var rear = front.offset(0, 0, 40);
         var side = front.offset(5, 0, 0);
-        assertEquals(3, Targeting.hitPoint(Vec3d.ZERO, end, front, false).z, 1e-8);
-        assertEquals(43, Targeting.hitPoint(Vec3d.ZERO, end, rear, false).z, 1e-8);
-        assertEquals(side.getCenter(), Targeting.hitPoint(Vec3d.ZERO, end, side, true));
-        assertNull(Targeting.hitPoint(Vec3d.ZERO, end, side, false));
+        var first = Targeting.contact(Vec3d.ZERO, end, front, true);
+        assertTrue(first.body());
+        assertEquals(3, first.point().z, 1e-8);
+        assertEquals(43, Targeting.contact(Vec3d.ZERO, end, rear, false).point().z, 1e-8);
+        var frame = Targeting.contact(Vec3d.ZERO, end, side, true);
+        assertFalse(frame.body());
+        assertEquals(side.getCenter(), frame.point());
+        assertNull(Targeting.contact(Vec3d.ZERO, end, side, false));
+        assertEquals(new Targeting.Contact(front.getCenter(), true),
+                Targeting.contact(front.getCenter(), end, front, false));
     }
 
     private final TargetLock locks = new TargetLock();
@@ -72,6 +78,19 @@ class TargetLockTest {
         assertEquals(Set.of(FIRST, SECOND), locks.selected());
         assertTrue(click(Set.of(), 350_000_200));
         assertTrue(locks.selected().isEmpty());
+    }
+
+    @Test
+    void suspensionKeepsMarksButEndsTheGestureAndPendingDoubleClick() {
+        click(Set.of(FIRST), 0);
+        locks.begin(Set.of(FIRST), 1, true);
+        locks.cancel();
+        locks.sample(Set.of(SECOND));
+        assertFalse(locks.finish());
+        assertFalse(click(Set.of(), 2));
+        locks.cancel();
+        assertFalse(click(Set.of(), 3));
+        assertEquals(Set.of(FIRST), locks.selected());
     }
 
     @Test

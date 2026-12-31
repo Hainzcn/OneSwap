@@ -24,6 +24,12 @@ class TranslationTest {
         for (String key : zh.keySet()) {
             assertEquals(placeholders(zh, key), placeholders(en, key), key);
         }
+        for (String setting : List.of("markerOnly", "hideTeammates", "ignorePets", "ignorePassive", "targetHealth",
+                "attackCooldown", "divePreview", "pearlLanding", "incomingPaths", "dangerWarning", "smartOffhand",
+                "smartTotem", "smartLowHealth", "smartRecoverHealth", "smartShield", "smartFirework", "assistDetach")) {
+            assertTrue(zh.has("oneswap.gui." + setting), setting);
+            assertTrue(zh.has("oneswap.gui." + setting + ".tip"), setting);
+        }
         for (LandingMode mode : LandingMode.values()) {
             assertTrue(zh.has(mode.labelKey()), mode.labelKey());
         }

@@ -113,10 +113,8 @@ public final class AimGuide {
     public static DiveForecast.Window tick(MinecraftClient mc, List<ProjectileForecast.Prediction> projectiles) {
         if (!CombatScene.active(mc)) {
             if (current != null || pinned != null) reset();
-            if (!OneSwapConfig.get().hudActive()) {
-                TargetLock.reset();
-                AttackMemory.reset();
-            }
+            TargetLock.suspend();
+            if (!OneSwapConfig.get().hudActive()) AttackMemory.reset();
             return null;
         }
         long start = System.nanoTime();

@@ -1,7 +1,12 @@
 package com.oneswap.core;
 
+import net.minecraft.Bootstrap;
+import net.minecraft.SharedConstants;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -11,6 +16,28 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CombatVitalsTest {
+    @BeforeAll
+    static void registries() {
+        SharedConstants.createGameVersion();
+        Bootstrap.initialize();
+    }
+
+    @Test
+    void cooldownAffectsOnlyTheObservedAttackAttributeAndNeverMutatesTheMace() {
+        var weapon = new ItemStack(Items.MACE);
+        var before = weapon.copy();
+        var target = new MaceEvaluator.Target(0, 0, 30, 0.8f);
+        assertEquals(6 * 0.8f, CombatVitals.maceDamage(weapon, target, 6, 1, 0), 1e-6);
+        assertEquals((6 * 0.4f + 8) * 0.8f, CombatVitals.maceDamage(weapon, target, 6, 0.5f, 2), 1e-6);
+        assertEquals((8 + 22) * 0.8f, CombatVitals.maceDamage(weapon, target, 8, 1, 8), 1e-6);
+        assertEquals(0, CombatVitals.maceDamage(weapon, target, 0, 1, 9));
+        assertTrue(ItemStack.areEqual(before, weapon));
+        assertNull(CombatVitals.of(21, 20, 0, 22, 22, 1, true, 1, null));
+        var invalid = CombatVitals.of(5, 20, 0, Float.NaN, 8, 1, true, 1, null);
+        assertEquals(0, invalid.loss());
+        assertFalse(invalid.lethal());
+    }
+
     @Test
     void absorptionUnknownDefenseAndWeaponChangesUseFreshValues() {
         var bar = CombatVitals.of(6, 20, 3, 11, 8, 0.1f, true, 10, null);

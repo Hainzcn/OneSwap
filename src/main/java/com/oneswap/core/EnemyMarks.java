@@ -54,6 +54,10 @@ public final class EnemyMarks {
     private EnemyMarks() {
     }
 
+    static void cancelPress() {
+        book.pending = null;
+    }
+
     public static void reset() {
         book.reset();
     }
