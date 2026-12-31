@@ -111,7 +111,7 @@ class ThreatHeadsTest {
         assertNull(ThreatHeads.place(null, 0, -1, 600, 400));
         assertNull(ThreatHeads.place(source("unlisted"), 0, -1, 600, 400));
         assertNull(ThreatHeads.place(CHARGED, 0, 0x00ffffff, 600, 400));
-        assertNull(ThreatHeads.place(CHARGED, 0, -1, 100, 100));
+        assertNull(ThreatHeads.place(CHARGED, 0, -1, 95, 95));
     }
 
     @Test
@@ -123,9 +123,9 @@ class ThreatHeadsTest {
                 double dx = head.bounds().x() - (side + 120) / 2;
                 double dy = head.bounds().y() - side / 2;
                 double radius = ThreatArcs.innerRadius(side);
-                double peakHalfWidth = 0.75 * Math.clamp(side / 140.0, 2, 3);
+                double peakHalfWidth = Math.clamp(side / 140.0, 2, 3);
                 assertTrue(Math.hypot(Math.abs(dx) + 4, Math.abs(dy) + 4) < radius - peakHalfWidth - 1);
-                assertTrue(Math.abs(Math.hypot(dx, dy) - (radius - 10)) < 0.71);
+                assertTrue(Math.abs(Math.hypot(dx, dy) - (radius - 11)) < 0.71);
                 assertTrue(Math.abs(ThreatArcs.delta(Math.atan2(dy, dx) - angle)) < ThreatArcs.SPAN / 2);
             }
         }
@@ -164,7 +164,7 @@ class ThreatHeadsTest {
         var impact = new Impact(CHARGED, FRONT, 20);
         var layout = new HudLayout();
         var heads = new ArrayList<ThreatHeads.Head>();
-        for (int t : List.of(0, 32, 104, 500)) {
+        for (int t : List.of(0, 48, 144, 500)) {
             var p = motion.sample(1, 20 + t / 50, 0, t, d -> Math.atan2(d.z, d.x), Vec3d.ZERO,
                     List.of(), List.of(), List.of(impact));
             heads.add(render(p, layout, 240).getFirst());

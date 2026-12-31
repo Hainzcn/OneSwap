@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 /** 内圈和推进带分别占位。所有半透明面共用扇片端点，交界处只提交一层颜色。 */
 final class ThreatArcs {
     static final double SPAN = Math.toRadians(16);
+    private static final double PEAK_SPAN = Math.toRadians(21.6);
     static final int RED = 0xFF425A;
     static final int YELLOW = 0xFFD65A;
     static final int ORANGE = 0xFF9138;
@@ -52,7 +53,7 @@ final class ThreatArcs {
     record Arc(UUID id, double angle, Priority priority, double time, boolean direct, int color, double kick,
                Wave wave, Sweep sweep, ThreatSource source) {
         boolean danger() { return Double.isFinite(time); }
-        double span() { return SPAN * (1 + kick * 0.15); }
+        double span() { return SPAN + kick * (PEAK_SPAN - SPAN); }
 
         int tint(double mid) {
             return sweep != null && sweep.filled(delta(mid - angle)) ? (color & 0xff000000) | AimStyle.PREPARING : color;
@@ -63,11 +64,12 @@ final class ThreatArcs {
         static final Plan EMPTY = new Plan(List.of(), List.of(), Set.of());
 
         AimProjection arrow(AimProjection point, int width, int height) {
-            if (waves.isEmpty()) return point;
+            if (inner.isEmpty() && waves.isEmpty()) return point;
             int cx = width / 2, cy = height / 2;
             double dx = point.x() - cx, dy = point.y() - cy;
-            double radius = Math.hypot(dx, dy), side = Math.min(width, height);
-            double minimum = Math.min(side / 2 - 9, side * 0.28 + 11);
+            int side = Math.min(width, height);
+            double radius = Math.hypot(dx, dy);
+            double minimum = Math.min(side / 2.0 - 9, outerRadius(side) + 11);
             if (radius >= minimum || radius == 0) return point;
             return new AimProjection((float) (cx + dx * minimum / radius), (float) (cy + dy * minimum / radius), true);
         }
@@ -112,8 +114,13 @@ final class ThreatArcs {
         return selected.stream().anyMatch(a -> a.danger() && Math.abs(delta(a.angle - candidate.angle)) < SPAN);
     }
 
+    // 常规窗口在底部预留 42 个 GUI 像素。更小的窗口限制向心收缩，保持两圈间距。
+    static double outerRadius(int side) {
+        return Math.clamp(side * 0.5 - 42, side * 0.32, side * 0.39);
+    }
+
     static double innerRadius(int side) {
-        return side * 0.23;
+        return outerRadius(side) - side * 0.05;
     }
 
     static void draw(DrawContext draw, Plan plan, HudLayout layout) {
@@ -121,7 +128,7 @@ final class ThreatArcs {
         int width = draw.getScaledWindowWidth(), height = draw.getScaledWindowHeight();
         int side = Math.min(width, height);
         if (side < 64) return;
-        int bound = (int) Math.ceil(side * 0.28 + 2);
+        int bound = (int) Math.ceil(outerRadius(side) + 2);
         var pose = new Matrix3x2f(draw.getMatrices()).translate(width / 2, height / 2);
         var bounds = new ScreenRect(-bound, -bound, 2 * bound, 2 * bound).transformEachVertex(pose);
         draw.state.addSimpleElement(new Band(plan, pose, side, bounds));
@@ -136,6 +143,11 @@ final class ThreatArcs {
     private static void cuts(TreeSet<Double> cuts, double angle, double span) {
         for (int i = -6; i <= 6; i++) cuts.add(delta(angle + SPAN * i / 12));
         if (span > SPAN) {
+            double step = SPAN / 12;
+            for (double d = SPAN / 2 + step; d < span / 2; d += step) {
+                cuts.add(delta(angle - d));
+                cuts.add(delta(angle + d));
+            }
             cuts.add(delta(angle - span / 2));
             cuts.add(delta(angle + span / 2));
         }
@@ -155,7 +167,7 @@ final class ThreatArcs {
     }
 
     static void mesh(Plan plan, int side, Strip strip) {
-        double radius = innerRadius(side), outer = side * 0.28;
+        double radius = innerRadius(side), outer = outerRadius(side);
         double width = Math.clamp(side / 140.0, 2, 3);
         var cuts = new TreeSet<Double>();
         for (var arc : plan.inner) {
@@ -170,7 +182,7 @@ final class ThreatArcs {
         for (double b : cuts) {
             double mid = (a + b) * 0.5;
             var inner = covering(plan.inner, mid, true);
-            double half = width * (inner == null ? 1 : 1 + 0.5 * inner.kick) / 2;
+            double half = width * (inner == null ? 1 : 1 + inner.kick) / 2;
             if (inner != null) {
                 int tint = inner.tint(mid);
                 strip.draw(a, b, radius - half, radius + half, tint, tint);

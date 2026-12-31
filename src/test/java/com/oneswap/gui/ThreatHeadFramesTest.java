@@ -31,9 +31,9 @@ import static com.oneswap.gui.ThreatArcsTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThreatHeadFramesTest {
-    private static final int SIDE = 240;
-    private static final int SCALE = 3;
-    private static final int PANEL = 480;
+    private static final int SIDE = 400;
+    private static final int SCALE = 2;
+    private static final int PANEL = SIDE * SCALE;
 
     private static Map<Identifier, BufferedImage> sprites() throws IOException {
         var assets = Path.of("src/main/resources/assets");
@@ -95,8 +95,8 @@ class ThreatHeadFramesTest {
     @Test
     void exportFourBearingsThroughPreparationReleaseAndFlight() throws IOException {
         var images = sprites();
-        String[] phases = {"准备中", "确认出手 · 32 ms", "预计直击 · 剩余 8 刻"};
-        int header = 68;
+        String[] phases = {"准备中", "确认出手 · " + ThreatMotion.PEAK_MS + " ms", "预计直击 · 剩余 8 刻"};
+        int header = 86;
         var sheet = new BufferedImage(PANEL * phases.length, PANEL + header, BufferedImage.TYPE_INT_RGB);
         var g = sheet.createGraphics();
         g.setColor(new Color(0xF6F8FB));
@@ -106,7 +106,7 @@ class ThreatHeadFramesTest {
         for (int i = 0; i < phases.length; i++) {
             int x = PANEL * i;
             g.setColor(new Color(0x1C2636));
-            ThreatArcFramesTest.label(g, phases[i], 21, x + PANEL / 2, 42);
+            ThreatArcFramesTest.label(g, phases[i], 32, x + PANEL / 2, 55);
             var cues = new ArrayList<Cue>();
             if (i == 0) cues.add(preparation(FRONT, Basis.OBSERVED, 0.7f));
             cues.add(aim(6, "parched", "", new Vec3d(-1, 0, 0), 0.25f));
@@ -115,7 +115,7 @@ class ThreatHeadFramesTest {
             var shot = new Flight(new UUID(7, 1), 1, Kind.ARROW, SHOT, source("skeleton"), FRONT,
                     Phase.DIRECT, i == 2 ? 8 : 18, 20);
             if (i == 1) frame(motion, 1, cues, shot);
-            var plan = i == 0 ? frame(motion, 0, cues) : frame(motion, i == 1 ? 33 : 501, cues, shot);
+            var plan = i == 0 ? frame(motion, 0, cues) : frame(motion, i == 1 ? 1 + ThreatMotion.PEAK_MS : 501, cues, shot);
             var panel = (Graphics2D) g.create();
             panel.translate(x, header);
             panel.clipRect(0, 0, PANEL - 1, PANEL);

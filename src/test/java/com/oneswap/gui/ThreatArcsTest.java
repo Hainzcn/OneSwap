@@ -71,7 +71,7 @@ class ThreatArcsTest {
                 if (i == 0) assertEquals(0xFFFF425A, arc.color());
                 if (arc.kick() < previous) shrinking = true;
                 if (shrinking) assertTrue(arc.kick() <= previous);
-                if (t >= 104) assertEquals(0, arc.kick());
+                if (t >= 144) assertEquals(0, arc.kick());
                 previous = arc.kick();
             }
         }
@@ -82,17 +82,20 @@ class ThreatArcsTest {
         for (var phase : List.of(Phase.DIRECT, Phase.BLAST, Phase.MISS, Phase.UNKNOWN)) {
             var motion = new ThreatMotion();
             var arrow = shot(7, SHOT, phase, 3, FRONT);
-            long[] times = {0, 16, 32, 68, 104, 150};
-            double[] kick = {0, 0.875, 1, 0.5, 0, 0};
+            long[] times = {0, 24, 48, 84, 96, 144, 200};
+            double[] kick = {0, 0.875, 1, 0.68359375, 0.5, 0, 0};
             for (int i = 0; i < times.length; i++) {
                 var plan = frame(motion, times[i], arrow);
                 var arc = plan.inner().getFirst();
                 assertEquals(kick[i], arc.kick(), 1e-8);
-                assertEquals(16 * (1 + kick[i] * 0.15), Math.toDegrees(arc.span()), 1e-8);
+                assertEquals(16 + kick[i] * 5.6, Math.toDegrees(arc.span()), 1e-8);
                 int target = phase == Phase.BLAST ? AMBER : phase == Phase.MISS ? ORANGE : RED;
-                if (times[i] <= 32) assertEquals(0xFFFF425A, arc.color());
-                if (times[i] >= 68) assertEquals(target, arc.color() & 0xffffff);
-                if (times[i] == 104) assertEquals(phase == Phase.UNKNOWN ? 140 : 230, arc.color() >>> 24);
+                if (times[i] <= 48) assertEquals(0xFFFF425A, arc.color());
+                if (times[i] >= 84) assertEquals(target, arc.color() & 0xffffff);
+                if (times[i] == 144) {
+                    int alpha = phase.danger() ? 230 : phase == Phase.UNKNOWN ? 129 : 212;
+                    assertEquals(alpha, arc.color() >>> 24);
+                }
                 assertEquals(phase.danger(), !plan.waves().isEmpty());
                 if (phase.danger()) {
                     assertEquals(target, arc.wave().rgb());
@@ -100,6 +103,29 @@ class ThreatArcsTest {
                     assertEquals(0.95, arc.wave().outer());
                 }
             }
+        }
+    }
+
+    @Test
+    void visibleReleasePeakSurvivesCoarseFrameSamplingWithoutExtendingTheWave() {
+        for (int fps : List.of(30, 60, 144)) {
+            var motion = new ThreatMotion();
+            var shot = shot(1, SHOT, Phase.DIRECT, 8, FRONT);
+            int strongFrames = 0;
+            for (int i = 0; i < fps; i++) {
+                long time = Math.round(i * 1000.0 / fps);
+                var plan = frame(motion, time, shot);
+                if (plan.inner().getFirst().kick() >= 0.85) strongFrames++;
+                assertEquals(8.0 / 11, plan.waves().getFirst().wave().progress());
+                double[] span = new double[2];
+                mesh(plan, 480, (a, b, inner, outer, start, end) -> {
+                    if (inner < innerRadius(480)) span[0] += b - a;
+                    if (outer > outerRadius(480)) span[1] += b - a;
+                });
+                assertEquals(plan.inner().getFirst().span(), span[0], 1e-8);
+                assertEquals(SPAN, span[1], 1e-8);
+            }
+            assertTrue(strongFrames >= fps / 20);
         }
     }
 
@@ -206,19 +232,19 @@ class ThreatArcsTest {
         var a = shot(1, SHOT, Phase.DIRECT, 8, FRONT);
         var b = shot(2, SHOT, Phase.BLAST, 9, new Vec3d(1, 0, 0));
         frame(motion, 0, a, b);
-        var peak = frame(motion, 32, b, a);
+        var peak = frame(motion, 48, b, a);
         assertEquals(1, peak.inner().stream().filter(arc -> arc.kick() > 0).count());
         var aim = List.of(aim(20, FRONT));
-        var next = frame(motion, 120, aim, a);
+        var next = frame(motion, 144, aim, a);
         assertEquals(SHOOTER, next.inner().getFirst().id());
         assertEquals(a.uuid(), next.waves().getFirst().id());
-        var far = frame(motion, 140, aim, shot(1, SHOT, Phase.DIRECT, 17, FRONT));
+        var far = frame(motion, 150, aim, shot(1, SHOT, Phase.DIRECT, 17, FRONT));
         assertEquals(a.uuid(), far.inner().getFirst().id());
         assertTrue(far.waves().isEmpty());
         var newShot = new Burst(new UUID(0, 3), SHOOTER, 5, 20, FRONT);
         var c = shot(3, newShot, Phase.DIRECT, 14, FRONT);
         frame(motion, 160, c, a);
-        var repeat = frame(motion, 192, a, c);
+        var repeat = frame(motion, 208, a, c);
         assertEquals(1, repeat.inner().getFirst().kick());
         assertEquals(c.uuid(), repeat.inner().getFirst().id());
         assertEquals(a.uuid(), repeat.waves().getFirst().id());
@@ -231,11 +257,11 @@ class ThreatArcsTest {
         var arrow = shot(1, SHOT, Phase.DIRECT, 8, right);
         frame(motion, 0, List.of(aim(20, FRONT)));
         assertEquals(-Math.PI / 2, frame(motion, 10, arrow).inner().getFirst().angle());
-        motion.pause(26);
+        motion.pause(34);
         motion.pause(900);
-        assertEquals(0.875, frame(motion, 1026, arrow).inner().getFirst().kick());
-        assertEquals(-Math.PI / 4, frame(motion, 1078, arrow).inner().getFirst().angle(), 1e-7);
-        assertEquals(0, frame(motion, 1114, arrow).inner().getFirst().angle(), 1e-7);
+        assertEquals(0.875, frame(motion, 1034, arrow).inner().getFirst().kick());
+        assertEquals(-Math.PI / 4, frame(motion, 1106, arrow).inner().getFirst().angle(), 1e-7);
+        assertEquals(0, frame(motion, 1154, arrow).inner().getFirst().angle(), 1e-7);
         assertEquals(0, frame(new ThreatMotion(), 10, shot(1, SHOT, Phase.DIRECT, 4, right)).inner().getFirst().angle());
         assertEquals(Plan.EMPTY, motion.sample(2, 0, 0, 2000, d -> 0, Vec3d.ZERO, List.of(), List.of(), List.of()));
         motion.reset();
@@ -245,7 +271,7 @@ class ThreatArcsTest {
     @Test
     void staticArcUsesOneContinuousTranslucentStripWithoutOutline() {
         var arc = frame(new ThreatMotion(), 0, shot(1, null, Phase.DIRECT, 24, FRONT));
-        var band = new Band(arc, new Matrix3x2f().translate(150, 100), 200, new ScreenRect(92, 42, 116, 116));
+        var band = new Band(arc, new Matrix3x2f().translate(150, 100), 200, new ScreenRect(84, 34, 132, 132));
         var format = VertexFormats.POSITION_COLOR;
         try (var allocator = new BufferAllocator(1024)) {
             var buffer = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, format);
@@ -256,7 +282,7 @@ class ThreatArcsTest {
                 for (int i = 0; i < 48; i++) {
                     int pos = i * format.getVertexSize() + format.getOffset(VertexFormatElement.POSITION);
                     double x = data.getFloat(pos) - 150, y = data.getFloat(pos + 4) - 100;
-                    assertEquals(i % 4 < 2 ? 45 : 47, Math.hypot(x, y), 1e-4);
+                    assertEquals(i % 4 < 2 ? 53 : 55, Math.hypot(x, y), 1e-4);
                     assertEquals(-Math.PI / 2 + ((i / 4 + (i % 4 == 1 || i % 4 == 2 ? 1 : 0)) / 12.0 - 0.5)
                             * SPAN, Math.atan2(y, x), 1e-5);
                     int c = i * format.getVertexSize() + format.getOffset(VertexFormatElement.COLOR);
@@ -270,11 +296,30 @@ class ThreatArcsTest {
     }
 
     @Test
+    void bothRingsMoveOutTogetherWithSpaceForTheStatusBarAndPortrait() {
+        for (int side : new int[]{64, 180, 200, 233, 234, 240, 270, 320, 360, 381, 382, 400, 540, 1080}) {
+            assertTrue(innerRadius(side) >= side * 0.27 - 1e-8);
+            assertTrue(outerRadius(side) <= side * 0.39 + 1e-8);
+            assertEquals(side * 0.05, outerRadius(side) - innerRadius(side), 1e-8);
+            if (side >= 240) assertTrue(side * 0.5 - outerRadius(side) >= 42 - 1e-8);
+            if (side >= 382) assertEquals(side * 0.34, innerRadius(side), 1e-8);
+        }
+        assertEquals(66, innerRadius(240), 1e-8);
+        assertEquals(78, outerRadius(240), 1e-8);
+        assertEquals(120, innerRadius(360), 1e-8);
+        assertEquals(138, outerRadius(360), 1e-8);
+        var aim = frame(new ThreatMotion(), 0, List.of(aim(20, FRONT.negate())));
+        var edge = AimProjection.place(0, 1, true, 640, 360);
+        assertSame(edge, Plan.EMPTY.arrow(edge, 640, 360));
+        assertTrue(aim.arrow(edge, 640, 360).y() - 180 - 8.5 > innerRadius(360) + 3);
+    }
+
+    @Test
     void fullBandSharesEdgesAndLeavesRoomForLockedTargetsAtEveryScale() {
         var motion = new ThreatMotion();
         var shot = shot(7, SHOT, Phase.BLAST, 3, FRONT);
         frame(motion, 0, shot);
-        var peak = frame(motion, 32, shot);
+        var peak = frame(motion, 48, shot);
         for (int side : List.of(180, 240, 270, 360, 540, 1080)) {
             double width = Math.clamp(side / 140.0, 2, 3);
             var slices = new ArrayList<double[]>();
@@ -283,10 +328,10 @@ class ThreatArcsTest {
                 if (a < -Math.PI / 2 && b >= -Math.PI / 2) slices.add(new double[]{x, y});
             });
             assertEquals(3, slices.size());
-            assertEquals(width * 1.5, slices.getFirst()[1] - slices.getFirst()[0], 1e-6);
+            assertEquals(width * 2, slices.getFirst()[1] - slices.getFirst()[0], 1e-6);
             assertEquals(slices.getFirst()[1], slices.get(1)[0]);
             assertEquals(slices.get(1)[1], slices.getLast()[0]);
-            assertEquals(side * 0.28 + width / 2, slices.getLast()[1], 1e-6);
+            assertEquals(outerRadius(side) + width / 2, slices.getLast()[1], 1e-6);
             var arrow = peak.arrow(AimProjection.place(0, 1, true, 2 * side, side), 2 * side, side);
             assertTrue(arrow.y() - side / 2.0 - 8.5 > slices.getLast()[1]);
         }
@@ -298,12 +343,12 @@ class ThreatArcsTest {
         frame(motion, 0, first);
         var next = new Burst(new UUID(20, 22), SHOOTER, 5, 20, FRONT);
         var second = shot(2, next, Phase.DIRECT, 7, FRONT);
-        assertEquals(0.875, frame(motion, 16, first, second).inner().getFirst().kick());
-        var peak = frame(motion, 48, first, second);
+        assertEquals(0.875, frame(motion, 24, first, second).inner().getFirst().kick());
+        var peak = frame(motion, 72, first, second);
         assertEquals(1, peak.inner().getFirst().kick());
         assertEquals(second.uuid(), peak.waves().getFirst().id());
         var adjacent = shot(3, null, Phase.DIRECT, 8, FRONT.rotateY((float) Math.toRadians(16.1)));
-        var pair = frame(motion, 48, second, adjacent);
+        var pair = frame(motion, 72, second, adjacent);
         assertEquals(2, pair.inner().size());
         assertEquals(2, pair.waves().size());
         var intervals = new java.util.HashMap<Double, Double>();
@@ -350,7 +395,7 @@ class ThreatArcsTest {
         assertEquals(Plan.EMPTY, frame(motion, 600));
         var second = shot(2, SHOT, Phase.DIRECT, 7, FRONT);
         frame(motion, 700, second);
-        assertEquals(0, frame(motion, 732, second).inner().getFirst().kick());
+        assertEquals(0, frame(motion, 748, second).inner().getFirst().kick());
     }
     static Cue preparation(Vec3d direction, Basis basis, float fraction) {
         return new Cue(source("skeleton"), direction, direction, 20, -100, -100, -100,
@@ -409,7 +454,7 @@ class ThreatArcsTest {
         var first = frame(motion, 0, ready).inner().getFirst();
         assertEquals(0xE6FF7043, first.tint(first.angle()));
         var impact = new Impact(source("creeper"), FRONT, 20);
-        for (long t : new long[]{0, 16, 32, 68, 104, 150, 240}) {
+        for (long t : new long[]{0, 24, 48, 96, 144, 150, 240}) {
             var plan = motion.sample(1, 20 + (int) t / 50, 0, t, d -> Math.atan2(d.z, d.x), Vec3d.ZERO,
                     List.of(), List.of(), List.of(impact));
             var arc = plan.inner().getFirst();
@@ -417,9 +462,9 @@ class ThreatArcsTest {
             assertTrue(plan.waves().isEmpty());
             assertNull(arc.sweep());
             assertEquals(RED, arc.color() & 0xffffff);
-            if (t <= 32) assertEquals(255, arc.color() >>> 24);
-            if (t == 32) assertEquals(1, arc.kick());
-            if (t >= 104) assertEquals(0, arc.kick());
+            if (t <= 48) assertEquals(255, arc.color() >>> 24);
+            if (t == 48) assertEquals(1, arc.kick());
+            if (t >= 144) assertEquals(0, arc.kick());
         }
     }
 

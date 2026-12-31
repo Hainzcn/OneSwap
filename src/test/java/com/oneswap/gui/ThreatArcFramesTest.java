@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ThreatArcFramesTest {
     private static final int SIDE = 480;
-    private static final int WIDTH = 216;
-    private static final int HEIGHT = 224;
+    private static final int WIDTH = 288;
+    private static final int HEIGHT = 304;
     private static final int SCALE = 4;
     private static final int AA = 3;
 
@@ -43,7 +43,7 @@ class ThreatArcFramesTest {
         double t = column == 5 ? 10.5 : column == 6 ? 5 : column == 7 ? 3 : 18;
         var shot = shot(1, burst, phase, t, direction);
         frame(motion, 0, shot);
-        return frame(motion, column == 1 ? 0 : column == 2 ? 32 : 104, shot);
+        return frame(motion, column == 1 ? 0 : column == 2 ? ThreatMotion.PEAK_MS : ThreatMotion.SETTLE_MS, shot);
     }
 
     private static BufferedImage render(double angle, ThreatArcs.Plan plan, Color background, double radius) {
@@ -54,7 +54,7 @@ class ThreatArcFramesTest {
         g.fillRect(0, 0, image.getWidth(), image.getHeight());
         g.translate(image.getWidth() / 2, image.getHeight() / 2);
         g.scale(SCALE * AA, SCALE * AA);
-        g.translate(-SIDE * radius * x, -SIDE * radius * y);
+        g.translate(-radius * x, -radius * y);
         paintMesh(g, plan, SIDE);
         g.dispose();
         return image;
@@ -81,10 +81,23 @@ class ThreatArcFramesTest {
         g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2, y);
     }
 
+    private static void assertUnclipped(BufferedImage frame, Color background) {
+        int right = frame.getWidth() - 1, bottom = frame.getHeight() - 1;
+        for (int x = 0; x <= right; x++) {
+            assertEquals(background.getRGB(), frame.getRGB(x, 0));
+            assertEquals(background.getRGB(), frame.getRGB(x, bottom));
+        }
+        for (int y = 0; y <= bottom; y++) {
+            assertEquals(background.getRGB(), frame.getRGB(0, y));
+            assertEquals(background.getRGB(), frame.getRGB(right, y));
+        }
+    }
+
     @Test
     void exportTheSameSectorMeshOnBothBackgrounds() throws IOException {
         String[] labels = {"瞄准", "出手", "弹出峰值", "预计射偏", "依据不足", "直击半程", "范围波及", "紧急直击"};
-        String[] times = {"16°", "0 ms", "32 ms", "104 ms", "104 ms", "10.5 刻", "5 刻", "3 刻"};
+        String settled = ThreatMotion.SETTLE_MS + " ms";
+        String[] times = {"16°", "0 ms", ThreatMotion.PEAK_MS + " ms", settled, settled, "10.5 刻", "5 刻", "3 刻"};
         int margin = 118, header = 90;
         var sheet = new BufferedImage(margin + labels.length * WIDTH, header + 4 * HEIGHT, BufferedImage.TYPE_INT_RGB);
         var g = sheet.createGraphics();
@@ -109,7 +122,8 @@ class ThreatArcFramesTest {
             for (int col = 0; col < labels.length; col++) {
                 double angle = row < 2 ? -Math.PI / 2 : Math.PI / 4;
                 var plan = sample(new Vec3d(Math.cos(angle), 0, Math.sin(angle)), col);
-                var tile = render(angle, plan, background, 0.255);
+                var tile = render(angle, plan, background, (ThreatArcs.innerRadius(SIDE) + ThreatArcs.outerRadius(SIDE)) / 2);
+                assertUnclipped(tile, background);
                 g.drawImage(tile.getScaledInstance(WIDTH, HEIGHT, java.awt.Image.SCALE_AREA_AVERAGING),
                         margin + col * WIDTH, y, null);
             }
@@ -125,7 +139,7 @@ class ThreatArcFramesTest {
     }
     @Test
     void exportChargeDirectionAndConfirmedRelease() throws IOException {
-        String[] labels = {"0%", "25%", "50%", "75%", "100% 就绪", "确认出手", "32 ms 峰值"};
+        String[] labels = {"0%", "25%", "50%", "75%", "100% 就绪", "确认出手", ThreatMotion.PEAK_MS + " ms 峰值"};
         int margin = 212, header = 72, rowHeight = 114;
         var sheet = new BufferedImage(margin + labels.length * WIDTH, header + 4 * rowHeight, BufferedImage.TYPE_INT_RGB);
         var g = sheet.createGraphics();
@@ -151,9 +165,10 @@ class ThreatArcFramesTest {
             for (int col = 0; col < labels.length; col++) {
                 var burst = new Burst(SHOT.volley(), SHOOTER, 5, 20, direction);
                 var plan = col <= 4 ? frame(motion, col, List.of(preparation(direction, basis, col / 4f)))
-                        : frame(motion, col == 5 ? 5 : 37, shot(7, burst, Phase.DIRECT, 20, direction));
-                var tile = render(front ? -Math.PI / 2 : Math.PI / 2, plan, background, 0.23);
+                        : frame(motion, col == 5 ? 5 : 5 + ThreatMotion.PEAK_MS, shot(7, burst, Phase.DIRECT, 20, direction));
+                var tile = render(front ? -Math.PI / 2 : Math.PI / 2, plan, background, ThreatArcs.innerRadius(SIDE));
                 var crop = tile.getSubimage(0, (HEIGHT - rowHeight) * AA / 2, WIDTH * AA, rowHeight * AA);
+                assertUnclipped(crop, background);
                 g.drawImage(crop.getScaledInstance(WIDTH, rowHeight, java.awt.Image.SCALE_AREA_AVERAGING),
                         margin + col * WIDTH, y, null);
             }

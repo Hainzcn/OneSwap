@@ -24,21 +24,29 @@ import static com.oneswap.gui.ThreatArcs.*;
 
 /** 毫秒时钟只驱动出手与消退。推进始终使用本次首碰的剩余刻数。 */
 final class ThreatMotion {
+    static final int PEAK_MS = 48;
+    static final int SETTLE_MS = 144;
+    private static final int TINT_MS = 36;
+
     private record Aim(int id, Vec3d direction) {}
     private record Kick(UUID leader, int tick, long start, Vec3d anchor, double initial) {
+        private double recovery(long now) {
+            return smooth((now - start - PEAK_MS) / (double) (SETTLE_MS - PEAK_MS));
+        }
+
         double opacity(long now, double target) {
-            return 1 - (1 - target) * smooth((now - start - 32) / 72.0);
+            return 1 - (1 - target) * recovery(now);
         }
 
         double angle(ToDoubleFunction<Vec3d> bearing, double target, long now) {
-            if (anchor == null || now - start >= 104) return target;
-            return turn(bearing.applyAsDouble(anchor), target, smooth((now - start - 32) / 72.0));
+            if (anchor == null || now - start >= SETTLE_MS) return target;
+            return turn(bearing.applyAsDouble(anchor), target, recovery(now));
         }
 
         double amount(long now) {
             long age = now - start;
-            if (age < 32) return 1 - (1 - initial) * Math.pow(1 - age / 32.0, 3);
-            return 1 - smooth((age - 32) / 72.0);
+            if (age < PEAK_MS) return 1 - (1 - initial) * Math.pow(1 - age / (double) PEAK_MS, 3);
+            return 1 - recovery(now);
         }
     }
 
@@ -139,14 +147,14 @@ final class ThreatMotion {
             this.kick = kick;
             phase = flight.phase();
             entered = now;
-            change = kick == null ? now - 36 : kick.start + 32;
+            change = kick == null ? now - TINT_MS : kick.start + PEAK_MS;
             from = kick == null ? tint(phase) : RED;
             direction = before = flight.direction();
             tick = flight.sampled();
         }
 
         int current(long now) {
-            return blend(from, tint(phase), smooth((now - change) / 36.0));
+            return blend(from, tint(phase), smooth((now - change) / (double) TINT_MS));
         }
 
         void update(Flight shot, long now) {
@@ -156,7 +164,7 @@ final class ThreatMotion {
                 from = current(now);
                 phase = shot.phase();
                 entered = now;
-                change = kick == null ? now : Math.max(now, kick.start + 32);
+                change = kick == null ? now : Math.max(now, kick.start + PEAK_MS);
             }
             if (tick != shot.sampled() && phase != Phase.RESOLVED && !(phase == Phase.MISS && now - entered < 80)) {
                 before = tick + 1 == shot.sampled() ? direction : shot.direction();
@@ -194,12 +202,12 @@ final class ThreatMotion {
                 settled = direction.rotateY((float) -offset);
             }
             double opacity = phase == Phase.UNKNOWN ? 0.55 : 0.9;
-            if (elapsed < 104) opacity = kick.opacity(now, opacity);
+            if (elapsed < SETTLE_MS) opacity = kick.opacity(now, opacity);
             if (!phase.danger()) opacity *= 1 - smooth((age - 120) / 140.0);
             if (phase == Phase.RESOLVED) opacity = 0;
             if (opacity <= 0 && wave == null) return null;
             Priority rank = !phase.danger() ? Priority.FEEDBACK : p == 0 ? Priority.SOLE_DANGER
-                    : elapsed < 104 ? Priority.RELEASE : Priority.FLIGHT;
+                    : elapsed < SETTLE_MS ? Priority.RELEASE : Priority.FLIGHT;
             return new Arc(shot.uuid(), angle, rank, phase.danger() ? remaining : Double.POSITIVE_INFINITY,
                     phase == Phase.DIRECT, color(current(now), opacity), amount, wave, null, shot.source());
         }
@@ -212,7 +220,7 @@ final class ThreatMotion {
             session = world;
         }
         long now = resume(millis);
-        volleys.values().removeIf(k -> tick - k.tick > 2 && now - k.start >= 104);
+        volleys.values().removeIf(k -> tick - k.tick > 2 && now - k.start >= SETTLE_MS);
         if (sources.isEmpty() && flights.isEmpty() && impacts.isEmpty() && tracks.isEmpty() && aims.isEmpty()) {
             return last = Plan.EMPTY;
         }

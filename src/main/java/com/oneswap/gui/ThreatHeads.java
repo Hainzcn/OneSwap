@@ -61,8 +61,8 @@ final class ThreatHeads {
 
     static Head place(ThreatSource source, double angle, int color, int width, int height) {
         if (source == null || color >>> 24 == 0) return null;
-        // 固定退让距离包含 1.5 倍峰值线宽、正立方形的半对角线和像素取整余量。
-        double radius = ThreatArcs.innerRadius(Math.min(width, height)) - 10;
+        // 头像间距需容纳出手峰值时的半线宽、正立方形的半对角线和像素取整余量。
+        double radius = ThreatArcs.innerRadius(Math.min(width, height)) - 11;
         if (radius < 15) return null;
         int w = SIZE, h = SIZE;
         Identifier sprite = null;
