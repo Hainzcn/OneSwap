@@ -70,7 +70,7 @@ public final class CombatHud {
             boolean continuous = old != null && Objects.equals(scene.assist(), old.assist());
             forecast.path(scene.path(), continuous ? old.path() : List.of(), 0xFFE9B4, t);
         }
-        if (cfg.divePreview && scene.dive() != null) forecast.dive(scene.dive());
+        if (scene.landing() != null) forecast.landing(scene.landing(), t);
         forecast.projectiles(scene, old, t, cfg);
         TARGETS.draw(mc, draw, forecast, scene, old, t, now, cfg);
         if (cfg.arrowGuide && cfg.secondaryCount > 0) forecast.guides(scene, old, t, cfg);

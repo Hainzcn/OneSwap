@@ -1,7 +1,6 @@
 package com.oneswap.core;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.EntityPose;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
@@ -37,9 +36,8 @@ final class MaceReach {
 
     static MaceReach predict(MinecraftClient mc, double threshold) {
         var player = mc.player;
-        double height = player.isGliding() ? player.getEyeHeight(EntityPose.STANDING)
-                : player.getEyeY() - player.getY();
-        return new MaceReach(PlayerPath.of(mc).descent(height, 80), player.getEntityInteractionRange(),
+        double height = player.getEyeY() - player.getY();
+        return new MaceReach(PlayerPath.of(mc).descent(height, PlayerPath.HORIZON), player.getEntityInteractionRange(),
                 Math.max(1.5, threshold) - player.fallDistance);
     }
 

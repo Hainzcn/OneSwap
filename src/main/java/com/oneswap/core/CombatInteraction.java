@@ -40,8 +40,7 @@ final class CombatInteraction {
 
     static void stab(MinecraftClient mc, ClientPlayerEntity player, PiercingWeaponComponent piercing) {
         OneSwapConfig cfg = OneSwapConfig.get();
-        float offset = cfg.directionalLunge() && !player.isGliding() && !player.isTouchingWater()
-                ? LungeDirection.yawOffset(mc) : 0;
+        float offset = LungeDirection.yawOffset(mc, cfg);
         LivingEntityAccessor timer = cfg.resetLungeCharge() ? (LivingEntityAccessor) player : null;
         int ticks = timer == null ? 0 : timer.oneswap$getTicksSinceLastAttack();
         try {

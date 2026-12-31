@@ -20,7 +20,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           List<Mark> marks, Map<Integer, Mark> byId, ProjectilePath.Trace trace,
                           UUID visibleHit, Map<UUID, Guide> guides, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
                           Map<UUID, ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
-                          DiveForecast.Preview dive) {
+                          AirLanding landing) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
     public record Mark(int id, UUID uuid, int rgb, boolean red, boolean player, boolean visible,
@@ -40,7 +40,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                                List<TargetScan.Candidate> candidates, Map<UUID, MaceWindow.Timing> windows,
                                RangedIntent.Result ranged, Set<UUID> locks, AimAssist.Focus assist, boolean lines,
                                List<ProjectileForecast.Prediction> projectiles, Map<UUID, CombatVitals> vitals,
-                               DiveForecast.Preview dive) {
+                               AirLanding landing) {
         var shot = prompt == null ? null : prompt.shot();
         var trace = ranged.trace();
         var leads = ranged.guides();
@@ -76,7 +76,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         for (var projectile : projectiles) paths.put(projectile.uuid(), projectile);
         return new CombatScene(session, mc.player.age, prompt, List.copyOf(list),
                 Map.copyOf(byId), trace, visibleHit, leads, locks, assist, lines,
-                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), vitals, dive);
+                paths.isEmpty() ? Map.of() : Collections.unmodifiableMap(paths), vitals, landing);
     }
 
     public List<Vec3d> path() {

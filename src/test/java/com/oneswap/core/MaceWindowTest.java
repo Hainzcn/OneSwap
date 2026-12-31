@@ -42,28 +42,28 @@ class MaceWindowTest {
         assertEquals(0.1, cue.countdown(0.5f), 1e-6);
         assertEquals(0, cue.countdown(0.7f));
         assertFalse(cue.inRange());
-        assertFalse(cue.signal(0.5f));
-        assertTrue(cue.signal(0.7f));
         var immediate = new MaceWindow.Approach(0, WeaponKind.AXE, false, 0);
         var zero = immediate.timing(new MaceReach.Window(0.2, 1), true, false, null);
-        assertFalse(zero.signal(0.9f));
-        assertTrue(immediate.timing(new MaceReach.Window(0, 1), true, false, zero).signal(0));
+        assertFalse(zero.inRange());
+        assertTrue(immediate.timing(new MaceReach.Window(0, 1), true, false, zero).inRange());
         assertEquals(4.6, new MaceWindow.Approach(0, WeaponKind.MACE, false, 0).timing(next, false, true, null).countdown(0));
         assertEquals(0, new MaceWindow.Approach(4.6, WeaponKind.MACE, false, 0).timing(next, false, false, null).countdown(0));
     }
 
     @Test
-    void shortWindowsDoNotFlashOrRemainGreenAfterLeaving() {
-        var late = new MaceReach.Window(2, 3);
-        var first = standard.timing(late, false, false, null);
-        assertFalse(Double.isFinite(first.countdown(0)));
-        var early = standard.timing(new MaceReach.Window(4, 5), false, false, null);
-        assertEquals(0, early.countdown(0));
-        var active = standard.timing(late, false, false, early);
-        assertEquals(0, active.countdown(0));
-        var now = standard.timing(new MaceReach.Window(0, 0), false, false, null);
-        assertTrue(now.inRange());
-        assertFalse(Double.isFinite(standard.timing(null, false, true, now).countdown(0)));
+    void leadNeverGrantsReadinessAndExpiredWindowsHaveNoResidualSignal() {
+        for (double lead : new double[] {0, 2, 4, 10}) {
+            var approach = new MaceWindow.Approach(lead, WeaponKind.MACE, true, 4);
+            var later = approach.timing(new MaceReach.Window(2, 3), false, true, null);
+            assertEquals(Math.max(0, 2 - lead), later.countdown(0));
+            assertFalse(later.inRange());
+            assertEquals(0, later.urgency(1));
+            var now = approach.timing(new MaceReach.Window(0, 1), false, true, later);
+            assertTrue(now.inRange());
+            assertEquals(0, now.opening(0));
+            assertEquals(1, now.urgency(1));
+            assertFalse(approach.timing(new MaceReach.Window(2, 6), false, true, now).inRange());
+        }
     }
 
     @Test
@@ -92,7 +92,8 @@ class MaceWindowTest {
             assertEquals(gliding, timing.gliding());
             assertEquals(1 - tick / 50.0, timing.opening(0), 1e-8);
             assertEquals(Math.max(0, 1 - (tick + 0.5) / 50), timing.opening(0.5f), 1e-8);
-            assertEquals(tick == 50, timing.signal(0));
+            assertFalse(timing.inRange());
+            assertEquals(tick == 50, timing.countdown(0) == 0);
             previous = timing;
         }
     }
@@ -108,18 +109,17 @@ class MaceWindowTest {
         var slower = detached.timing(new MaceReach.Window(16, 17), false, true, faster);
         assertEquals(faster.opening(1), slower.opening(0), 1e-8);
         assertTrue(slower.opening(1) < faster.opening(1));
-        assertFalse(detached.timing(null, false, true, slower).signal(0));
     }
 
     @Test
-    void closedCornersSurviveDetachment() {
+    void actualFoldDoesNotMakeTheAttackImmediatelyReady() {
         var glide = new MaceWindow.Approach(4, WeaponKind.MACE, true, 30);
-        var cue = glide.timing(new MaceReach.Window(4, 5), false, true, null);
-        assertTrue(cue.signal(0) && cue.gliding());
+        var cue = glide.timing(new MaceReach.Window(0, 5), false, true, null);
+        assertTrue(cue.inRange() && cue.gliding());
         assertEquals(0, cue.opening(0));
         var released = new MaceWindow.Approach(4, WeaponKind.MACE, false, 31)
                 .timing(new MaceReach.Window(3, 3.8), false, true, cue);
-        assertTrue(released.signal(0));
+        assertFalse(released.inRange());
         assertFalse(released.gliding());
         assertEquals(0, released.opening(0));
     }

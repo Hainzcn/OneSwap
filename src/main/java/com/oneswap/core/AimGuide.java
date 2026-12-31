@@ -146,7 +146,8 @@ public final class AimGuide {
         if (prompt == null && !mace.ready()) prompt = landing(mc, cfg);
         var vitals = CombatVitals.sample(mc, cfg, candidates, assist, prompt, shot, ranged.trace(), current);
         previous = current;
-        current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist, budget.lines(), projectiles, vitals, mace.preview());
+        current = CombatScene.publish(mc, session, prompt, candidates, mace.windows(), ranged, locks, assist, budget.lines(), projectiles, vitals,
+                AirLanding.predict(mc, cfg, current));
         budget.record(observationNanos + System.nanoTime() - start);
         return mace.assisted();
     }

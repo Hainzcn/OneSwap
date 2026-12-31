@@ -4,7 +4,6 @@ import com.oneswap.config.OneSwapConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Items;
@@ -47,7 +46,7 @@ public final class MaceWindow {
 
     private static final Timeline timeline = new Timeline();
 
-    public record Timing(double enter, double lead, boolean shield, boolean actual, boolean gliding,
+    public record Timing(double enter, double exit, double lead, boolean shield, boolean actual, boolean gliding,
                          double initialOpening) {
         public boolean inRange() {
             return enter == 0;
@@ -58,18 +57,16 @@ public final class MaceWindow {
         }
 
         public double opening(float progress) {
-            if (!Double.isFinite(enter)) return 1;
             double remaining = countdown(0);
             return remaining > 0 ? initialOpening * countdown(progress) / remaining : 0;
         }
 
-        public boolean signal(float progress) {
-            return inRange() || lead > 0 && countdown(progress) == 0;
+        public float urgency(float progress) {
+            return gliding && inRange() ? (float) Math.clamp(1 - (exit - progress) / 3, 0, 1) : 0;
         }
     }
 
-    record Result(boolean ready, Map<UUID, Timing> windows, DiveForecast.Preview preview,
-                  DiveForecast.Window assisted) {}
+    record Result(boolean ready, Map<UUID, Timing> windows, DiveForecast.Window assisted) {}
 
     private final MinecraftClient mc;
     private final OneSwapConfig cfg;
@@ -78,14 +75,15 @@ public final class MaceWindow {
     private final boolean armed;
     private final boolean assistDive;
     private MaceReach reach;
+    private DiveForecast dive;
 
     MaceWindow(MinecraftClient mc, OneSwapConfig cfg, boolean assistDive) {
         this.mc = mc;
         this.cfg = cfg;
         var player = mc.player;
         this.assistDive = assistDive;
-        boolean needed = cfg.maceGuide || player.isGliding() && (cfg.divePreview || assistDive);
-        tracking = timeline.update(needed && canFall(player) && descending(player));
+        boolean needed = cfg.maceGuide || player.isGliding() && assistDive;
+        tracking = timeline.update(needed && PlayerPath.canFall(player) && descending(player));
         WeaponKind hand = tracking ? WeaponScanner.kindOf(player.getMainHandStack()) : WeaponKind.OTHER;
         armed = tracking && hasWeapon(player, cfg, hand);
         approach = new Approach(cfg.maceLeadMs / 50.0, hand, player.isGliding(), timeline.elapsed());
@@ -93,12 +91,6 @@ public final class MaceWindow {
 
     static boolean descending(PlayerEntity player) {
         return !player.isOnGround() && player.getVelocity().y < 0;
-    }
-
-    static boolean canFall(ClientPlayerEntity player) {
-        return !player.isTouchingWater() && !player.isInLava() && !player.hasVehicle()
-                && !player.getAbilities().flying && !player.isClimbing()
-                && !player.hasStatusEffect(StatusEffects.SLOW_FALLING) && !player.hasStatusEffect(StatusEffects.LEVITATION);
     }
 
     public static void recordAttack() {
@@ -113,73 +105,63 @@ public final class MaceWindow {
         return tracking;
     }
 
-    Vec3d candidateMotion(LivingEntity target) {
-        if (!cfg.maceGuide && !cfg.divePreview || !armed && !target.isBlocking() && !cfg.divePreview) return null;
+    private DiveForecast dive() {
+        if (dive == null) dive = new DiveForecast(mc, cfg.fallThreshold);
+        return dive;
+    }
+
+    boolean candidate(LivingEntity target) {
+        if (!cfg.maceGuide || !target.canHit() || !armed && !target.isBlocking()) return false;
+        var motion = Targeting.movement(target);
+        if (mc.player.isGliding()) return dive().candidate(target.getBoundingBox(), motion);
         if (reach == null) reach = MaceReach.predict(mc, cfg.fallThreshold);
-        Vec3d motion = Targeting.movement(target);
-        return reach.inCylinder(target.getBoundingBox(), motion) ? motion : null;
+        return reach.inCylinder(target.getBoundingBox(), motion);
     }
 
     Result evaluate(List<TargetScan.Candidate> candidates, CombatScene previous, AimAssist.Focus assist) {
         var player = mc.player;
+        if (!tracking || player.isUsingItem() || SwapController.getInstance().holdsInventory()) {
+            return new Result(false, Map.of(), null);
+        }
         boolean ready = false;
         var windows = new HashMap<UUID, Timing>();
-        boolean available = !player.isUsingItem() && !SwapController.getInstance().holdsInventory();
-        var dive = tracking && player.isGliding() && (reach != null || cfg.divePreview || assistDive && assist != null)
-                ? new DiveForecast(mc, cfg.fallThreshold) : null;
-        DiveForecast.Window assisted = null, display = null;
+        DiveForecast.Window assisted = null;
         for (var a : candidates) {
-            boolean selected = assist != null && assist.mode() == AimAssist.Mode.SMASH
-                    && assist.matches(a.entity().getId(), a.id());
-            if (!a.visible() || a.meleeMotion() == null && !(selected && dive != null)) continue;
+            boolean selected = assistDive && assist != null && assist.mode() == AimAssist.Mode.SMASH
+                    && assist.matches(a.entity().getId(), a.id()) && player.isGliding();
+            if (!a.visible() || !a.meleeCandidate() && !selected) continue;
             LivingEntity e = a.entity();
-            MaceReach.Window window = null;
-            if (available && dive != null) {
-                var option = dive.solve(e);
-                if (option != null) {
-                    if (selected && assistDive && dive.reliable(option, e)) assisted = option;
-                    if (display == null || a.actual() || option.detachIn() < display.detachIn()) display = option;
-                    window = new MaceReach.Window(option.detachIn(), option.exit());
-                }
-            } else if (available && reach != null) {
+            MaceReach.Window window;
+            if (player.isGliding()) {
+                var option = dive().solve(e);
+                if (option == null) continue;
+                if (selected && dive.reliable(option, e)) assisted = option;
+                window = new MaceReach.Window(option.firstDetach(), option.lastDetach());
+            } else {
                 var track = TargetTrack.get(mc, e);
                 var box = e.getBoundingBox();
-                window = reach.window(box, t -> track.centerAt(t).subtract(box.getCenter()),
+                window = reach.window(box, t -> t == 0 ? Vec3d.ZERO : track.centerAt(t).subtract(box.getCenter()),
                         (eye, center) -> ProjectilePath.clear(mc, eye, center, e));
             }
-            if (!cfg.maceGuide && !(cfg.divePreview && dive != null)) continue;
+            if (!cfg.maceGuide || window == null) continue;
             var prior = previous != null && previous.tick() == player.age - 1 ? previous.byId().get(e.getId()) : null;
             Timing last = prior != null && prior.uuid().equals(a.id()) ? prior.timing() : null;
             Timing timing = approach.timing(window, e.isBlocking(), a.actual(), last);
             windows.put(a.id(), timing);
-            if (available && armed && a.enemy() && a.actual() && !player.isGliding()) {
+            if (armed && a.enemy() && a.actual() && !player.isGliding() && timing.inRange()) {
                 ready = readyToSmash(player, e, cfg);
             }
         }
-        var preview = cfg.divePreview && dive != null ? dive.preview(assisted != null ? assisted : display) : null;
-        return new Result(ready, Map.copyOf(windows), preview, assisted);
+        return new Result(ready, Map.copyOf(windows), assisted);
     }
 
     record Approach(double lead, WeaponKind hand, boolean gliding, int elapsed) {
         Timing timing(MaceReach.Window window, boolean blocking, boolean actual, Timing last) {
-            boolean shield = blocking && hand != WeaponKind.AXE;
-            if (window == null || !canSignal(window, last)) {
-                return new Timing(Double.POSITIVE_INFINITY, lead, shield, actual, gliding, 1);
-            }
             double remaining = Math.max(0, window.enter() - lead);
-            double opening = 0;
-            if (remaining > 0) {
-                // 续发烟花、转向或收翼改变预计抵达时刻，沿用上一刻末的开度，只重算剩余行程的速度。
-                double prior = last != null && Double.isFinite(last.enter) ? last.opening(1) : 0;
-                opening = prior > 0 ? prior : remaining / (elapsed + remaining);
-            }
-            return new Timing(window.enter(), lead, shield, actual, gliding, opening);
-        }
-
-        private boolean canSignal(MaceReach.Window window, Timing last) {
-            if (window.enter() == 0 || lead <= window.exit()) return true;
-            // 短窗口一旦发出预告，反应时间越过窗口末端时不撤回同一次预告。
-            return last != null && !last.inRange() && last.signal(1) && window.enter() <= lead;
+            double prior = last == null ? 0 : last.opening(1);
+            double opening = remaining == 0 ? 0 : prior > 0 ? prior : remaining / (elapsed + remaining);
+            return new Timing(window.enter(), window.exit(), lead, blocking && hand != WeaponKind.AXE,
+                    actual, gliding, opening);
         }
     }
 

@@ -27,7 +27,7 @@ class AimFocusTest {
 
     private Candidate mob(UUID id, double angle, boolean hover) {
         return new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, id.equals(B),
-                id.equals(A) ? 12 : 40, angle, true, hover, false, null);
+                id.equals(A) ? 12 : 40, angle, true, hover, false, false);
     }
 
     private static Vec3d look(double degrees) {
@@ -52,7 +52,7 @@ class AimFocusTest {
         for (int i = 1; i < 24; i++) {
             var id = new UUID(0, i);
             crowd.add(new Candidate(id, null, TargetScan.Kind.MONSTER, true, false, false,
-                    i == 23 ? 60 : i == 22 ? 30 : 8, 0, true, i == 1, false, null));
+                    i == 23 ? 60 : i == 22 ? 30 : 8, 0, true, i == 1, false, false));
             solutions.put(id, aim(0));
         }
         var pool = focus.shortlist(crowd, Set.of(), memory, 1, Set.of());
@@ -179,7 +179,7 @@ class AimFocusTest {
 
     @Test
     void attackMemoryDecaysIndependentlyAndAllowsRecentPassiveTargets() {
-        var a = new Candidate(A, null, TargetScan.Kind.FRIEND, true, false, false, 12, 4, true, false, false, null);
+        var a = new Candidate(A, null, TargetScan.Kind.FRIEND, true, false, false, 12, 4, true, false, false, false);
         assertTrue(focus.shortlist(List.of(a), Set.of(), memory, 0, Set.of()).isEmpty());
         memory.intent(A, 0);
         assertEquals(List.of(a), focus.shortlist(List.of(a), Set.of(), memory, 1, Set.of()));
@@ -273,7 +273,7 @@ class AimFocusTest {
         assertSame(a, step(0, A, a));
         assertSame(away, step(10, B, away, b));
         locks = Set.of(B);
-        var hidden = new Candidate(B, null, TargetScan.Kind.MONSTER, true, false, true, 15, 0, false, false, false, null);
+        var hidden = new Candidate(B, null, TargetScan.Kind.MONSTER, true, false, true, 15, 0, false, false, false, false);
         assertSame(a, step(0, A, a, hidden));
         assertSame(b, step(0, A, a, b));
         assertEquals(LOCKED, focus.state());

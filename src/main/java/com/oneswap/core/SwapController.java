@@ -7,6 +7,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PiercingWeaponComponent;
+import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -14,6 +15,7 @@ import net.minecraft.item.consume.UseAction;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.concurrent.TimeUnit;
 
@@ -51,13 +53,18 @@ public final class SwapController {
         if (owner != null) {
             return owner == ActionTiming.SPEAR ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
         }
-        if (mc.crosshairTarget instanceof EntityHitResult hit) {
-            MeleePlan melee = MeleePlan.choose(player, hit.getEntity(), cfg);
-            if (melee != null) {
-                return melee;
-            }
-        }
-        return tryLunge(mc, player) ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
+        var melee = meleePlan(mc, cfg);
+        if (melee != null) return melee;
+        if (spearPrep != null && player.getInventory().getSelectedSlot() != spearPrep.heldSlot()
+                && !disarm(mc, player)) return MeleePlan.VANILLA;
+        var plan = lungePlan(mc, cfg);
+        if (plan == null) return MeleePlan.VANILLA;
+        boolean handled = !plan.ready() || fireLunge(mc, player, player.getInventory().getSelectedSlot(), plan.slot());
+        return handled ? MeleePlan.CONSUMED : MeleePlan.VANILLA;
+    }
+
+    private static MeleePlan meleePlan(MinecraftClient mc, OneSwapConfig cfg) {
+        return mc.crosshairTarget instanceof EntityHitResult hit ? MeleePlan.choose(mc.player, hit.getEntity(), cfg) : null;
     }
 
     /** 返回 true 表示本模组已接管这一下右键，调用方应取消原版 {@code doItemUse}。 */
@@ -92,34 +99,38 @@ public final class SwapController {
                 && pendingInventoryReturn == null && !slam.pending();
     }
 
-    private boolean tryLunge(MinecraftClient mc, ClientPlayerEntity player) {
-        OneSwapConfig cfg = OneSwapConfig.get();
-        if (!canUseSpear(mc, player, cfg) || mc.interactionManager.isBreakingBlock()) {
-            return false;
+    private record Lunge(int slot, boolean ready) {}
+
+    private Lunge lungePlan(MinecraftClient mc, OneSwapConfig cfg) {
+        var player = mc.player;
+        if (!canUseSpear(mc, player, cfg) || mc.interactionManager.isBreakingBlock()
+                || mc.crosshairTarget.getType() == HitResult.Type.BLOCK) return null;
+        ItemStack held = player.getMainHandStack();
+        if (WeaponScanner.kindOf(held) == WeaponKind.SPEAR || spearPrep == null && !TriggerFilter.allows(held)) {
+            return null;
         }
         PlayerInventory inventory = player.getInventory();
-        int current = inventory.getSelectedSlot();
-        if (spearPrep != null && current != spearPrep.heldSlot() && !disarm(mc, player)) {
-            return false;
+        int slot = WeaponScanner.findSpear(inventory, cfg.inventorySpearSwap);
+        if (slot < 0) return null;
+        var stack = inventory.getStack(slot);
+        if (!stack.isItemEnabled(mc.world.getEnabledFeatures()) || !stack.contains(DataComponentTypes.PIERCING_WEAPON)) {
+            return null;
         }
-        HitResult crosshair = mc.crosshairTarget;
-        ItemStack held = player.getMainHandStack();
-        if (crosshair.getType() == HitResult.Type.BLOCK || WeaponScanner.kindOf(held) == WeaponKind.SPEAR) {
-            return false;
-        }
-        if (spearPrep == null && !TriggerFilter.allows(held)) {
-            return false;
-        }
+        boolean ready = cfg.resetLungeCharge() ? lungeReady(cfg) : !player.isBelowMinimumAttackCharge(stack, 0);
+        return new Lunge(slot, ready);
+    }
 
-        int spear = WeaponScanner.findSpear(inventory, cfg.inventorySpearSwap);
-        if (spear < 0 || !inventory.getStack(spear).isItemEnabled(mc.world.getEnabledFeatures())) {
-            return false;
-        }
-        boolean reset = cfg.resetLungeCharge();
-        if (reset ? !lungeReady(cfg) : player.isBelowMinimumAttackCharge(inventory.getStack(spear), 0)) {
-            return true;
-        }
-        return fireLunge(mc, player, current, spear);
+    /** 仅读取当前攻击条件。预览不得提前结束借位、回切或右键预备。 */
+    Vec3d lungeImpulse(MinecraftClient mc, OneSwapConfig cfg) {
+        var player = mc.player;
+        if (mc.attackCooldown > 0 || ReturnScheduler.pending() || !mc.isWindowFocused()
+                || spearPrep != null && player.getInventory().getSelectedSlot() != spearPrep.heldSlot()) return null;
+        var plan = lungePlan(mc, cfg);
+        if (plan == null || !plan.ready() || meleePlan(mc, cfg) != null) return null;
+        if (!PlayerInventory.isValidHotbarIndex(plan.slot()) && (player.currentScreenHandler != player.playerScreenHandler
+                || !player.playerScreenHandler.getCursorStack().isEmpty())) return null;
+        int level = WeaponScanner.level(player.getInventory().getStack(plan.slot()), Enchantments.LUNGE);
+        return LungeDirection.impulse(player.getPitch(), player.getYaw() + LungeDirection.yawOffset(mc, cfg), level);
     }
 
     private boolean lungeReady(OneSwapConfig cfg) {

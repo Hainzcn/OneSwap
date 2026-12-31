@@ -56,7 +56,7 @@ class LandingTest {
         var motion = new Vec3d(0, -1.5, 0);
         var start = new PlayerPath.Frame(body, new Vec3d(0, 4.62, 0), motion, motion, false, true);
         int[] checked = {0};
-        var path = new PlayerPath(start, PlayerPath.falling(0.08), (box, move) -> {
+        var path = new PlayerPath(start, PlayerPath.falling(0.08, Vec3d.ZERO), (box, move) -> {
             checked[0]++;
             return new Vec3d(0, Math.max(-box.minY, move.y), 0);
         });

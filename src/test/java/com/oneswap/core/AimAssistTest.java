@@ -19,7 +19,7 @@ class AimAssistTest {
 
     private TargetScan.Candidate candidate(UUID id, boolean enemy, boolean red, boolean visible, double angle) {
         return new TargetScan.Candidate(id, null, TargetScan.Kind.MONSTER, enemy, false, red,
-                12, angle, visible, false, false, null);
+                12, angle, visible, false, false, false);
     }
 
     private TargetScan.Candidate aim(List<TargetScan.Candidate> pool, UUID lock, UUID prior, int degrees) {
@@ -127,7 +127,7 @@ class AimAssistTest {
     }
 
     private static final AimAssist.Focus SMASH = new AimAssist.Focus(AimAssist.Mode.SMASH, A, 1);
-    private static final DiveForecast.Window WINDOW = new DiveForecast.Window(A, 1, 0, 2, 6);
+    private static final DiveForecast.Window WINDOW = new DiveForecast.Window(A, 1, 0, 0, 2, 6);
 
     @Test
     void exactlyOneStrikePerDescentAndNeverDuringGlideOrOutsideReach() {
@@ -149,7 +149,7 @@ class AimAssistTest {
     @Test
     void automaticDetachRequiresPermissionWeaponAndAnImmediateWindowForTheSameSmashFocus() {
         var descent = new AimAssist.Descent();
-        var later = new DiveForecast.Window(A, 1, 1, 2, 8);
+        var later = new DiveForecast.Window(A, 1, 0, 1, 2, 8);
         var other = new AimAssist.Focus(AimAssist.Mode.SMASH, A, 2);
         var bow = new AimAssist.Focus(AimAssist.Mode.BOW, A, 1);
         assertEquals(NONE, descent.decide(1, null, WINDOW, false, true, true, true, true, true));

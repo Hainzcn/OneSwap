@@ -6,7 +6,7 @@ import com.oneswap.core.AimGuide;
 import com.oneswap.core.ArrowAim;
 import com.oneswap.core.CombatScene;
 import com.oneswap.core.HudView;
-import com.oneswap.core.DiveForecast;
+import com.oneswap.core.AirLanding;
 import com.oneswap.core.ProjectileForecast;
 import com.oneswap.gui.AimProjection.Pixel;
 import net.minecraft.client.MinecraftClient;
@@ -130,15 +130,8 @@ final class ForecastHud {
         matrix.popMatrix();
     }
 
-    void dive(DiveForecast.Preview preview) {
-        if (preview.gliding() != null) landingCross(preview.gliding(), 0xD95DE4C7);
-        if (preview.folded() != null) landingCross(preview.folded(), 0xEA85D5FF);
-        for (var edge : preview.coverage()) segment(world(edge.from()), world(edge.to()), 0xDA85D5FF, false);
-    }
-
-    private void landingCross(Vec3d point, int tint) {
-        segment(world(point.add(-0.28, 0, 0)), world(point.add(0.28, 0, 0)), tint, false);
-        segment(world(point.add(0, 0, -0.28)), world(point.add(0, 0, 0.28)), tint, false);
+    void landing(AirLanding landing, float progress) {
+        new WorldMarkers(draw, this::world).landing(landing, progress);
     }
 
     void projectiles(CombatScene scene, CombatScene old, float progress, OneSwapConfig cfg) {

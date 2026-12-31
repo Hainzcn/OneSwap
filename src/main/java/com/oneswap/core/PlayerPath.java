@@ -4,7 +4,11 @@ import com.oneswap.mixin.FireworkRocketAccessor;
 import com.oneswap.mixin.LivingEntityAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireworkRocketEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -16,6 +20,7 @@ import java.util.function.UnaryOperator;
 
 /** 刻末为零点。眼位与继承位移取同一帧，运动模型的速度只用于推进下一帧。 */
 final class PlayerPath {
+    static final int HORIZON = 80;
     record Frame(Box body, Vec3d eye, Vec3d carry, Vec3d velocity, boolean grounded, boolean reliable) {
         Vec3d feet() {
             return body.getCenter().add(0, -body.getLengthY() * 0.5, 0);
@@ -47,6 +52,7 @@ final class PlayerPath {
     private final List<Frame> frames = new ArrayList<>();
     private final Motion motion;
     private final Terrain terrain;
+    private PlayerPath immediateFold;
 
     PlayerPath(Frame initial, Motion motion, Terrain terrain) {
         frames.add(initial);
@@ -67,7 +73,7 @@ final class PlayerPath {
             } else if (player.getAbilities().flying || player.isTouchingWater() || player.isOnGround()) {
                 motion = (v, t) -> v;
             } else {
-                motion = falling(player.getFinalGravity());
+                motion = falling(player.getFinalGravity(), airControl(player));
             }
             Vec3d velocity = player.isOnGround() || player.getAbilities().flying ? carry : player.getVelocity();
             var first = new Frame(player.getBoundingBox(), player.getEyePos(), carry, velocity,
@@ -75,6 +81,12 @@ final class PlayerPath {
             cached = new PlayerPath(first, motion, terrain(mc));
         }
         return cached;
+    }
+
+    static boolean canFall(ClientPlayerEntity player) {
+        return !player.hasNoGravity() && !player.isTouchingWater() && !player.isInLava() && !player.hasVehicle()
+                && !player.getAbilities().flying && !player.isClimbing()
+                && !player.hasStatusEffect(StatusEffects.SLOW_FALLING) && !player.hasStatusEffect(StatusEffects.LEVITATION);
     }
 
     static void clear() {
@@ -109,8 +121,48 @@ final class PlayerPath {
         return boost;
     }
 
-    static Motion falling(double gravity) {
-        return (v, tick) -> tick == 1 ? v : LandingPhysics.nextVelocity(v, gravity);
+    static Vec3d airControl(PlayerEntity player) {
+        return airControl(player.sidewaysSpeed, player.forwardSpeed, player.getYaw(), player.isSprinting());
+    }
+
+    // 1.21.11 刻末的移动输入已乘 0.98。下次移动前按原版空中加速度沿视角水平轴施加。
+    static Vec3d airControl(float sideways, float forward, float yaw, boolean sprinting) {
+        Vec3d input = new Vec3d(sideways, 0, forward);
+        if (input.lengthSquared() < 1e-7) return Vec3d.ZERO;
+        if (input.lengthSquared() > 1) input = input.normalize();
+        return input.multiply(sprinting ? 0.026F : 0.02F).rotateY((float) Math.toRadians(-yaw));
+    }
+
+    static Motion falling(double gravity, Vec3d control) {
+        return new Motion() {
+            public Vec3d step(Vec3d velocity, int tick) {
+                return velocity.add(control);
+            }
+
+            public Vec3d afterMove(Vec3d velocity, int tick) {
+                return LandingPhysics.nextVelocity(velocity, gravity);
+            }
+        };
+    }
+
+    PlayerPath folded(MinecraftClient mc, int tick) {
+        if (tick == 0 && immediateFold != null) return immediateFold;
+        var player = mc.player;
+        var source = at(tick);
+        var feet = source.feet();
+        var body = player.getDimensions(EntityPose.STANDING).getBoxAt(feet);
+        if (!source.reliable || !mc.world.isSpaceEmpty(player, body)) return null;
+        var first = new Frame(body, feet.add(0, player.getEyeHeight(EntityPose.STANDING), 0),
+                source.carry, source.velocity, false, true);
+        var path = new PlayerPath(first, falling(player.getFinalGravity(), airControl(player)), terrain);
+        if (tick == 0) immediateFold = path;
+        return path;
+    }
+
+    PlayerPath impulse(Vec3d boost) {
+        var start = at(0);
+        return new PlayerPath(new Frame(start.body, start.eye, start.carry, start.velocity.add(boost),
+                start.grounded, start.reliable), motion, terrain);
     }
 
     static Motion glide(UnaryOperator<Vec3d> physics, Vec3d look, int boostTicks) {

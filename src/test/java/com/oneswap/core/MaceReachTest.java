@@ -67,7 +67,7 @@ class MaceReachTest {
         assertTrue(descent(4, 0).window(BODY, t -> Vec3d.ZERO, (a, b) -> true).enter() > 0);
         assertEquals(0, descent(4, -0.01).window(BODY, t -> Vec3d.ZERO, (a, b) -> true).enter());
         assertEquals(1.5, descent(4, 1.5).window(BODY, t -> Vec3d.ZERO, (a, b) -> true).enter(), 0.001);
-        var eyes = fall(new Vec3d(0, 7, 0), new Vec3d(0, -1, 0), PlayerPath.falling(0.08), 14,
+        var eyes = fall(new Vec3d(0, 7, 0), new Vec3d(0, -1, 0), PlayerPath.falling(0.08, Vec3d.ZERO), 14,
                 (v, offset) -> offset.y < 0 ? Vec3d.ZERO : v);
         assertEquals(2, eyes.size());
         assertNull(new MaceReach(eyes, 3, -1).window(BODY, t -> Vec3d.ZERO, (a, b) -> true));
@@ -107,7 +107,7 @@ class MaceReachTest {
         var path = fall(start, new Vec3d(0, -1.7, 0), motion, 80, (v, off) -> v);
         var window = new MaceReach(path, 3, 1.5).window(BODY, t -> Vec3d.ZERO, (a, b) -> true);
         assertEquals(50, window.enter(), 0.001);
-        var drop = fall(start, Vec3d.ZERO.add(0, -0.08, 0), PlayerPath.falling(0.08),
+        var drop = fall(start, Vec3d.ZERO.add(0, -0.08, 0), PlayerPath.falling(0.08, Vec3d.ZERO),
                 80, (v, off) -> v);
         var free = new MaceReach(drop, 3, 1.5).window(BODY, t -> Vec3d.ZERO, (a, b) -> true);
         assertTrue(free.enter() > 14);

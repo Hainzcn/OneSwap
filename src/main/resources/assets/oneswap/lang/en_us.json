@@ -177,9 +177,9 @@
   "oneswap.gui.markerView": "Marker view area",
   "oneswap.gui.markerView.tip": "Percentage of screen width and height used for ordinary markers. Locked, primary, smash and hovered markers may reach the edges. Simulation and entity render distances apply to all markers.",
   "oneswap.gui.maceGuide": "Mace timing",
-  "oneswap.gui.maceGuide.tip": "The frame closes from the apex of a fall or elytra dive. Blue means detach first. Green signals a smash. Yellow warns of a raised shield unless holding an axe.",
+  "oneswap.gui.maceGuide.tip": "Corners appear for a feasible window. Blue means folding now allows a smash, fading to orange as the window closes. Green means in reach. Yellow warns of a shield unless holding an axe.",
   "oneswap.gui.maceLeadMs": "Smash cue lead time",
-  "oneswap.gui.maceLeadMs.tip": "Moves the visual cue earlier to allow for reaction time. Set to 0 for the predicted detach or smash window. Automatic detachment always uses the physical window.",
+  "oneswap.gui.maceLeadMs.tip": "Tightens the corners and turns them white before the window opens. Only a feasible fold or smash closes the frame. Set to 0 for no advance cue. Automatic folding uses the actual window.",
   "oneswap.gui.pearlGuide": "Pearl catch guide",
   "oneswap.gui.pearlGuide.tip": "In normal mode, press V for a purple pearl guide. After throwing, a yellow diamond means wait and blue means throw the wind charge.",
   "oneswap.gui.arrowGuide": "Ranged prediction",
@@ -248,8 +248,8 @@
   "oneswap.gui.dangerWarning.tip": "Red signals a direct hit, amber a nearby wind blast. Edge bars indicate off-screen danger.",
   "oneswap.gui.targetHealth": "Health and estimated damage",
   "oneswap.gui.targetHealth.tip": "Show health for the main, assisted or recently hurt targets. Gold marks absorption and pale shading estimates damage.",
-  "oneswap.gui.divePreview": "Dive landing and reach",
-  "oneswap.gui.divePreview.tip": "Cyan marks the glide landing. Blue shows the folded landing and reachable ground. Preview alone never folds wings.",
+  "oneswap.gui.airLanding": "Airborne landing",
+  "oneswap.gui.airLanding.tip": "Cyan marks the landing along the current path. While gliding, orange shows where folding now would land. Overlapping squares share both colors.",
   "oneswap.gui.smartOffhand": "Smart offhand",
   "oneswap.gui.smartOffhand.tip": "Requires cheats. Temporarily swaps offhand items based on danger. Manual swaps cancel restoration. Works without the HUD.",
   "oneswap.gui.smartTotem": "Emergency totem",
@@ -263,5 +263,7 @@
   "oneswap.gui.smartFirework": "Borrow escort rockets",
   "oneswap.gui.smartFirework.tip": "Let existing takeoff, use-key and sprint escorts borrow rockets while smart offhand is active. Emergency totems take priority.",
   "oneswap.gui.assistDetach": "Fold wings for smash assist",
-  "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra."
+  "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra.",
+  "oneswap.gui.lungePreview": "Lunge landing",
+  "oneswap.gui.lungePreview.tip": "While airborne, an orange square marks the predicted landing after one eligible spear swap and lunge with the current view, movement keys and enchantment level."
 }

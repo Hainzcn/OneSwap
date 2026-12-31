@@ -167,7 +167,7 @@ public final class OffhandCoordinator {
 
     private static boolean fallRisk(MinecraftClient mc, OneSwapConfig cfg, double health) {
         var p = mc.player;
-        if (p.isGliding() || !MaceWindow.descending(p) || !MaceWindow.canFall(p) || p.isInCreativeMode()) return false;
+        if (p.isGliding() || !MaceWindow.descending(p) || !PlayerPath.canFall(p) || p.isInCreativeMode()) return false;
         var landing = PlayerPath.of(mc).landing(10);
         if (landing == null) return false;
         var ground = mc.world.getBlockState(BlockPos.ofFloored(landing.feet().add(0, -0.01, 0)));

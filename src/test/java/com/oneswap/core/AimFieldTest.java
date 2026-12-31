@@ -299,9 +299,9 @@ class AimFieldTest {
         assertEquals(aim.direction(), withHeat.marker().direction());
         var focus = new AimFocus();
         var held = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
-                30, 32, true, false, false, null);
+                30, 32, true, false, false, false);
         var direct = new TargetScan.Candidate(last.target(), null, TargetScan.Kind.FRIEND, true, false, false,
-                30, 0, true, true, false, null);
+                30, 0, true, true, false, false);
         var memory = new AttackMemory();
         var input = new AimFocus.Observation(Vec3d.ZERO, aim.direction(), 1, java.util.Map.of(),
                 ProjectilePath.Trace.EMPTY, last);

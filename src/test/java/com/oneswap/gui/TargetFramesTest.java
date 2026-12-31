@@ -79,12 +79,12 @@ class TargetFramesTest {
     @Test
     void meleeStaysOnTheBodyEvenWhenARangedPredictionExists() {
         var target = new CombatScene.Mark(17, new UUID(0, 1), 0xffffff, false, false, true, false,
-                false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 4, false, false, false, 0));
+                false, false, false, new Vec3d(5, 0, 3), new MaceWindow.Timing(4, 6, 4, false, false, false, 0));
         assertNull(TargetFrames.prediction(target, mark(1, 4), 0.5f));
     }
 
     @Test
-    void cornersConvergeUntilTheSignalAndCloseFlushOnThatFrame() {
+    void leadBringsCornersToTheFrameWithoutGivingAReadySignal() {
         assertEquals(32, TargetFrames.outerSize(1));
         assertEquals(21.5, TargetFrames.outerSize(0.5));
         float inner = TargetFrames.innerSize(5, false, true, 0);
@@ -96,10 +96,10 @@ class TargetFramesTest {
             size = next;
         }
         for (boolean shield : new boolean[] {false, true}) {
-            var timing = new MaceWindow.Timing(4.5, 4, shield, false, false, 0.05);
-            assertFalse(timing.signal(0.25f));
+            var timing = new MaceWindow.Timing(4.5, 6, 4, shield, false, false, 0.05);
+            assertTrue(timing.countdown(0.25f) > 0);
             assertTrue(TargetFrames.outerSize(timing.opening(0.25f)) > inner + 2);
-            assertTrue(timing.signal(0.5f));
+            assertEquals(0, timing.countdown(0.5f));
             assertFalse(timing.inRange());
             assertEquals(inner + 2, TargetFrames.outerSize(timing.opening(0.5f)));
         }
@@ -108,10 +108,13 @@ class TargetFramesTest {
     @Test
     void glideRequiresDetachingBeforeEitherSmashColorAppears() {
         for (boolean shield : new boolean[] {false, true}) {
-            var diving = new MaceWindow.Timing(4, 4, shield, false, true, 0);
-            var released = new MaceWindow.Timing(3, 4, shield, false, false, 0);
-            assertEquals(0xFF85D5FF, TargetFrames.signalColor(diving));
-            assertEquals(shield ? 0xFFFFD65A : 0xFF60FF87, TargetFrames.signalColor(released));
+            var diving = new MaceWindow.Timing(0, 3, 4, shield, false, true, 0);
+            var released = new MaceWindow.Timing(0, 3, 4, shield, false, false, 0);
+            assertEquals(0xFF65B6FF, TargetFrames.signalColor(diving, 0));
+            var closing = new MaceWindow.Timing(0, 1, 4, shield, false, true, 0);
+            assertNotEquals(TargetFrames.signalColor(closing, 0), TargetFrames.signalColor(closing, 0.5f));
+            assertEquals(0xFFFF9B42, TargetFrames.signalColor(closing, 1));
+            assertEquals(shield ? 0xFFFFD65A : 0xFF60FF87, TargetFrames.signalColor(released, 0));
         }
     }
 
@@ -165,7 +168,7 @@ class TargetFramesTest {
 
     @Test
     void cornersDoNotOccupyTheWholeMeleeAreaAndHiddenMarksLeaveNoClaim() {
-        var waiting = new MaceWindow.Timing(Double.POSITIVE_INFINITY, 4, false, false, true, 1);
+        var waiting = new MaceWindow.Timing(10, 16, 4, false, false, true, 1);
         var bounds = TargetFrames.bounds(new AimProjection.Pixel(50, 50), 9, true, true, waiting, 0);
         assertTrue(bounds.stream().noneMatch(s -> s.intersects(HudLayout.Shape.square(60, 50, 5))));
         assertTrue(bounds.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(65, 65, 4))));
@@ -182,23 +185,20 @@ class TargetFramesTest {
     }
 
     @Test
-    void lethalCornersOccupyOnlyTheirLinesAndUnreachableWindowsHaveGaps() {
+    void lethalCornersOccupyOnlyTheirLinesAndUnreachableTargetsKeepOnlyInnerMark() {
         var corners = new java.util.ArrayList<HudLayout.Shape>();
         var center = new AimProjection.Pixel(50, 50);
-        TargetFrames.cornerBounds(corners, center, 13, false, false);
+        TargetFrames.cornerBounds(corners, center, 13, false);
         assertTrue(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(44, 44, 1))));
         assertFalse(corners.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(50, 44, 1))));
-        var absent = new MaceWindow.Timing(Double.POSITIVE_INFINITY, 2, false, false, true, 1);
-        var dashed = TargetFrames.bounds(center, 9, false, true, absent, 0);
-        assertTrue(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(35, 34.5f, 0.5f))));
-        assertFalse(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(36.5f, 34.5f, 0.5f))));
-        assertTrue(dashed.stream().anyMatch(s -> s.intersects(HudLayout.Shape.square(38, 34.5f, 0.5f))));
+        var absent = TargetFrames.bounds(center, 5, false, false, null, 0);
+        assertEquals(List.of(HudLayout.Shape.square(50, 50, 5)), absent);
     }
 
     @Test
     void actualAndImminentWindowsPrecedeLocksAndOrdinaryEnemyMarks() {
         var imminent = new CombatScene.Mark(1, new UUID(2, 1), 1, false, false, true, false, false, false,
-                false, null, new MaceWindow.Timing(4, 4, false, false, true, 0));
+                false, null, new MaceWindow.Timing(4, 6, 4, false, false, true, 0));
         assertEquals(HudLayout.Layer.IMMINENT, TargetFrames.priority(imminent, false, false));
         assertEquals(HudLayout.Layer.ASSIST, TargetFrames.priority(imminent, true, true));
         assertTrue(HudLayout.Layer.IMMINENT.compareTo(HudLayout.Layer.LOCK) < 0);

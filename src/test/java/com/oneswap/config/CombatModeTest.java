@@ -11,6 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CombatModeTest {
     @Test
+    void existingGlidePreviewFollowsAirLandingAndNewSettingsHavePrecedence() {
+        var old = OneSwapConfig.decode(JsonParser.parseString("{\"divePreview\":true,\"maceLeadMs\":100}"));
+        assertTrue(old.migrated());
+        assertTrue(old.config().airLanding);
+        assertFalse(old.config().lungePreview);
+        assertEquals(100, old.config().maceLeadMs);
+        var next = OneSwapConfig.decode(JsonParser.parseString("{\"airLanding\":false,\"divePreview\":true}"));
+        assertFalse(next.config().airLanding);
+    }
+
+
+    @Test
     void missingSwitchCannotOptAnExistingProfileIntoCheats() {
         OneSwapConfig cfg = OneSwapConfig.decode(JsonParser.parseString("""
                 {"spearDirectionalLunge":true,"pearlCatch":true,"spearResetLungeCooldown":true}
@@ -100,7 +112,7 @@ class CombatModeTest {
                 """)).config();
         assertFalse(profile.assistDetach || profile.smartOffhand || profile.markerOnly || profile.ignorePets
                 || profile.hideTeammates || profile.ignorePassive || profile.targetHealth
-                || profile.pearlLanding || profile.incomingPaths || profile.dangerWarning || profile.divePreview);
+                || profile.pearlLanding || profile.incomingPaths || profile.dangerWarning || profile.airLanding || profile.lungePreview);
         assertEquals(39, profile.smartLowHealth);
         assertEquals(40, profile.smartRecoverHealth);
         assertEquals(List.of(), profile.markerWhitelist);
@@ -113,7 +125,7 @@ class CombatModeTest {
             profile.elytraSwap = (mask & 16) != 0;
             profile.assistDetach = (mask & 32) != 0;
             profile.smartOffhand = (mask & 64) != 0;
-            profile.maceGuide = profile.divePreview = false;
+            profile.maceGuide = profile.airLanding = false;
             profile.assistKeyRequired = true;
             assertEquals((mask & 67) == 67, profile.smartActive());
             assertEquals((mask & 63) == 63, profile.canAssistDetach(true));

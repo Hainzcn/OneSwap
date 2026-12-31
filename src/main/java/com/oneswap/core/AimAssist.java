@@ -85,7 +85,7 @@ public final class AimAssist {
             }
             if (target == null || target.mode != Mode.SMASH) return Action.NONE;
             if (!gliding) return reachable ? Action.STRIKE : Action.NONE;
-            if (!automatic || !equipped || !prepared || window == null || window.detachIn() != 0
+            if (!automatic || !equipped || !prepared || window == null || window.lastDetach() != 0
                     || !target.matches(window.entityId(), window.target())
                     || window.enter() < DiveForecast.EQUIP_TICKS || window.exit() < window.enter()) return Action.NONE;
             waiting = target;
@@ -118,7 +118,7 @@ public final class AimAssist {
         if (!active(mc, cfg)) return null;
         var player = mc.player;
         if (player.isUsingItem()) return player.getActiveItem().isOf(Items.BOW) ? Mode.BOW : null;
-        if (descent.finished || !MaceWindow.descending(player) || !MaceWindow.canFall(player)) return null;
+        if (descent.finished || !MaceWindow.descending(player) || !PlayerPath.canFall(player)) return null;
         var held = player.getMainHandStack();
         var hand = WeaponScanner.kindOf(held);
         boolean rocket = player.isGliding() && held.isOf(Items.FIREWORK_ROCKET);
@@ -224,7 +224,7 @@ public final class AimAssist {
         var target = resolve(mc, Mode.SMASH);
         var focus = target == null ? null : AimGuide.current().assist();
         boolean automatic = cfg.canAssistDetach(OneSwapClient.assistKeyDown());
-        boolean ready = automatic && target != null && (descent.waiting != null || window != null && window.detachIn() == 0)
+        boolean ready = automatic && target != null && (descent.waiting != null || window != null && window.lastDetach() == 0)
                 && prepared(mc, cfg, target);
         boolean inReach = target != null && !player.isGliding() && reachable(mc, target)
                 && (descent.waiting == null || player.getPose() == EntityPose.STANDING && MaceEvaluator.canSmash(player, cfg));

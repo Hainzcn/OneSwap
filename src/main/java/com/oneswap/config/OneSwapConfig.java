@@ -53,7 +53,8 @@ public final class OneSwapConfig {
     public boolean targetTrail = false;
     public boolean projectileTrail = false;
     public boolean targetHealth = false;
-    public boolean divePreview = false;
+    public boolean airLanding = false;
+    public boolean lungePreview = false;
     public boolean pearlLanding = false;
     public boolean incomingPaths = false;
     public boolean dangerWarning = false;
@@ -678,6 +679,10 @@ public final class OneSwapConfig {
         }
         JsonObject object = root.getAsJsonObject();
         OneSwapConfig loaded = GSON.fromJson(object, OneSwapConfig.class);
+        JsonElement oldLanding = object.get("divePreview");
+        boolean landing = oldLanding != null && oldLanding.isJsonPrimitive()
+                && oldLanding.getAsJsonPrimitive().isBoolean() && !object.has("airLanding");
+        if (landing) loaded.airLanding = oldLanding.getAsBoolean();
         JsonElement oldLunge = object.get("spearBackLunge");
         boolean renamed = oldLunge != null && oldLunge.isJsonPrimitive() && oldLunge.getAsJsonPrimitive().isBoolean()
                 && !object.has("spearDirectionalLunge");
@@ -688,7 +693,7 @@ public final class OneSwapConfig {
         boolean timing = loaded.migrateTicksToMillis();
         boolean filter = loaded.migrateFilterDefaults(version(object, "filterDefaultsVersion"));
         boolean elytra = loaded.migrateElytraDefaults(version(object, "elytraDefaultsVersion"));
-        return new Loaded(loaded, timing || filter || elytra || renamed);
+        return new Loaded(loaded, timing || filter || elytra || renamed || landing);
     }
 
     private static int version(JsonObject object, String key) {
