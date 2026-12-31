@@ -4,6 +4,8 @@ import net.minecraft.util.math.Vec3d;
 
 /** 预测窗口以原版移动结算为单位，风弹从眼睛出发并继承上一刻的位移。 */
 final class LandingPhysics {
+    static final double AIR_DRAG = 0.91;
+
     record Wind(Vec3d direction, double time) {
     }
 
@@ -16,7 +18,7 @@ final class LandingPhysics {
     }
 
     static Vec3d nextVelocity(Vec3d velocity, double gravity) {
-        return new Vec3d(velocity.x * 0.91, (velocity.y - gravity) * 0.98, velocity.z * 0.91);
+        return new Vec3d(velocity.x * AIR_DRAG, (velocity.y - gravity) * 0.98, velocity.z * AIR_DRAG);
     }
 
     static Wind wind(Vec3d delta, Vec3d carry) {

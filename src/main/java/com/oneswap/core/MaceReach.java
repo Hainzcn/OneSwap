@@ -66,19 +66,20 @@ final class MaceReach {
             if (inside && clear.test(eye, box.getCenter().add(motion.apply(i)))) {
                 if (first < 0) first = i;
             } else if (first >= 0) {
-                double exit = inside ? i - 1 : boundary(i - 1, i, box, motion);
-                return new Window(entry(first, box, motion), exit);
+                double exit = inside ? i - 1 : boundary(i - 1, i, box, motion, clear);
+                return new Window(entry(first, box, motion, clear), exit);
             }
         }
-        return first < 0 ? null : new Window(entry(first, box, motion), eyes.size() - 1);
+        return first < 0 ? null : new Window(entry(first, box, motion, clear), eyes.size() - 1);
     }
 
-    private double entry(int first, Box box, DoubleFunction<Vec3d> motion) {
+    private double entry(int first, Box box, DoubleFunction<Vec3d> motion, BiPredicate<Vec3d, Vec3d> clear) {
         if (first == 0 || reachable(eyes.get(first - 1), first - 1, box, motion)) return first;
-        return boundary(first, first - 1, box, motion);
+        return boundary(first, first - 1, box, motion, clear);
     }
 
-    private double boundary(int inside, int outside, Box box, DoubleFunction<Vec3d> motion) {
+    private double boundary(int inside, int outside, Box box, DoubleFunction<Vec3d> motion,
+                            BiPredicate<Vec3d, Vec3d> clear) {
         double a = inside, b = outside;
         int start = Math.min(inside, outside);
         for (int i = 0; i < 10; i++) {
@@ -87,10 +88,11 @@ final class MaceReach {
             if (reachable(eye, t, box, motion)) a = t;
             else b = t;
         }
-        return a;
+        var eye = eyes.get(start).lerp(eyes.get(start + 1), a - start);
+        return clear.test(eye, box.getCenter().add(motion.apply(a))) ? a : inside;
     }
 
     private boolean reachable(Vec3d eye, double t, Box box, DoubleFunction<Vec3d> motion) {
-        return eye.y < thresholdY && box.squaredMagnitude(eye.subtract(motion.apply(t))) <= radiusSquared;
+        return eye.y < thresholdY && box.squaredMagnitude(eye.subtract(motion.apply(t))) < radiusSquared;
     }
 }

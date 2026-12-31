@@ -76,13 +76,22 @@ class MaceReachTest {
     }
 
     @Test
+    void justTouchingTheVanillaInteractionRadiusCannotAuthorizeAnAttack() {
+        var onBoundary = new MaceReach(List.of(new Vec3d(3.5, 1, 0)), 3, -1);
+        assertNull(onBoundary.window(BODY, t -> Vec3d.ZERO, (a, b) -> fail()));
+        var inside = new MaceReach(List.of(new Vec3d(3.49999, 1, 0)), 3, -1);
+        assertEquals(0, inside.window(BODY, t -> Vec3d.ZERO, (a, b) -> true).enter());
+    }
+
+    @Test
     void occlusionDelaysTheOpeningAndAnUnreachableBoxNeverCastsRays() {
         var reach = descent(8, -1);
         var later = reach.window(BODY, t -> Vec3d.ZERO, (eye, center) -> eye.y <= 4);
         assertEquals(4, later.enter());
-        var blocked = reach.window(BODY, t -> Vec3d.ZERO, (eye, center) -> eye.y > 4);
-        assertEquals(3, blocked.enter());
-        assertEquals(3, blocked.exit());
+        assertNull(reach.window(BODY, t -> Vec3d.ZERO, (eye, center) -> eye.y > 4));
+        var single = reach.window(BODY, t -> Vec3d.ZERO, (eye, center) -> eye.y >= 4);
+        assertTrue(single.enter() > 3 && single.enter() < 3.001);
+        assertEquals(4, single.exit());
         assertNull(reach.window(BODY.offset(10, 0, 0), t -> Vec3d.ZERO, (a, b) -> fail()));
     }
 

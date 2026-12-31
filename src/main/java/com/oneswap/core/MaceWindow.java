@@ -56,6 +56,10 @@ public final class MaceWindow {
             return Math.max(0, enter - lead - progress);
         }
 
+        public boolean warning(float progress) {
+            return lead > 0 && !inRange() && countdown(progress) == 0;
+        }
+
         public double opening(float progress) {
             double remaining = countdown(0);
             return remaining > 0 ? initialOpening * countdown(progress) / remaining : 0;

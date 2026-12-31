@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -24,7 +25,7 @@ public final class DiveForecast {
     private final int last;
     private final double[] fall = new double[LIMIT + 1];
     private final Branch[] branches = new Branch[LIMIT + 1];
-    private final Box corridor;
+    private final Corridor corridor;
 
     DiveForecast(MinecraftClient mc, double threshold) {
         this.mc = mc;
@@ -40,27 +41,42 @@ public final class DiveForecast {
             end = t;
         }
         last = end;
-        corridor = corridor(glide, last, PlayerPath.airControl(mc.player), mc.player.getEntityInteractionRange());
+        corridor = corridor(glide, last, PlayerPath.airControl(mc.player), mc.player.getEntityInteractionRange(),
+                mc.player.getEyeHeight(EntityPose.STANDING));
     }
 
-    /** 粗筛覆盖各收翼时刻的水平惯性和持续输入，碰墙可分别截断任一轴。 */
-    static Box corridor(PlayerPath glide, int last, Vec3d control, double range) {
+    record Corridor(Box bounds, Box[] releases) {
+        boolean candidate(Box target, Vec3d motion) {
+            // 观测时目标可能正处于跳跃顶点，竖直方向等到有完整轨迹再筛选。
+            var swept = target.stretch(motion.multiply(LIMIT, 0, LIMIT)).expand(0, TargetScan.RANGE, 0);
+            if (!bounds.intersects(swept)) return false;
+            for (var region : releases) if (region.intersects(swept)) return true;
+            return false;
+        }
+    }
+
+    /** 碰墙可能分别截断任一轴，惯性和持续输入按各自的最大位移扩展。 */
+    static Corridor corridor(PlayerPath glide, int last, Vec3d control, double range, double eyeHeight) {
+        var releases = new Box[last + 1];
         var start = glide.at(0).feet();
         Box area = new Box(start, start);
+        double drag = LandingPhysics.AIR_DRAG;
         for (int wait = 0; wait <= last; wait++) {
             var frame = glide.at(wait);
             int steps = LIMIT - wait;
-            double carry = (1 - Math.pow(0.91, steps)) / 0.09;
-            double steer = (steps - 0.91 * carry) / 0.09;
-            var feet = frame.feet();
+            double carry = (1 - Math.pow(drag, steps)) / (1 - drag);
+            double steer = (steps - drag * carry) / (1 - drag);
+            var eye = frame.feet().add(0, eyeHeight, 0);
             var inertia = frame.velocity().multiply(carry, 0, carry);
-            area = area.union(new Box(feet, feet.add(inertia)).stretch(control.multiply(steer)));
+            releases[wait] = new Box(eye, eye.add(inertia)).stretch(control.multiply(steer))
+                    .stretch(0, -TargetScan.RANGE, 0).expand(range + 1e-6);
+            area = area.union(releases[wait]);
         }
-        return area.expand(range, TargetScan.RANGE, range);
+        return new Corridor(area, releases);
     }
 
     boolean candidate(Box target, Vec3d motion) {
-        return corridor.intersects(target.stretch(motion.multiply(LIMIT)).expand(1e-6));
+        return corridor.candidate(target, motion);
     }
 
     // LivingEntity.tickGliding 在移动和检查鞘翅之前调用 Entity.limitFallDistance。
@@ -76,7 +92,10 @@ public final class DiveForecast {
 
     Window solve(LivingEntity target) {
         var track = TargetTrack.get(mc, target);
-        return nextWindow(target.getUuid(), target.getId(), target.getBoundingBox(), track, last, this::branch,
+        var box = target.getBoundingBox();
+        var swept = track.swept(box, LIMIT);
+        return nextWindow(target.getUuid(), target.getId(), box, track, last,
+                wait -> corridor.releases[wait].intersects(swept) ? branch(wait) : null,
                 (eye, point) -> ProjectilePath.clear(mc, eye, point, target));
     }
 

@@ -38,6 +38,24 @@ final class TargetTrack {
             return feet.apply(time).add(0, height / 2, 0);
         }
 
+        Box swept(Box body, int horizon) {
+            var aligned = body.offset(center(0).subtract(body.getCenter()));
+            if (!airborne && estimate != null && estimate.velocity().lengthSquared() == 0) return aligned;
+            var start = feet.apply(0);
+            double x0 = start.x, y0 = start.y, z0 = start.z, x1 = x0, y1 = y0, z1 = z0;
+            for (int i = 1; i <= horizon; i++) {
+                var p = feet.apply(i);
+                x0 = Math.min(x0, p.x);
+                y0 = Math.min(y0, p.y);
+                z0 = Math.min(z0, p.z);
+                x1 = Math.max(x1, p.x);
+                y1 = Math.max(y1, p.y);
+                z1 = Math.max(z1, p.z);
+            }
+            return new Box(aligned.minX + x0 - start.x, aligned.minY + y0 - start.y, aligned.minZ + z0 - start.z,
+                    aligned.maxX + x1 - start.x, aligned.maxY + y1 - start.y, aligned.maxZ + z1 - start.z);
+        }
+
         Vec3d centerAt(double time) {
             int t = (int) time;
             return t == time ? center(t) : center(t).lerp(center(t + 1), time - t);

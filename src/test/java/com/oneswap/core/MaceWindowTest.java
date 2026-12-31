@@ -45,6 +45,10 @@ class MaceWindowTest {
         var immediate = new MaceWindow.Approach(0, WeaponKind.AXE, false, 0);
         var zero = immediate.timing(new MaceReach.Window(0.2, 1), true, false, null);
         assertFalse(zero.inRange());
+        assertFalse(zero.warning(0.9f));
+        assertFalse(cue.warning(0.5f));
+        assertTrue(cue.warning(0.8f));
+        assertFalse(standard.timing(new MaceReach.Window(0, 1), false, false, cue).warning(0));
         assertTrue(immediate.timing(new MaceReach.Window(0, 1), true, false, zero).inRange());
         assertEquals(4.6, new MaceWindow.Approach(0, WeaponKind.MACE, false, 0).timing(next, false, true, null).countdown(0));
         assertEquals(0, new MaceWindow.Approach(4.6, WeaponKind.MACE, false, 0).timing(next, false, false, null).countdown(0));

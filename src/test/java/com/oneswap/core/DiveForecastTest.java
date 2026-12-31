@@ -4,6 +4,7 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -54,12 +55,66 @@ class DiveForecastTest {
     }
 
     @Test
+    void pruningPreservesReleaseAndAttackWindowsForMovingTargetsAndWallSlides() {
+        var id = new UUID(0, 42);
+        var feet = new Vec3d(0, 40, 0);
+        var v = new Vec3d(1.2, -0.55, 0.18);
+        var body = Box.of(feet.add(0, 0.3, 0), 0.6, 0.6, 0.6);
+        var glide = new PlayerPath(new PlayerPath.Frame(body, feet, v, v, false, true),
+                (step, t) -> step, (b, step) -> step);
+        int last = 60, hits = 0, exact = 0, filtered = 0;
+        for (var steer : List.of(Vec3d.ZERO, new Vec3d(0.026, 0, 0), new Vec3d(-0.019, 0, -0.017))) {
+            var bounds = DiveForecast.corridor(glide, last, steer, 3, 1.62);
+            var branches = new DiveForecast.Branch[last + 1];
+            for (int wait = 0; wait <= last; wait++) {
+                var start = glide.at(wait).feet();
+                var standing = Box.of(start.add(0, 0.9, 0), 0.6, 1.8, 0.6);
+                var frame = new PlayerPath.Frame(standing, start.add(0, 1.62, 0), v, v, false, true);
+                var path = new PlayerPath(frame, PlayerPath.falling(0.08, steer), (box, step) ->
+                        new Vec3d(Math.min(step.x, Math.max(0, start.x + 7.3 - box.maxX)),
+                                Math.max(-box.minY, step.y), step.z));
+                var eyes = new ArrayList<Vec3d>();
+                for (int tick = 1; tick + wait <= PlayerPath.HORIZON && !path.at(tick).grounded(); tick++) {
+                    var eye = path.at(tick).eye();
+                    assertTrue(bounds.releases()[wait].contains(eye));
+                    eyes.add(eye);
+                }
+                branches[wait] = new DiveForecast.Branch(new MaceReach(eyes, 3, -1), true);
+            }
+            for (int x = -3; x <= 90; x += 3) {
+                for (double dx : new double[]{-0.22, 0, 0.26}) {
+                    var base = new Vec3d(x, 0, x * 0.15);
+                    var box = Box.of(base.add(0, 0.9, 0), 0.6, 1.8, 0.6);
+                    var target = new TargetTrack.Forecast(null, t -> base.add(dx * t, 0, Math.sin(t / 8.0)), 0.6, 1.8, false);
+                    var swept = target.swept(box, PlayerPath.HORIZON);
+                    var full = DiveForecast.nextWindow(id, 42, box, target, last, i -> branches[i], (a, b) -> true);
+                    if (full != null) {
+                        hits++;
+                        assertTrue(bounds.candidate(swept, Vec3d.ZERO));
+                    }
+                    var pruned = DiveForecast.nextWindow(id, 42, box, target, last,
+                            i -> bounds.releases()[i].intersects(swept) ? branches[i] : null, (a, b) -> true);
+                    assertEquals(full, pruned);
+                    for (var release : bounds.releases()) {
+                        exact++;
+                        if (release.intersects(swept)) filtered++;
+                    }
+                }
+            }
+        }
+        assertTrue(hits > 50);
+        assertTrue(filtered < exact / 2);
+        System.out.printf("fold bounds: valid=%d eligible=%d total=%d%n", hits, filtered, exact);
+    }
+
+    @Test
     void candidateEnvelopeIncludesMovementAfterImmediateDetachment() {
         Vec3d v = new Vec3d(1, -0.1, 0);
         var frame = new PlayerPath.Frame(Box.of(Vec3d.ZERO, 0.6, 0.6, 0.6), Vec3d.ZERO, v, v, false, true);
         var glide = new PlayerPath(frame, (step, tick) -> new Vec3d(0, -1, 0), (b, step) -> step);
-        var bounds = DiveForecast.corridor(glide, 2, Vec3d.ZERO, 3);
-        assertTrue(bounds.contains(new Vec3d(8, -12, 0)));
-        assertFalse(bounds.contains(new Vec3d(18, -12, 0)));
+        var bounds = DiveForecast.corridor(glide, 2, Vec3d.ZERO, 3, 1.62);
+        assertTrue(bounds.candidate(Box.of(new Vec3d(8, -12, 0), 0.6, 1.8, 0.6), Vec3d.ZERO));
+        assertTrue(bounds.candidate(Box.of(new Vec3d(8, 10, 0), 0.6, 1.8, 0.6), Vec3d.ZERO));
+        assertFalse(bounds.candidate(Box.of(new Vec3d(18, -12, 0), 0.6, 1.8, 0.6), Vec3d.ZERO));
     }
 }

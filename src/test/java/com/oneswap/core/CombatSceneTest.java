@@ -145,7 +145,9 @@ class CombatSceneTest {
         for (int n = 0; n < 64; n++) {
             int i = n % 8;
             var box = new Box(-0.5, i, -0.5, 0.5, i + 1, 0.5);
-            assertEquals(Math.max(0, 6 - i), reach.window(box, t -> Vec3d.ZERO, (a, b) -> true).enter());
+            double enter = reach.window(box, t -> Vec3d.ZERO, (a, b) -> true).enter();
+            if (i > 6) assertEquals(0, enter);
+            else assertTrue(enter > 6 - i && enter < 6 - i + 0.001);
             assertNull(reach.window(box, t -> Vec3d.ZERO, (a, b) -> false));
         }
         assertEquals(10, calls.get());

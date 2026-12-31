@@ -184,7 +184,7 @@ final class TargetFrames {
             if (timing.inRange()) {
                 square(draw, CLOSED, 1, signalColor(timing, progress));
             } else {
-                int color = timing.countdown(progress) == 0 ? 0xFFF5F5F5 : 0xDA000000 | mark.rgb();
+                int color = timing.warning(progress) ? 0xFFF5F5F5 : 0xDA000000 | mark.rgb();
                 corners(draw, outerSize(timing.opening(progress)), color);
             }
         }
