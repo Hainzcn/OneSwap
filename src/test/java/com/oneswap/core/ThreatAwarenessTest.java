@@ -3,6 +3,7 @@ package com.oneswap.core;
 import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.AttackSignals.Sound;
 import com.oneswap.core.AttackSignals.Swing;
+import com.oneswap.core.ThreatAwareness.BowWarning;
 import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
@@ -31,7 +32,20 @@ class ThreatAwarenessTest {
     }
 
     @Test
-    void aPlayerAttackShowsARedArcAndYellowMarkerUntilActualDamageExceedsFive() {
+    void aPlayerAttackOnlyTriggersTheRedDirectionAndDoesNotImplyBowAim() {
+        var book = new ThreatAwareness();
+        book.signal(A, 1, FRONT, true, true, 2);
+        var attack = book.snapshot(2).getFirst();
+        assertEquals(0, attack.aimStrength(2));
+        assertEquals(1, attack.attackStrength(2));
+        assertEquals(Tint.NONE, book.tag(A, 1, 2));
+        assertFalse(attack.expired(15));
+        assertTrue(attack.expired(16));
+        assertTrue(book.snapshot(16).isEmpty());
+    }
+
+    @Test
+    void bowWarningKeepsPlayerIdentityAndNeverContributesToRedNameDamage() {
         var book = new ThreatAwareness();
         var ledger = new DamageLedger();
         var source = new DamageLedger.Source(A, true);
@@ -40,44 +54,72 @@ class ThreatAwarenessTest {
         var aim = book.snapshot(1).getFirst();
         assertEquals(1, aim.aimStrength(1.99));
         assertEquals(0, aim.attackStrength(1));
-        assertEquals(Tint.YELLOW, book.tint(A, 1, 1));
+        assertEquals(new BowWarning(200), book.tag(A, 1, 1));
         book.signal(A, 1, FRONT, true, true, 2);
-        var attack = book.snapshot(2).getFirst();
-        assertEquals(1, attack.attackStrength(2));
-        assertEquals(Tint.YELLOW, book.tint(A, 1, 2));
+        assertEquals(1, book.snapshot(2).getFirst().attackStrength(2));
+        assertEquals(new BowWarning(199), book.tag(A, 1, 2));
         ledger.accept(source);
         ledger.sample(2, 20, 3, true);
         assertFalse(ledger.hostile(A));
         ledger.accept(source);
         ledger.sample(3, 18, 0, true);
         assertFalse(ledger.hostile(A));
-        assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.FRIEND, ledger.hostile(A), true, false));
+        assertEquals(0xFFFFFF, CombatScene.identity(TargetScan.Kind.FRIEND, book.tag(A, 1, 3), false));
+        assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.FRIEND, book.tag(A, 1, 3), true));
         ledger.accept(source);
         ledger.sample(4, 17.99f, 0, true);
         assertTrue(ledger.hostile(A));
-        assertEquals(0xFF425A, CombatScene.identity(TargetScan.Kind.FRIEND, ledger.hostile(A), true, false));
-        assertEquals(Tint.YELLOW, book.tint(A, 1, 101));
-        assertEquals(Tint.NONE, book.tint(A, 1, 102));
+        assertEquals(0xFF425A, CombatScene.identity(TargetScan.Kind.FRIEND, Tint.RED, true));
+    }
+
+    @Test
+    void bowWarningLastsTwoHundredTicksRefreshesOnlyOnAimAndFadesDuringTheLastTen() {
+        var book = new ThreatAwareness();
+        book.signal(A, 1, FRONT, true, false, 5);
+        var cue = book.snapshot(5).getFirst();
+        assertTrue(book.snapshot(14).isEmpty());
+        assertEquals(new BowWarning(191), book.tag(A, 1, 14));
+        assertEquals(Tint.NONE, book.tag(A, 2, 14));
+        assertFalse(cue.expired(204));
+        assertTrue(cue.expired(205));
+        assertEquals(new BowWarning(1), book.tag(A, 1, 204));
+        assertEquals(Tint.NONE, book.tag(A, 1, 205));
+        assertEquals(1, new BowWarning(10).strength(0));
+        assertEquals(0.5f, new BowWarning(5).strength(0));
+        assertEquals(0, new BowWarning(1).strength(1));
+        for (int left = 10; left > 0; left--) {
+            var warning = new BowWarning(left);
+            assertTrue(warning.strength(0) > warning.strength(0.5f));
+            assertTrue(warning.strength(0.5f) > warning.strength(1));
+            assertEquals(warning.strength(1), new BowWarning(left - 1).strength(0));
+        }
+        book.signal(A, 1, FRONT, true, false, 300);
+        book.signal(A, 1, FRONT, true, false, 495);
+        assertEquals(new BowWarning(200), book.tag(A, 1, 495));
+        book.signal(A, 1, FRONT, true, true, 694);
+        assertEquals(new BowWarning(1), book.tag(A, 1, 694));
+        assertEquals(Tint.NONE, book.tag(A, 1, 695));
+        assertFalse(book.snapshot(695).getFirst().expired(695));
     }
 
     @Test
     void aimedMobTurnsRedWithoutRecordingDamageAndCannotBeDowngradedByNewAim() {
         var book = new ThreatAwareness();
         book.signal(B, 11, FRONT, false, false, 1);
-        assertEquals(Tint.YELLOW, book.tint(B, 11, 1));
-        assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.MONSTER, false, true, true));
+        assertEquals(Tint.YELLOW, book.tag(B, 11, 1));
+        assertEquals(0xFFD65A, CombatScene.identity(TargetScan.Kind.MONSTER, book.tag(B, 11, 1), true));
         book.signal(B, 11, FRONT, false, true, 2);
         book.signal(B, 11, FRONT, false, false, 3);
-        assertEquals(Tint.RED, book.tint(B, 11, 3));
-        assertEquals(0xFF425A, CombatScene.identity(TargetScan.Kind.MONSTER, true, true, false));
+        assertEquals(Tint.RED, book.tag(B, 11, 3));
+        assertEquals(0xFF425A, CombatScene.identity(TargetScan.Kind.MONSTER, book.tag(B, 11, 3), false));
         assertFalse(DamageLedger.INSTANCE.attackedBy(B));
         assertFalse(DamageLedger.INSTANCE.hostile(B));
-        assertEquals(Tint.NONE, book.tint(B, 12, 3));
+        assertEquals(Tint.NONE, book.tag(B, 12, 3));
         assertTrue(book.snapshot(16).isEmpty());
-        assertEquals(Tint.RED, book.tint(B, 11, 101));
-        assertEquals(Tint.NONE, book.tint(B, 11, 102));
+        assertEquals(Tint.RED, book.tag(B, 11, 101));
+        assertEquals(Tint.NONE, book.tag(B, 11, 102));
         book.signal(B, 12, FRONT, false, false, 20);
-        assertEquals(Tint.YELLOW, book.tint(B, 12, 20));
+        assertEquals(Tint.YELLOW, book.tag(B, 12, 20));
         assertEquals(0, book.snapshot(20).getFirst().attackStrength(20));
     }
 

@@ -4,6 +4,7 @@ import com.oneswap.config.OneSwapConfig;
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.RangedShot.Held;
 import com.oneswap.core.RangedShot.Weapon;
+import com.oneswap.core.ShotHistory.PlayerAim;
 import net.minecraft.Bootstrap;
 import net.minecraft.SharedConstants;
 import net.minecraft.component.DataComponentTypes;
@@ -31,6 +32,7 @@ class IncomingAimTest {
     private static final Vec3d EYE = new Vec3d(0, 1.52, 9);
     private static final Vec3d LOOK = new Vec3d(0, 0, -1);
     private static final Held BOW = new Held(Weapon.BOW, Hand.MAIN_HAND, 20);
+    private static final ShotHistory.Key ARCHER = new ShotHistory.Key(SHOOTER, 1, Kind.ARROW, true);
 
     @BeforeAll
     static void registries() {
@@ -47,6 +49,97 @@ class IncomingAimTest {
             assertFalse(ProjectileForecast.harmful(new PotionContentsComponent(potion)));
         }
         assertFalse(ProjectileForecast.harmful(PotionContentsComponent.DEFAULT));
+    }
+
+    private static boolean aim(ShotHistory history, int tick, float yaw, double offset, double distance) {
+        double angle = Math.toRadians(yaw + offset);
+        var held = new Held(Weapon.BOW, Hand.MAIN_HAND, tick);
+        return history.playerAim(ARCHER, held, tick, yaw, -Math.sin(angle) * distance, Math.cos(angle) * distance)
+                == PlayerAim.AIMED_BOW;
+    }
+
+    @Test
+    void bowEntersAtTenAndLeavesBeyondTwelveOnBothSidesOfAnyHeading() {
+        for (float yaw : new float[]{-359, -180, -91, -1, 0, 45, 90, 179, 270, 725}) {
+            for (double distance : new double[]{0.3, 2, 60, 96}) {
+                for (int side : new int[]{-1, 1}) {
+                    var history = new ShotHistory();
+                    assertFalse(aim(history, 1, yaw, side * 10.001, distance));
+                    assertTrue(aim(history, 2, yaw, side * 10, distance));
+                    assertTrue(aim(history, 3, yaw, side * 11.9, distance));
+                    assertTrue(aim(history, 4, yaw, side * 12, distance));
+                    assertFalse(aim(history, 5, yaw, side * 12.001, distance));
+                    assertFalse(aim(history, 6, yaw, side * 11, distance));
+                    assertTrue(aim(history, 7, yaw, 0, distance));
+                    assertFalse(aim(history, 8, yaw, 180, distance));
+                    assertFalse(aim(history, 9, yaw, 90, distance));
+                }
+            }
+        }
+    }
+
+    @Test
+    void bowUsesMinecraftHeadYawAndDoesNotGuessWhenTheHorizontalDirectionIsUndefined() {
+        var history = new ShotHistory();
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 1, 0, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 2, 90, -10, 0));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 3, -90, 10, 0));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 4, 180, 0, -10));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 5, 180, 0, 0));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 6, 0, 0, -10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 7, 359, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 8, 1, 0, 10));
+    }
+
+    @Test
+    void hysteresisRequiresTheSamePlayerAndAnUninterruptedBowDraw() {
+        var history = new ShotHistory();
+        var sameId = new ShotHistory.Key(SELF, ARCHER.id(), Kind.ARROW, true);
+        var respawn = new ShotHistory.Key(SHOOTER, 2, Kind.ARROW, true);
+        var otherHand = new Held(Weapon.BOW, Hand.OFF_HAND, 21);
+        var restart = new Held(Weapon.BOW, Hand.MAIN_HAND, 1);
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 0, 0, 0, 10));
+        assertEquals(PlayerAim.SKIP, history.playerAim(sameId, BOW, 1, 11, 0, 10));
+        assertEquals(PlayerAim.SKIP, history.playerAim(respawn, BOW, 1, 11, 0, 10));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, otherHand, 1, 11, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 2, 0, 0, 10));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, restart, 3, 11, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 4, 0, 0, 10));
+        history.prune(6);
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 6, 11, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 7, 0, 0, 10));
+        history.release(ARCHER, EYE, LOOK, 7);
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 8, 11, 0, 10));
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, BOW, 11, 0, 0, 10));
+        history.clear();
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 12, 11, 0, 10));
+    }
+
+    @Test
+    void onlyActiveBowsCanMarkAndUnrelatedShotsStillGetTheirOwnPreview() {
+        var history = new ShotHistory();
+        var starting = new Held(Weapon.BOW, Hand.MAIN_HAND, 0);
+        var crossbow = new Held(Weapon.CROSSBOW, Hand.MAIN_HAND, 0);
+        var trident = new Held(Weapon.TRIDENT, Hand.OFF_HAND, 10);
+        var spear = new ShotHistory.Key(SHOOTER, 1, Kind.TRIDENT, true);
+        assertEquals(PlayerAim.AIMED_BOW, history.playerAim(ARCHER, starting, 1, 0, 0, 8));
+        assertEquals(PlayerAim.PREVIEW, history.playerAim(ARCHER, crossbow, 2, 0, 0, 8));
+        assertEquals(PlayerAim.PREVIEW, history.playerAim(ARCHER, crossbow, 3, 180, 0, 8));
+        assertEquals(PlayerAim.PREVIEW, history.playerAim(spear, trident, 4, 0, 0, 8));
+        assertEquals(PlayerAim.PREVIEW, history.playerAim(spear, trident, 5, 180, 0, 8));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, starting, 6, 11, 0, 8));
+        assertEquals(PlayerAim.SKIP, history.playerAim(ARCHER, BOW, 7, Float.NaN, 0, 8));
+    }
+
+    @Test
+    void aUniformCircleOfDrawnBowsOnlyAdmitsTheForwardSectorToBallistics() {
+        var history = new ShotHistory();
+        int admitted = 0;
+        for (int heading = 0; heading < 360; heading++) {
+            var bow = new ShotHistory.Key(new UUID(3, heading), heading, Kind.ARROW, true);
+            if (history.playerAim(bow, BOW, 1, heading + 0.5f, 0, 40) != PlayerAim.SKIP) admitted++;
+        }
+        assertEquals(20, admitted);
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ThreatAwareness.Tag;
+import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -23,15 +25,17 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                           Map<UUID, CombatVitals> vitals, AirLanding landing, List<ThreatAwareness.Cue> threats) {
     public record Guide(Vec3d point, AimSolution solution, int rank) {}
 
-    public record Mark(int id, UUID uuid, int rgb, boolean red, boolean warned, boolean player, boolean visible,
+    public record Mark(int id, UUID uuid, int rgb, Tag tag, boolean player, boolean visible,
                        boolean fullView, boolean hover, boolean recent, boolean primary, Vec3d predicted,
                        MaceWindow.Timing timing) {
+        public boolean red() { return tag == Tint.RED; }
+
         public boolean shown(OneSwapConfig cfg) {
-            return visible || red && cfg.showHiddenEnemies();
+            return visible || red() && cfg.showHiddenEnemies();
         }
 
         public boolean matches(MinecraftClient mc, Entity e) {
-            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (!(red || warned) || !mc.player.isTeammate(e));
+            return TargetScan.renderable(mc, e) && uuid.equals(e.getUuid()) && (tag == Tint.NONE || !mc.player.isTeammate(e));
         }
 
     }
@@ -60,8 +64,8 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
             Guide guide = leads.get(a.id());
             Vec3d point = primary && !shot.targetPath().isEmpty() ? shot.impact() : guide == null ? null : guide.point();
             boolean locked = a.visible() && locks.contains(a.id());
-            int rgb = identity(a.kind(), a.red(), a.warned(), locked);
-            var mark = new Mark(e.getId(), a.id(), rgb, a.red(), a.warned(), player, a.visible(), full, a.hovered(),
+            int rgb = identity(a.kind(), a.tag(), locked);
+            var mark = new Mark(e.getId(), a.id(), rgb, a.tag(), player, a.visible(), full, a.hovered(),
                     a.visible() && AttackMemory.INSTANCE.strength(a.id(), mc.player.age) > 0,
                     primary, point, windows.get(a.id()));
             list.add(mark);
@@ -75,9 +79,9 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
                 ThreatAwareness.INSTANCE.snapshot(mc.player.age));
     }
 
-    static int identity(TargetScan.Kind kind, boolean red, boolean warned, boolean locked) {
-        if (red) return 0xFF425A;
-        if (warned) return 0xFFD65A;
+    static int identity(TargetScan.Kind kind, Tag tag, boolean locked) {
+        if (tag == Tint.RED) return 0xFF425A;
+        if (tag == Tint.YELLOW) return 0xFFD65A;
         if (locked) return kind == TargetScan.Kind.MONSTER ? 0xFF425A : 0xFFD65A;
         return switch (kind) {
             case NEUTRAL -> 0xFFD65A;
@@ -111,7 +115,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
 
     static int color(OneSwapConfig cfg, Mark mark, boolean hit, int vanilla) {
         if (hit && cfg.arrowGuide) return 0xFF60FF87;
-        return mark != null && mark.red && mark.player && (mark.fullView || cfg.showHiddenEnemies())
+        return mark != null && mark.red() && mark.player && (mark.fullView || cfg.showHiddenEnemies())
                 ? 0xFFFF425A : vanilla;
     }
 
@@ -120,7 +124,7 @@ public record CombatScene(long session, int tick, AimGuide.Snapshot prompt,
         if (scene == null) return vanilla;
         Mark mark = scene.byId.get(e.getId());
         boolean hit = e.getUuid().equals(scene.visibleHit);
-        if (!hit && (mark == null || !mark.red || !mark.player)) return vanilla;
+        if (!hit && (mark == null || !mark.red() || !mark.player)) return vanilla;
         var mc = MinecraftClient.getInstance();
         if (!active(mc) || !TargetScan.renderable(mc, e)) return vanilla;
         if (mark != null && (!mark.uuid.equals(e.getUuid()) || mc.player.isTeammate(e))) mark = null;

@@ -32,9 +32,8 @@ class AimAssistTest {
 
     @Test
     void alertYellowGrantsNeitherHostilityNorAutomaticAim() {
-        var warned = new TargetScan.Candidate(A, null, TargetScan.Kind.FRIEND, true, false, Tint.YELLOW,
-                2, 0, true, true, true, false);
-        assertTrue(warned.warned());
+        var warned = new TargetScan.Candidate(A, null, TargetScan.Kind.FRIEND, true, false,
+                new ThreatAwareness.BowWarning(200), 2, 0, true, true, true, false);
         assertFalse(warned.automatic());
         assertFalse(warned.red());
         assertNull(aim(List.of(warned), null, A, 5));

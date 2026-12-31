@@ -19,30 +19,44 @@ import java.util.UUID;
 public final class ThreatAwareness {
     static final ThreatAwareness INSTANCE = new ThreatAwareness();
     private static final int NEVER = -10000;
-    private static final int MARK_TICKS = 100;
+    private static final int MOB_ATTACK_TICKS = 100;
+    private static final int BOW_TICKS = 200;
+    private static final int BOW_FADE = 10;
     private static final int HOLD = 6;
     private static final int FADE = 8;
     private final Map<UUID, Cue> sources = new HashMap<>();
 
-    enum Tint { NONE, YELLOW, RED }
+    public sealed interface Tag {}
+    public enum Tint implements Tag { NONE, YELLOW, RED }
+    public record BowWarning(int ticksLeft) implements Tag {
+        public float strength(float progress) {
+            return smooth((ticksLeft - progress) / BOW_FADE);
+        }
+    }
+
+    private static float smooth(double fraction) {
+        double t = Math.clamp(fraction, 0, 1);
+        return (float) (t * t * (3 - 2 * t));
+    }
 
     public record Cue(UUID uuid, int id, Vec3d previous, Vec3d origin, boolean player, int aimed, int attacked) {
         public Vec3d position(int tick, float progress) {
             return Math.max(aimed, attacked) == tick ? previous.lerp(origin, progress) : origin;
         }
 
-        Tint tint(int tick) {
-            if (tick - attacked < MARK_TICKS) return player ? Tint.YELLOW : Tint.RED;
+        Tag tag(int tick) {
+            if (player) {
+                int left = BOW_TICKS - (tick - aimed);
+                return left > 0 ? new BowWarning(left) : Tint.NONE;
+            }
+            if (tick - attacked < MOB_ATTACK_TICKS) return Tint.RED;
             return tick - aimed <= FADE ? Tint.YELLOW : Tint.NONE;
         }
 
-        public float attackStrength(double tick) { return fade(tick - attacked - HOLD); }
-        public float aimStrength(double tick) { return fade(tick - aimed - 1); }
+        public float attackStrength(double tick) { return smooth(1 - (tick - attacked - HOLD) / FADE); }
+        public float aimStrength(double tick) { return smooth(1 - (tick - aimed - 1) / FADE); }
 
-        private static float fade(double elapsed) {
-            double t = Math.clamp(elapsed / FADE, 0, 1);
-            return (float) (1 - t * t * (3 - 2 * t));
-        }
+        boolean expired(int tick) { return attackStrength(tick) == 0 && tag(tick) == Tint.NONE; }
     }
 
     static boolean active(MinecraftClient mc) {
@@ -61,7 +75,7 @@ public final class ThreatAwareness {
         }
         int tick = mc.player.age;
         INSTANCE.sources.values().removeIf(c -> {
-            if (c.tint(tick) == Tint.NONE) return true;
+            if (c.expired(tick)) return true;
             var e = mc.world.getEntityById(c.id);
             return e != null && (!c.uuid.equals(e.getUuid()) || !Targeting.opponent(mc.player, e));
         });
@@ -88,9 +102,9 @@ public final class ThreatAwareness {
                 source instanceof PlayerEntity, attack, mc.player.age);
     }
 
-    Tint tint(UUID uuid, int id, int tick) {
+    Tag tag(UUID uuid, int id, int tick) {
         var cue = sources.get(uuid);
-        return cue == null || cue.id != id ? Tint.NONE : cue.tint(tick);
+        return cue == null || cue.id != id ? Tint.NONE : cue.tag(tick);
     }
 
     List<Cue> snapshot(int tick) {
@@ -102,17 +116,11 @@ public final class ThreatAwareness {
         return Vec3d.fromPolar(actor.getPitch(), actor.getHeadYaw());
     }
 
-    static void watch(MinecraftClient mc, LivingEntity actor) {
-        boolean aimed;
-        if (actor instanceof PlayerEntity) {
-            aimed = sight(mc, actor, TargetScan.RANGE, 0);
-        } else if (actor instanceof GuardianEntity guardian) {
-            aimed = guardian.hasBeamTarget() && guardian.getBeamTarget() == mc.player;
-        } else {
-            aimed = actor instanceof MobEntity mob && mob.isAttacking() && mob.isInAttackRange(mc.player)
-                    && !mob.isUsingItem() && sight(mc, actor, 8, 0.15);
-        }
-        if (aimed) record(mc, actor, false);
+    static void watchMob(MinecraftClient mc, MobEntity mob) {
+        boolean aimed = mob instanceof GuardianEntity guardian
+                ? guardian.hasBeamTarget() && guardian.getBeamTarget() == mc.player
+                : mob.isAttacking() && mob.isInAttackRange(mc.player) && !mob.isUsingItem() && sight(mc, mob, 8, 0.15);
+        if (aimed) record(mc, mob, false);
     }
 
     /** 准星射线必须先触及本人。弹道的首碰另由 ProjectileForecast 沿实际路径判断。 */

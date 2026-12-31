@@ -1,6 +1,7 @@
 package com.oneswap.core;
 
 import com.oneswap.config.OneSwapConfig;
+import com.oneswap.core.ThreatAwareness.Tag;
 import com.oneswap.core.ThreatAwareness.Tint;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.LivingEntity;
@@ -12,8 +13,8 @@ import net.minecraft.registry.Registries;
 final class MarkerPolicy {
     private MarkerPolicy() {}
 
-    record Relation(boolean teammate, boolean ownPet, boolean passive, Tint tint, boolean manual) {
-        boolean red() { return tint == Tint.RED; }
+    record Relation(boolean teammate, boolean ownPet, boolean passive, Tag tag, boolean manual) {
+        boolean red() { return tag == Tint.RED; }
 
         boolean shown(OneSwapConfig cfg, LivingEntity entity, boolean explicit) {
             return shown(cfg, Registries.ENTITY_TYPE.getId(entity.getType()).toString(), explicit);
@@ -31,14 +32,14 @@ final class MarkerPolicy {
         boolean manual = !team && e instanceof PlayerEntity p && EnemyMarks.preferred(p);
         boolean ownPet = cfg.ignorePets && e instanceof Tameable pet && pet.getOwner() == mc.player;
         boolean passive = cfg.ignorePassive && !(e instanceof PlayerEntity) && TargetScan.classify(e) == TargetScan.Kind.FRIEND;
-        Tint tint = Tint.NONE;
+        Tag tag = Tint.NONE;
         if (!team) {
             boolean red = e instanceof PlayerEntity ? manual || cfg.hostilePlayerTracking
                     && DamageLedger.INSTANCE.hostile(e.getUuid()) : DamageLedger.INSTANCE.attackedBy(e.getUuid());
-            if (red) tint = Tint.RED;
-            else if (cfg.threatAwareness) tint = ThreatAwareness.INSTANCE.tint(e.getUuid(), e.getId(), mc.player.age);
+            if (red) tag = Tint.RED;
+            else if (cfg.threatAwareness) tag = ThreatAwareness.INSTANCE.tag(e.getUuid(), e.getId(), mc.player.age);
         }
-        return new Relation(team, ownPet, passive, tint, manual);
+        return new Relation(team, ownPet, passive, tag, manual);
     }
 
     static boolean allowed(MinecraftClient mc, LivingEntity e, boolean explicit) {

@@ -2,6 +2,7 @@ package com.oneswap.core;
 
 import com.oneswap.core.ProjectileForecast.Kind;
 import com.oneswap.core.ProjectileForecast.Launch;
+import com.oneswap.core.ShotHistory.PlayerAim;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
@@ -43,16 +44,20 @@ public record IncomingAim(int id, UUID uuid, Kind kind, RangedShot.Held held, Ve
         var draws = new ArrayList<Draw>();
         for (var actor : actors) {
             if (actor == mc.player || mc.player.isTeammate(actor)) continue;
-            if (sense) ThreatAwareness.watch(mc, actor);
             if (actor instanceof PlayerEntity player) {
                 var held = RangedShot.held(player);
-                if (held == null || !ShotHistory.INSTANCE.ready(ShotHistory.Key.of(player, kind(held)),
-                        mc.player.age)) continue;
+                if (held == null) continue;
+                var key = ShotHistory.Key.of(player, kind(held));
+                var intent = ShotHistory.INSTANCE.playerAim(key, held, mc.player.age, player.getHeadYaw(),
+                        mc.player.getX() - player.getX(), mc.player.getZ() - player.getZ());
+                if (intent == PlayerAim.SKIP) continue;
+                if (sense && intent == PlayerAim.AIMED_BOW) ThreatAwareness.record(mc, player, false);
                 var arrow = held.shot(player).projectile();
                 if (arrow.speed() <= 0) continue;
                 var velocity = arrow.initialVelocity(ThreatAwareness.look(player));
-                draws.add(new Draw(actor, held, launch(actor, kind(held), arrow.origin(), velocity)));
+                draws.add(new Draw(actor, held, launch(actor, key.kind(), arrow.origin(), velocity)));
             } else if (actor instanceof MobEntity mob) {
+                if (sense) ThreatAwareness.watchMob(mc, mob);
                 var kind = MobShot.preparing(mob, mc.player.age);
                 if (kind == null) continue;
                 var shot = MobShot.predict(mob, kind, actors);

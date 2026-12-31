@@ -265,7 +265,7 @@
   "oneswap.gui.assistDetach": "砸击辅助自动收翼",
   "oneswap.gui.assistDetach.tip": "仅在作弊模式、辅助瞄准和鞘翅切换均生效且已锁定砸击目标时尝试一次。取消辅助不会重新穿回鞘翅。",
   "oneswap.gui.incomingAim": "远程出手预览",
-  "oneswap.gui.incomingAim.tip": "虚线预览其他玩家和正在准备攻击的生物的弹道。预计直击本人时整条变红。预览只用于显示，不触发自动防御。",
+  "oneswap.gui.incomingAim.tip": "虚线显示其他玩家和生物的预计弹道。玩家弓箭仅在朝本人拉弓时预览。预计直击本人时整条变红。预览不触发自动防御。",
   "oneswap.gui.threatAwareness": "战斗威胁感知",
-  "oneswap.gui.threatAwareness.tip": "内圈黄弧表示被瞄准，红弧表示遭到攻击，格挡时也可触发。瞄准者和未达到伤害门槛的攻击玩家标黄，发起攻击的生物标红。"
+  "oneswap.gui.threatAwareness.tip": "黄弧表示被瞄准，红弧表示遭到攻击。玩家拉弓时水平夹角不超过 10° 触发黄色叹号，超过 12° 退出。叹号保留 10 秒，红名优先。生物瞄准时标黄，攻击时标红。"
 }

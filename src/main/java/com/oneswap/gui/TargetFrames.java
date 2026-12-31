@@ -6,6 +6,8 @@ import com.oneswap.core.CombatScene;
 import com.oneswap.core.CombatVitals;
 import com.oneswap.core.CombatScene.Mark;
 import com.oneswap.core.MaceWindow;
+import com.oneswap.core.ThreatAwareness.BowWarning;
+import com.oneswap.core.ThreatAwareness.Tint;
 import com.oneswap.gui.HudLayout.Layer;
 import com.oneswap.gui.HudLayout.Shape;
 import net.minecraft.client.gui.DrawContext;
@@ -106,8 +108,10 @@ final class TargetFrames {
                 shapes.add(new Shape(pixel.x(), pixel.y() + size / 2 + 3, 8, 1, false));
                 if (flash) cornerBounds(shapes, pixel, size + 4, false);
             }
+            var glyph = bowGlyph(mark, size, assisted || locked, flash, progress);
+            if (glyph != null) shapes.add(glyph.bounds(pixel));
             hud.layout.add(mark.uuid(), layer, order, shapes, () -> {
-                paint(draw, mark, pixel, size, assisted, locked, melee, timing, progress);
+                paint(draw, mark, pixel, size, assisted, locked, melee, timing, progress, glyph);
                 if (vitals != null) vitals(draw, pixel, size, vitals, flash);
             });
         }
@@ -126,7 +130,35 @@ final class TargetFrames {
         if (locked) return Layer.LOCK;
         if (mark.primary() || timing != null) return Layer.PRIMARY;
         if (mark.hover() || mark.recent()) return Layer.HOVER;
-        return mark.red() ? Layer.RED : mark.warned() ? Layer.YELLOW : Layer.NORMAL;
+        return mark.red() ? Layer.RED : mark.tag() == Tint.NONE ? Layer.NORMAL : Layer.YELLOW;
+    }
+
+    record BowGlyph(int x, float top, int color) {
+        Shape bounds(AimProjection.Pixel pixel) {
+            return new Shape(pixel.x() + x + 0.5f, pixel.y() + top + 2.5f, 0.5f, 2.5f, false);
+        }
+
+        void draw(DrawContext draw) {
+            var matrix = draw.getMatrices();
+            matrix.pushMatrix();
+            matrix.translate(x, top);
+            draw.fill(0, 0, 1, 3, color);
+            draw.fill(0, 4, 1, 5, color);
+            matrix.popMatrix();
+        }
+    }
+
+    static BowGlyph bowGlyph(Mark mark, float size, boolean tip, boolean flash, float progress) {
+        if (!(mark.tag() instanceof BowWarning bow)) return null;
+        int alpha = Math.round(255 * bow.strength(progress));
+        if (alpha == 0) return null;
+        float frame = flash ? size + 4 : size;
+        if (mark.timing() != null) frame = Math.max(frame, frameSize(mark.timing(), progress));
+        return new BowGlyph(tip ? 4 : 0, -frame / 2 - 6.5f, alpha << 24 | ThreatArcs.YELLOW);
+    }
+
+    private static float frameSize(MaceWindow.Timing timing, float progress) {
+        return timing.inRange() ? CLOSED : outerSize(timing.opening(progress));
     }
 
     static List<Shape> bounds(AimProjection.Pixel p, float size, boolean tip, boolean melee,
@@ -135,10 +167,7 @@ final class TargetFrames {
         var shapes = new ArrayList<Shape>(10);
         shapes.add(Shape.square(x, y, size));
         if (tip) shapes.add(new Shape(x + 0.5f, y - (melee ? 8.5f : 7.5f), 2.5f, 1.5f, false));
-        if (timing != null) {
-            boolean closed = timing.inRange();
-            cornerBounds(shapes, p, closed ? CLOSED : outerSize(timing.opening(progress)), closed);
-        }
+        if (timing != null) cornerBounds(shapes, p, frameSize(timing, progress), timing.inRange());
         return shapes;
     }
 
@@ -157,8 +186,8 @@ final class TargetFrames {
     }
 
     private static void paint(DrawContext draw, Mark mark, AimProjection.Pixel pixel, float size, boolean assisted,
-                              boolean locked, boolean melee, MaceWindow.Timing timing, float progress) {
-        int alpha = opacity(size, mark.red() || mark.warned() || locked);
+                              boolean locked, boolean melee, MaceWindow.Timing timing, float progress, BowGlyph glyph) {
+        int alpha = opacity(size, mark.red() || mark.tag() == Tint.YELLOW || locked);
         var matrix = draw.getMatrices();
         matrix.pushMatrix();
         matrix.translate(pixel.x(), pixel.y());
@@ -170,6 +199,7 @@ final class TargetFrames {
             draw.fill(-1, tip - 2, 2, tip - 1, color);
             draw.fill(0, tip - 1, 1, tip, color);
         }
+        if (glyph != null) glyph.draw(draw);
         if (timing != null) {
             if (timing.inRange()) {
                 square(draw, CLOSED, 1, signalColor(timing, progress));

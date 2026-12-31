@@ -265,7 +265,7 @@
   "oneswap.gui.assistDetach": "Fold wings for smash assist",
   "oneswap.gui.assistDetach.tip": "Requires cheats, an active smash assist target and elytra switching. Cancelling does not re-equip the elytra.",
   "oneswap.gui.incomingAim": "Ranged shot previews",
-  "oneswap.gui.incomingAim.tip": "Dashed lines preview shots from other players and mobs preparing to fire. A predicted direct hit turns the line red. Previews never trigger automatic defense.",
+  "oneswap.gui.incomingAim.tip": "Dashed lines preview shots from players and mobs. Player bow previews require the archer to face you horizontally. A predicted direct hit turns the entire line red. Previews never trigger automatic defense.",
   "oneswap.gui.threatAwareness": "Threat awareness",
-  "oneswap.gui.threatAwareness.tip": "Inner arcs show aim in yellow and attacks in red, including confirmed blocks. Aiming threats and attacking players below the damage threshold are marked yellow. Attacking mobs are marked red."
+  "oneswap.gui.threatAwareness.tip": "Yellow arcs show aim and red arcs show attacks. Bow aim starts within 10° horizontally and ends beyond 12°. A yellow exclamation mark lasts 10 seconds unless the player is marked red. Mobs turn yellow when aiming and red when attacking."
 }

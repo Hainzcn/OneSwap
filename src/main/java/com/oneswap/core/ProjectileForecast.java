@@ -13,6 +13,7 @@ import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectCategory;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.AbstractWindChargeEntity;
 import net.minecraft.entity.projectile.BreezeWindChargeEntity;
@@ -305,7 +306,7 @@ public final class ProjectileForecast {
             if (options.sense && (result.danger() || result.aimedAtSelf())) {
                 ShotHistory.INSTANCE.prepare(ShotHistory.Key.of(draw.shooter(), launch.kind),
                         launch.origin, launch.velocity, player.age);
-                ThreatAwareness.record(mc, draw.shooter(), false);
+                if (draw.shooter() instanceof MobEntity mob) ThreatAwareness.record(mc, mob, false);
             }
             if (show) {
                 var aim = IncomingAim.from(draw.held(), result);
